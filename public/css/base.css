@@ -53,9 +53,10 @@
   --sidebar-user-card-border: rgba(255, 255, 255, 0.08);
   --radius: 10px;
   --radius-sm: 6px;
-  --sidebar-w: 200px;
-  /* 顶栏统一高度：侧栏品牌头与主区页头共用，保证中间分隔线严格对齐 */
-  --head-h: 78px;
+  --sidebar-w: 220px;
+  /* 顶栏统一高度：侧栏品牌头与主区页头共用，保证中间分隔线严格对齐。
+     60px = 标题 18px + 描述 12px + 上下留白；比原 78px 省下 18px 全部给数据区 */
+  --head-h: 60px;
 
   /* ===== 语义状态色（底色 / 前景 / 描边） ===== */
   --success-bg: #dcfce7;
@@ -97,13 +98,13 @@
   --table-row-selected: var(--primary-light);
   --table-cell-fg: #334155;
 
-  /* ===== 图表：统一色板（品牌蓝起始，色相均匀、饱和度一致，相邻可区分） ===== */
+  /* ===== 图表：统一色板（相邻色相间隔 ≥40°，避免两个蓝绿在甜甜圈上难以区分） ===== */
   --chart-1: #2563eb;  /* 主蓝 */
   --chart-2: #0891b2;  /* 青 */
-  --chart-3: #0d9488;  /* 蓝绿 */
+  --chart-3: #ea580c;  /* 橙（原蓝绿，与 chart-2 过近已后移） */
   --chart-4: #65a30d;  /* 黄绿 */
   --chart-5: #ca8a04;  /* 琥珀 */
-  --chart-6: #ea580c;  /* 橙 */
+  --chart-6: #0d9488;  /* 蓝绿 */
   --chart-7: #dc2626;  /* 红 */
   --chart-8: #9333ea;  /* 紫 */
   --chart-9: #4f46e5;  /* 靛 */
@@ -254,7 +255,7 @@ body {
   vertical-align: -0.14em;
 }
 .icon--nav { width: 18px; height: 18px; vertical-align: middle; }
-.icon--title { width: 20px; height: 20px; vertical-align: -0.16em; }
+.icon--title { width: 18px; height: 18px; vertical-align: -0.16em; }
 .icon--logo { width: 22px; height: 22px; }
 .icon--metric { width: 14px; height: 14px; vertical-align: -0.12em; }
 .icon--tool { width: 18px; height: 18px; vertical-align: middle; }
@@ -531,10 +532,10 @@ body {
   gap: var(--space-4);
 }
 .page-title {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--text);
-  margin-bottom: 2px;
+  margin-bottom: 1px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

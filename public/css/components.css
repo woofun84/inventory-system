@@ -410,6 +410,14 @@ tbody tr:last-child td { border-bottom: none; }
 .metric-grid--feature { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .metric-grid--feature .metric-card { padding: var(--space-5); }
 .metric-grid--feature .metric-value { font-size: var(--fs-display); }
+/* 四列主指标：一行读完，卡高 96px；窄屏退化为两列，不出现「一张卡一行」 */
+.metric-grid--quad { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.metric-grid--quad .metric-card { padding: var(--space-3_5) var(--space-4); }
+.metric-grid--quad .metric-value { font-size: var(--fs-xl); }
+.metric-grid--quad .metric-label { margin-bottom: var(--space-1_5); }
+@media (max-width: 1100px) {
+  .metric-grid--quad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .dash-mini-strip {
   background: var(--card-bg);
   border: 1px solid var(--border);

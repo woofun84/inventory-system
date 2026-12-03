@@ -42,6 +42,8 @@
     grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     users: '<circle cx="9" cy="8" r="3"/><path d="M3 19c1-3 3-4.5 6-4.5s5 1.5 6 4.5"/><path d="M16 6.5a3 3 0 0 1 0 5.5M17 14.5c2.5.5 4 2 4.5 4.5"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    'eye-off': '<path d="M2.5 12S6 5.5 12 5.5c1.6 0 3 .4 4.3 1.1"/><path d="M21.5 12S18 18.5 12 18.5c-1.6 0-3-.4-4.3-1.1"/><path d="M4 20 20 4"/>',
   };
 
   window.appIcon = function (name, cls) {

@@ -61,7 +61,8 @@ Object.assign(App, {
     const pageData = this.paginate(sorted, st.page, st.pageSize);
     const headers = [
       ['code', this.t('mat_code')], ['name', this.t('mat_name')], ['spec', this.t('mat_spec')],
-      ['category', this.t('mat_category')], ['unit', this.t('mat_unit')], ['opening_qty', this.t('mat_opening_qty'), true],
+      ['category', this.t('mat_category')], ['unit', this.t('mat_unit')],
+      ['on_hand', this.t('stock_on_hand'), true], ['opening_qty', this.t('mat_opening_qty'), true],
       ...vp ? [['opening_price', this.t('mat_opening_price'), true]] : [],
       ['min_stock', this.t('mat_min_stock'), true],
       ['brand', this.t('mat_brand')]
@@ -71,13 +72,13 @@ Object.assign(App, {
     // 列宽用像素固定 + 表格 min-width：窄屏由 #materials-scroll 横向滚动，
     // 不再用百分比列把「编码/名称/规格」压扁串列（与查询中心库存表同一套做法）
     const colW = vp
-      ? [96, 160, 110, 96, 56, 80, 88, 80, 130, 72, 88]
-      : [96, 160, 110, 96, 56, 80, 80, 130, 72, 88];
+      ? [96, 160, 110, 96, 56, 84, 80, 88, 80, 130, 72, 88]
+      : [96, 160, 110, 96, 56, 84, 80, 80, 130, 72, 88];
     const minW = colW.reduce((s, w) => s + w, 0);
     const colgroup = `<colgroup>${colW.map(w => `<col style="width:${w}px">`).join('')}</colgroup>`;
     let tbody = '';
     if (pageData.length === 0) {
-      tbody = this.emptyRow(vp ? 11 : 10, null, this.can('materials', 'create')
+      tbody = this.emptyRow(vp ? 12 : 11, null, this.can('materials', 'create')
         ? { actionLabel: this.t('mat_add'), action: 'App.editMaterial()' }
         : {});
     }
@@ -85,7 +86,9 @@ Object.assign(App, {
       tbody = pageData.map(m => {
         // 单据编码要作为 JS 字符串参数嵌进 onclick：先做 JSON 字符串化，再做 HTML 属性转义
         const codeArg = this.docEsc(JSON.stringify(String(m.code == null ? '' : m.code)));
-        return `<tr><td class="cell-code">${this.docEsc(m.code)}</td><td>${this.docEsc(m.name)}</td><td>${this.docEsc(m.spec || '')}</td><td>${this.docEsc(m.category)}</td><td>${this.docEsc(m.unit)}</td><td class="text-right">${this.docEsc(m.opening_qty)}</td>${vp ? `<td class="text-right">${this.docEsc(this.fmtMoney(m.opening_price))}</td>` : ''}<td class="text-right">${this.docEsc(m.min_stock)}</td><td title="${this.docEsc(m.brand || '')}">${this.docEsc(m.brand || '')}</td><td class="text-center no-clip">${m.status === '停用' ? this.statusBadge('停用') : `<span class="badge badge-success">${this.t('mat_in_use')}</span>`}</td><td class="text-center no-clip">${this.rowActions('materials', `App.editMaterial(${codeArg})`, `App.deleteMaterial(${codeArg})`)}</td></tr>`;
+        const st2 = this.matStockStatus(m);
+        const onHandCls = st2 === '缺货' ? ' is-out' : (st2 === '补货' ? ' is-warn' : '');
+        return `<tr><td class="cell-code">${this.docEsc(m.code)}</td><td>${this.docEsc(m.name)}</td><td>${this.docEsc(m.spec || '')}</td><td>${this.docEsc(m.category)}</td><td>${this.docEsc(m.unit)}</td><td class="text-right mat-onhand${onHandCls}">${this.docEsc(this.fmtQty(m.on_hand))}</td><td class="text-right">${this.docEsc(m.opening_qty)}</td>${vp ? `<td class="text-right">${this.docEsc(this.fmtMoney(m.opening_price))}</td>` : ''}<td class="text-right">${this.docEsc(m.min_stock)}</td><td title="${this.docEsc(m.brand || '')}">${this.docEsc(m.brand || '')}</td><td class="text-center no-clip">${m.status === '停用' ? this.statusBadge('停用') : `<span class="badge badge-success">${this.t('mat_in_use')}</span>`}</td><td class="text-center no-clip">${this.rowActions('materials', `App.editMaterial(${codeArg})`, `App.deleteMaterial(${codeArg})`)}</td></tr>`;
       }).join('');
     }
     document.getElementById('materials-scroll').innerHTML = `<div class="table-wrap"><table class="clip-table" style="table-layout:fixed;min-width:${minW}px">${colgroup}<thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;

@@ -371,25 +371,25 @@
 
     renderAuditToolbar() {
       const f = this._auditFilter;
-      const sel = 'padding:5px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--card-bg);color:var(--text)';
       const modOpts = [''].concat(AUDIT_MODULES)
         .map(m => `<option value="${m}" ${m === f.module ? 'selected' : ''}>${m ? escHtml(this.auditModuleLabel(m)) : this.t('audit_all_modules')}</option>`).join('');
       const actOpts = [''].concat(AUDIT_ACTIONS)
         .map(a => `<option value="${a}" ${a === f.action ? 'selected' : ''}>${a ? escHtml(this.auditActionLabel(a)) : this.t('audit_all_actions')}</option>`).join('');
-      return `<div class="u-flex-wrap-center" style="gap:8px;width:100%">
-        <select id="audit_filter_module" style="${sel}" onchange="App.onAuditFilter()">${modOpts}</select>
-        <select id="audit_filter_action" style="${sel}" onchange="App.onAuditFilter()">${actOpts}</select>
-        <input id="audit_filter_kw" placeholder="${this.t('audit_filter_ph')}" value="${escHtml(f.keyword)}" style="${sel};flex:1;min-width:180px;max-width:320px" oninput="App.onAuditFilter()">
+      return `<div class="pu-toolbar audit-toolbar">
+        <select id="audit_filter_module" class="pu-select" onchange="App.onAuditFilter()">${modOpts}</select>
+        <select id="audit_filter_action" class="pu-select" onchange="App.onAuditFilter()">${actOpts}</select>
+        <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="audit_filter_kw" placeholder="${this.t('audit_filter_ph')}" value="${escHtml(f.keyword)}" oninput="App.onAuditFilter()"></div>
         ${this.dateRangeHtml({ fromId: 'audit_filter_from', toId: 'audit_filter_to', fromVal: f.from, toVal: f.to, onChange: 'App.onAuditFilter()', label: this.t('ledger_date') })}
         <button class="btn btn-outline btn-sm" onclick="App.auditQuickRange(7)">${this.t('audit_quick_7d')}</button>
         <button class="btn btn-outline btn-sm" onclick="App.auditQuickRange(30)">${this.t('audit_quick_30d')}</button>
-        <button class="btn btn-outline btn-sm" onclick="App.auditQuickRange(0)">${this.t('audit_quick_all')}</button>
-        <button class="btn btn-outline btn-sm" onclick="App.resetAuditFilter()">${this.t('audit_reset')}</button>
-        <button class="btn btn-outline btn-sm" onclick="App.exportAuditLogs(this)">${this.t('audit_export_btn')}</button>
-        <button class="btn btn-outline btn-sm" onclick="App.verifyAuditChain(this)">${this.t('audit_verify_btn')}</button>
-        ${this.can('audit', 'delete')
-          ? `<button class="btn btn-danger-outline btn-sm" onclick="App.confirmClearAuditLogs()">${this.t('audit_clear_btn')}</button>`
-          : ''}
+        <div class="audit-toolbar-actions">
+          <button class="btn btn-outline btn-sm" onclick="App.resetAuditFilter()">${this.t('audit_reset')}</button>
+          <button class="btn btn-outline btn-sm" onclick="App.exportAuditLogs(this)">${this.t('audit_export_btn')}</button>
+          <button class="btn btn-outline btn-sm" onclick="App.verifyAuditChain(this)">${this.t('audit_verify_btn')}</button>
+          ${this.can('audit', 'delete')
+            ? `<span class="audit-danger-sep" aria-hidden="true"></span><button class="btn btn-danger-outline btn-sm" onclick="App.confirmClearAuditLogs()">${this.t('audit_clear_btn')}</button>`
+            : ''}
+        </div>
       </div>`;
     },
 

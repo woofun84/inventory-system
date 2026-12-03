@@ -310,6 +310,30 @@
   display: none;
 }
 .form-note.show { display: block; }
+/* 新建入库单的建单门槛：常驻一行说明，被拦时原地转红，不再用右上角 toast */
+.ib-create-hint {
+  display: block;
+  margin: var(--space-2_5) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.ib-create-hint.is-warn { color: var(--danger); }
+@keyframes ibHintShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .ib-create-hint.is-shake { animation: ibHintShake 0.3s ease; }
+}
+
+/* 新建单据类型选择（弹窗内两行）：整行即热区，选中行整块浅主色底，
+   不再只有 13px 的单选框表示「已选中」 */
+#ib-new-picker td { padding: var(--space-3_5) var(--space-3); vertical-align: top; }
+#ib-new-picker tbody tr { cursor: pointer; }
+#ib-new-picker tbody tr:not(.u-muted-disabled):hover td { background: var(--hover-bg); }
+#ib-new-picker tbody tr:has(input:checked) td { background: var(--primary-light); }
+#ib-new-picker tbody tr:has(input:checked) td:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+#ib-new-picker tbody tr:has(input:checked) td:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+#ib-new-picker input[type="radio"] { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary); }
+#ib-new-picker b { font-weight: 600; }
 /* 校验失败时滚动定位到字段并高亮闪烁（配合 App.flagFieldError） */
 .field-flash {
   border-radius: var(--radius-sm);
@@ -339,6 +363,13 @@
    公共筛选栏 + 分页条（入库/出库/退货/盘点/采购/查询中心共用）
    ========================================== */
 .pu-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2_5); padding: var(--space-2) 0; }
+/* 通用小号下拉：与 .pu-search / .pu-daterange 同高（34px），不再各页内联写字号与圆角 */
+.pu-select { height: 34px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; cursor: pointer; }
+.pu-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+/* 系统日志工具条：常规动作靠右成组，破坏性动作用竖线与常规动作隔开 */
+.audit-toolbar { padding-top: 0; }
+.audit-toolbar-actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.audit-danger-sep { width: 1px; height: 20px; background: var(--border); margin: 0 var(--space-1); }
 .pu-filter-inner { display: contents; }
 .pu-search { position: relative; flex: 1 1 280px; min-width: 200px; }
 .pu-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-muted); pointer-events: none; }
@@ -475,15 +506,40 @@
 }
 #q-root .table-wrap tbody .badge { padding: var(--space-0_5) 7px; font-size: var(--fs-xxs); line-height: 1.5; }
 
-/* --- 查询中心：全局搜索（与板块页签同一行，右侧固定宽度；结果以浮层展示，不占文档流） --- */
+/* --- 查询中心：全局搜索（与板块页签同一行，右侧固定宽度；结果以浮层展示，不占文档流） ---
+   与下方的「筛选当前表格」区分：全局搜索靠右、药丸形、浅底、带「全库」范围标签 */
 #q-root .q-global-bar { display: flex; align-items: center; gap: var(--space-3); }
 #q-root .q-global-bar #q-tabs { flex: 0 1 auto; min-width: 0; }
 /* 职责提示条：明示本板块看实时库存，主数据维护在物料档案（方案B） */
 /* 列表视觉权重：现货列为主角，品牌等静态字段弱化（字段本身保留） */
 #q_stock_scroll .q-live-col strong { color: var(--primary); }
 #q_stock_scroll .q-static-col { color: var(--text-muted); }
-#q-root .q-gsearch { position: relative; flex: 0 0 280px; max-width: 320px; padding-bottom: 5px; }
+#q-root .q-gsearch { position: relative; flex: 0 0 300px; max-width: 340px; margin-left: auto; padding-bottom: 5px; }
 #q-root .q-gsearch .pu-search { width: 100%; }
+#q-root .q-gsearch .pu-search input {
+  height: 34px;
+  padding-left: 62px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  border-color: transparent;
+}
+#q-root .q-gsearch .pu-search input:hover { border-color: var(--border); }
+#q-root .q-gsearch .pu-search input:focus { background: var(--card-bg); border-color: var(--primary); }
+/* 范围标签：固定在药丸左侧，说明这是跨模块的「全库搜索」而非表格筛选 */
+.q-gsearch-scope {
+  position: absolute;
+  left: 28px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xxs);
+  line-height: 1.5;
+  pointer-events: none;
+}
 .q-gsearch-clear {
   position: absolute;
   right: 6px;
@@ -625,7 +681,11 @@
     .pu-daterange input[type=date] { flex: 1 1 0; width: auto; min-width: 0; }
 }
 
-/* --- 状态统计条（栅格卡片，左标签右计数） ---
+/* --- 状态统计条 ---
+   两种形态共用 .pu-kpi 类名：
+   ① 展示型（查询中心，div.pu-kpi）：栅格卡片，左标签右计数；
+   ② 筛选型（入库/出库/退货/盘点/采购，button.pu-kpi）：单行分段控件，
+      标签与计数相邻，选中态与页签同源，不再和主按钮抢主色、也不再横跨整屏。
    flex-shrink:0 防止表格内容多时被 flex 布局压塌（与 .data-toolbar 同级保护） */
 .pu-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-2); margin: 0 0 var(--space-2); overflow: hidden; flex-shrink: 0; }
 @media (max-width: 480px) {
@@ -637,6 +697,50 @@ button.pu-kpi { cursor: pointer; }
 .pu-kpi strong { color: var(--text); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
 .pu-kpi.warn strong { color: var(--warning-fg); }
 .pu-kpi[aria-pressed=true] { border-color: var(--primary); background: var(--primary-light); color: var(--text); }
+
+/* ② 筛选型：分段控件（整条只占内容宽度，高度 36px，省下的高度全部给表格） */
+.pu-kpis:has(> button.pu-kpi) {
+  display: inline-flex;
+  width: auto;
+  align-self: flex-start;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: var(--space-2_5);
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pu-kpis:has(> button.pu-kpi)::-webkit-scrollbar { display: none; }
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi {
+  height: 28px;
+  padding: 0 var(--space-3);
+  gap: var(--space-1_5);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi small { font-size: var(--fs-sm); }
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi strong { font-size: var(--fs-sm); font-weight: 600; }
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi:hover { background: var(--hover-bg); color: var(--text); }
+/* 选中态与 .pu-viewtab 完全同源：主色浅底 + 主色文字，保持「同一套控件语言」 */
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi[aria-pressed=true] {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi[aria-pressed=true] small { color: var(--primary); font-weight: 600; }
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi[aria-pressed=true] strong { color: var(--primary); }
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi.warn strong,
+.pu-kpis:has(> button.pu-kpi) > button.pu-kpi.warn[aria-pressed=true] strong { color: var(--warning-fg); }
+/* 窄屏：分段控件可横向滚动，不折行、不占两行高度 */
+@media (max-width: 640px) {
+  .pu-kpis:has(> button.pu-kpi) { display: flex; width: 100%; }
+}
 
 /* --- 列表 + 右侧详情栏 --- */
 /* 页面整体滚动（.page-body 为滚动容器），表头 sticky 在滚动到页面顶端时吸顶；
@@ -855,6 +959,15 @@ button.pu-kpi { cursor: pointer; }
 .set-grid .pu-card .table-wrap { flex: 1 1 auto; }
 .set-add { margin-top: auto; padding-top: var(--space-2_5); display: flex; gap: var(--space-2); align-items: flex-end; flex-wrap: wrap; }
 .set-add .form-group { min-width: 140px; }
+/* 删除是逐行重复的高危动作：常驻弱化，悬停该行才转红，避免整屏红色噪点与误触 */
+.set-page .table-wrap .action-link.danger { color: var(--text-muted); font-weight: 400; }
+.set-page .table-wrap tbody tr:hover .action-link.danger { color: var(--danger); }
+.set-page .table-wrap .action-link.danger:hover { text-decoration: underline; }
+
+/* 物料档案：当前库存按库存状态着色，一眼看出缺货/补货（数字仍是主角，不做徽标堆叠） */
+.mat-onhand { font-weight: 600; }
+.mat-onhand.is-warn { color: var(--warning-fg); }
+.mat-onhand.is-out { color: var(--danger); }
 .set-empty { text-align: center; color: var(--text-muted); }
 .set-op { display: flex; gap: var(--space-4); align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
 .set-op-main { flex: 1 1 320px; min-width: 0; }
@@ -886,11 +999,29 @@ button.pu-kpi { cursor: pointer; }
 .pu-card-title { display: flex; align-items: center; gap: var(--space-2_25); font-size: var(--fs-md); font-weight: 700; margin-bottom: 14px; }
 .pu-card-title span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--primary-light); color: var(--primary); font-size: var(--fs-xs); font-weight: 700; }
 .pu-card-title small { font-weight: 400; color: var(--text-muted); font-size: var(--fs-xs); }
+/* 单据编号规则：保存按钮放卡片标题右侧，编辑字段时始终在视口内 */
+.set-docno-save { margin-left: auto; flex: none; }
+.set-docno-save .btn { font-weight: 500; }
 /* 仪表盘「本月业务构成」：沿用采购卡片规范 */
 .comp-type { display: inline-flex; align-items: center; gap: var(--space-2); }
 .comp-total-row td { font-weight: 700; border-top: 2px solid var(--border); }
-.comp-empty { padding: var(--space-26) var(--space-2_5); text-align: center; color: var(--text-muted); font-size: var(--fs-sm); }
-.pu-edit-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.comp-empty { padding: var(--space-6) var(--space-2_5); text-align: center; color: var(--text-muted); font-size: var(--fs-sm); }
+/* 编辑页底部操作条：与弹窗「取消在左、确认在右」同向，统一靠右；
+   吸底常驻，长表单滚动时主按钮不会离开视口（列表页 pager 同款思路） */
+.pu-edit-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin-top: var(--space-3);
+  padding: var(--space-2_5) 0;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
 .pu-edit-sum { display: flex; gap: var(--space-4_5); flex-wrap: wrap; font-size: var(--fs-sm); color: var(--text-muted); margin-top: 12px; }
 .pu-edit-lines input, .pu-edit-lines select { width: 100%; box-sizing: border-box; padding: 5px var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
 .pu-edit-lines input:focus, .pu-edit-lines select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }

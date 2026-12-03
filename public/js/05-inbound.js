@@ -486,12 +486,27 @@ Object.assign(App, {
           </div>
         </div>
         <div id="ib-preload"></div>
+        <div class="form-note ib-create-hint" id="ib_create_hint">${this.t('ibd_create_gate_hint')}</div>
         <div class="pu-edit-actions">
           <button class="btn btn-outline" onclick="App.backToInboundList()">${this.t('cancel')}</button>
           <button class="btn btn-primary" onclick="App.createInboundDoc()">${this.t('pu_create_and_add')}</button>
         </div>
       </div>`));
     this.ibOnTypeChange();
+  },
+
+  // 空内容门槛的就地提示：把「为什么没建单」贴在按钮上方，而不是弹到屏幕右上角。
+  // 文案保持「怎么才能建单」，只把颜色转为告警并轻微抖动一次，避免用户反复点击无反馈。
+  ibShowCreateHint() {
+    const box = document.getElementById('ib_create_hint');
+    if (box) {
+      box.classList.add('is-warn');
+      box.classList.remove('is-shake');
+      void box.offsetWidth; // 重启动画
+      box.classList.add('is-shake');
+    }
+    const el = document.getElementById('ib_f_supplier') || document.getElementById('ib_f_remarks');
+    if (el) el.focus();
   },
 
   // 入库类型切换：采购入库显示来源（采购单/合同二选一）；零星入库只保留可空的「来源单位」
@@ -702,7 +717,7 @@ Object.assign(App, {
   async createInboundDoc() {
     // 空草稿不落地：没有任何明细行，且单头关键字段（供应商/来源/备注）全空时不建单
     if (!this.ibNewPageHasContent()) {
-      this.toast(this.t('empty_draft_not_saved'), 'error');
+      this.ibShowCreateHint();
       return;
     }
     if (!this.validateForm({ ib_f_date: [{ rule: 'required' }] })) return;
@@ -1034,7 +1049,6 @@ Object.assign(App, {
     const isMiscReturn = d.txn_type === '零星退货';
     const isAnyReturn = isMiscReturn || d.txn_type === '采购退货';
     const meta = [
-      [isAnyReturn ? this.t('ibd_doc_type') : this.t('ibd_type'), typeLabel],
       [this.t('ibd_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '–'],
       [isMiscReturn ? this.t('ibd_source_unit') : this.t('ibd_supplier'), (isMiscReturn ? d.source_unit : d.supplier) || '–', 'supplier'],
       [this.t('ibd_handler'), d.handler || '–'],

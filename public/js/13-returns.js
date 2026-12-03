@@ -717,7 +717,6 @@ Object.assign(App, {
     // 汇总金额以服务端是否下发 summary.total_amount 为准
     const vp = this.hasField(sum, 'total_amount');
     const meta = [
-      [this.t('ret_subtype'), typeLabel],
       [this.t('ret_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '–'],
       [this.t(d.sub_type === '零星退货' ? 'ret_source_unit' : 'ret_party'), d.party || '–'],
       [this.t('ret_handler'), d.handler || '–'],

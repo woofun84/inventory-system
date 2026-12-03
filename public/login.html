@@ -24,8 +24,20 @@
   .login-sub { text-align: center; font-size: 12px; color: var(--text-muted); letter-spacing: .08em; margin-bottom: 28px; }
   .login-form .form-group { margin-bottom: 16px; }
   .login-form label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
-  .login-form input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; background: var(--bg); color: var(--text); box-sizing: border-box; }
-  .login-form input:focus { outline: none; border-color: var(--primary); }
+  .login-form input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; background: var(--card-bg); color: var(--text); box-sizing: border-box; }
+  .login-form input:hover { border-color: var(--border); }
+  .login-form input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+  /* 密码显隐：按钮压在输入框内右侧，不改变输入框高度 */
+  .login-pass { position: relative; }
+  .login-pass input { padding-right: 42px; }
+  .login-pass-toggle {
+    position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text-muted); cursor: pointer;
+  }
+  .login-pass-toggle:hover { background: var(--bg-muted); color: var(--text); }
+  .login-pass-toggle .icon { width: 17px; height: 17px; }
   .login-btn { width: 100%; padding: 11px; font-size: 15px; margin-top: 8px; }
   .login-error { color: var(--danger); font-size: 13px; text-align: center; min-height: 18px; margin-top: 12px; }
   .login-hint { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
@@ -54,7 +66,10 @@
     </div>
     <div class="form-group">
       <label id="lbl-pass">密码</label>
-      <input id="password" type="password" autocomplete="current-password" placeholder="请输入密码">
+      <div class="login-pass">
+        <input id="password" type="password" autocomplete="current-password" placeholder="请输入密码">
+        <button class="login-pass-toggle" id="pw-toggle" type="button" onclick="togglePw()"></button>
+      </div>
     </div>
     <button class="btn btn-primary login-btn" id="btn-login" onclick="doLogin()">登 录</button>
     <div class="login-error" id="err"></div>
@@ -69,8 +84,8 @@
   var lang = localStorage.getItem('lang') || 'zh';
   var theme = localStorage.getItem('theme') || 'light';
   var i18n = {
-    zh: { title: '库存进出库管理系统', sub: '每一笔流转，都清晰可查', user: '用户名', pass: '密码', btn: '登 录', loading: '登录中…', hint: '初始管理员账号由部署环境配置，请联系系统管理员获取', fail: '登录失败', netfail: '无法连接到服务器，请确认服务已启动', empty: '请输入用户名和密码', notice: '系统已重置，请使用默认管理员登录：{user} / {pass}', kicked: '该账号已在其它终端登录，当前终端已退出，请重新登录', ph_user: '请输入用户名', ph_pass: '请输入密码', lang_tip: '切换语言', theme_tip: '切换主题' },
-    en: { title: 'Inventory Management System', sub: 'Every movement, clearly traced', user: 'Username', pass: 'Password', btn: 'Log In', loading: 'Signing in…', hint: 'The initial administrator account is configured at deployment. Contact your system administrator for credentials.', fail: 'Login failed', netfail: 'Cannot reach the server. Make sure the service is running.', empty: 'Please enter username and password', notice: 'The system has been reset. Log in with the default administrator: {user} / {pass}', kicked: 'This account was signed in on another device, so this session ended. Please log in again.', ph_user: 'Enter username', ph_pass: 'Enter password', lang_tip: 'Switch language', theme_tip: 'Switch theme' }
+    zh: { title: '库存进出库管理系统', sub: '每一笔流转，都清晰可查', user: '用户名', pass: '密码', btn: '登 录', loading: '登录中…', hint: '初始管理员账号由部署环境配置，请联系系统管理员获取', fail: '登录失败', netfail: '无法连接到服务器，请确认服务已启动', empty: '请输入用户名和密码', notice: '系统已重置，请使用默认管理员登录：{user} / {pass}', kicked: '该账号已在其它终端登录，当前终端已退出，请重新登录', ph_user: '请输入用户名', ph_pass: '请输入密码', lang_tip: '切换语言', theme_tip: '切换主题', show_pw: '显示密码', hide_pw: '隐藏密码' },
+    en: { title: 'Inventory Management System', sub: 'Every movement, clearly traced', user: 'Username', pass: 'Password', btn: 'Log In', loading: 'Signing in…', hint: 'The initial administrator account is configured at deployment. Contact your system administrator for credentials.', fail: 'Login failed', netfail: 'Cannot reach the server. Make sure the service is running.', empty: 'Please enter username and password', notice: 'The system has been reset. Log in with the default administrator: {user} / {pass}', kicked: 'This account was signed in on another device, so this session ended. Please log in again.', ph_user: 'Enter username', ph_pass: 'Enter password', lang_tip: 'Switch language', theme_tip: 'Switch theme', show_pw: 'Show password', hide_pw: 'Hide password' }
   };
   var t = i18n[lang] || i18n.zh;
 
@@ -106,6 +121,25 @@
     b.setAttribute('aria-label', t.theme_tip);
   }
 
+  // 密码显隐：只切换 input 的 type 与图标，不改动提交逻辑
+  var pwVisible = false;
+  function syncPwBtn() {
+    var b = document.getElementById('pw-toggle');
+    if (!b) return;
+    b.innerHTML = window.appIcon(pwVisible ? 'eye-off' : 'eye', 'icon--tool');
+    var label = pwVisible ? t.hide_pw : t.show_pw;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.setAttribute('aria-pressed', String(pwVisible));
+  }
+  window.togglePw = function() {
+    var input = document.getElementById('password');
+    pwVisible = !pwVisible;
+    input.type = pwVisible ? 'text' : 'password';
+    syncPwBtn();
+    input.focus();
+  };
+
   function applyLang(next) {
     var prev = t;
     lang = next === 'en' ? 'en' : 'zh';
@@ -126,6 +160,7 @@
     langBtn.title = t.lang_tip;
     langBtn.setAttribute('aria-label', t.lang_tip);
     syncThemeBtn();
+    syncPwBtn();
     // 已显示的内置错误提示随语言一起翻译；服务端返回的原文保持不动
     var err = document.getElementById('err');
     var idx = [prev.fail, prev.netfail, prev.empty].indexOf(err.textContent);

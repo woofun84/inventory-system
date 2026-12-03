@@ -735,7 +735,6 @@ Object.assign(App, {
     if (!['lines', 'related', 'logs'].includes(s.dt)) s.dt = 'lines';
 
     const meta = [
-      [this.t('obd_type'), this.obTypeLabel(d.txn_type)],
       [this.t('obd_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '–'],
       [this.t(d.txn_type === '领料退库' ? 'out_return_destination' : 'obd_destination'), d.destination || '–'],
       [this.t(d.txn_type === '领料退库' ? 'out_return_receiver' : 'obd_receiver'), d.receiver || '–'],

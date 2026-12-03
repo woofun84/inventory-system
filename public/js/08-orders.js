@@ -341,7 +341,7 @@ Object.assign(App, {
       : '';
     const today = this.today();
     return `<div class="pu-card">
-      <div class="pu-card-title"><span>04</span><div>${this.t('set_docno_title')}</div></div>
+      <div class="pu-card-title"><span>04</span><div>${this.t('set_docno_title')}</div>${actions ? `<div class="set-docno-save">${actions}</div>` : ''}</div>
       <p class="u-muted u-mb-10">${this.t('set_docno_desc')}</p>
       <div class="u-flex-wrap-end" style="gap:12px">${inputs}
         <div class="form-group u-min-w-110"><label>${this.t('set_docno_pad')}</label>
@@ -352,7 +352,6 @@ Object.assign(App, {
       <p class="u-muted" style="margin:10px 0 6px">${this.t('set_docno_hint')}</p>
       <div class="u-muted u-mb-1_5">${this.t('set_docno_preview')}</div>
       <div id="docno_preview" data-date="${today}" class="u-flex-wrap-center" style="gap:8px"></div>
-      <div class="u-mt-3">${actions}</div>
     </div>`;
   },
 

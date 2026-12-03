@@ -30,6 +30,7 @@ Object.assign(App, {
         <nav id="q-tabs" class="pu-viewtabs" role="tablist" aria-label="${this.t('q_title')}"></nav>
         <div class="q-gsearch"><div class="pu-search">
           ${this.icon('search')}
+          <span class="q-gsearch-scope">${this.t('q_search_scope')}</span>
           <input id="q_global" autocomplete="off" placeholder="${this.t('q_search_ph')}" aria-label="${this.t('q_search_ph')}" onfocus="App.qSearchFocus()" onblur="App.qSearchBlur()" oninput="App.qSearchInput()" onkeydown="App.qSearchKey(event)">
           <button type="button" class="q-gsearch-clear" id="q_global_clear" title="${this.t('pu_clear_filter')}" aria-label="${this.t('pu_clear_filter')}" onclick="App.qClearGlobalSearch()">${this.icon('close')}</button>
         </div>
