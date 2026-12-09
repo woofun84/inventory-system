@@ -1,0 +1,183 @@
+/* ==========================================
+   暗色主题 —— 必须最后引入，确保变量覆盖生效
+   ========================================== */
+
+/* ==========================================
+   暗色主题
+   ========================================== */
+[data-theme="dark"] {
+  --primary: #3b82f6;
+  --primary-dark: #2563eb;
+  --primary-light: #1e40af;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  /* 填充按钮用更深的实色，白字对比度 4.83:1；语义色仍保留亮色用于文字/描边 */
+  --primary-solid: #2563eb;
+  --primary-solid-hover: #1d4ed8;
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --info: #06b6d4;
+  --bg: #0f172a;
+  --card-bg: #1e293b;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
+  /* 表单占位符：比次要文字再亮一档，暗色下才看得清（筛选栏大搜索框等） */
+  --placeholder: #b6c3d2;
+  --border: #334155;
+  --shadow: 0 1px 3px rgba(0,0,0,0.3);
+  --shadow-lg: 0 10px 25px -5px rgba(0,0,0,0.4);
+  --sidebar-bg: #0f172a;
+  --sidebar-text: #94a3b8;
+  --sidebar-active-bg: rgba(59, 130, 246, 0.22);
+  --sidebar-active-text: #bfdbfe;
+  --sidebar-hover-bg: #1e293b;
+  --sidebar-fg: #e2e8f0;
+  --sidebar-fg-muted: #94a3b8;
+  --sidebar-section-fg: #b6c5d8;
+  --sidebar-divider: rgba(255, 255, 255, 0.14);
+  /* 层次化令牌：暗色调色板下的对应值 */
+  --sidebar-section-bar: #60a5fa;
+  --sidebar-section-border: rgba(255, 255, 255, 0.08);
+  --sidebar-active-bar: #60a5fa;
+  --sidebar-icon-bg: rgba(148, 163, 184, 0.10);
+  --sidebar-icon-active-bg: #3b82f6;
+  --sidebar-icon-active-fg: #ffffff;
+  --sidebar-logo-bg: rgba(96, 165, 250, 0.14);
+  --sidebar-logo-fg: #93c5fd;
+  --sidebar-sub-fg: #64748b;
+  --sidebar-avatar-bg: #2563eb;
+  --sidebar-avatar-fg: #ffffff;
+  --sidebar-user-card-bg: rgba(255, 255, 255, 0.04);
+  --sidebar-user-card-border: rgba(255, 255, 255, 0.08);
+
+  /* ===== 语义状态色 ===== */
+  --success-bg: rgba(34,197,94,0.15);
+  --success-fg: #4ade80;
+  --warning-bg: rgba(245,158,11,0.15);
+  --warning-fg: #fbbf24;
+  --warning-border: rgba(245,158,11,0.35);
+  --danger-bg: rgba(239,68,68,0.15);
+  --danger-fg: #f87171;
+  --danger-border: rgba(239,68,68,0.35);
+  --info-bg: rgba(6,182,212,0.15);
+  --info-fg: #22d3ee;
+  --info-border: rgba(6,182,212,0.35);
+  --neutral-bg: rgba(148,163,184,0.15);
+  --neutral-fg: #94a3b8;
+  --neutral-border: rgba(148,163,184,0.25);
+
+  --danger-ring: rgba(239,68,68,0.25);
+
+  /* 弱底色（条形图轨道等） */
+  --bg-muted: #334155;
+  --surface: #1e293b;
+  --hover-bg: #334155;
+
+  /* ===== 滚动条：暗色深灰轨道 + 中性滑块（仅内容溢出时出现） ===== */
+  --scrollbar-size: 10px;
+  --scrollbar-track: #1e293b;
+  --scrollbar-thumb: #475569;
+  --scrollbar-thumb-hover: #64748b;
+
+  /* ===== 表格 ===== */
+  --table-head-bg: #1e293b;
+  --table-head-fg: #94a3b8;
+  --table-head-border: #334155;
+  --table-border: #1e293b;
+  --table-row-alt: rgba(30,41,59,0.5);
+  --table-row-hover: rgba(59,130,246,0.1);
+  --table-row-selected: rgba(59,130,246,0.18);
+  --table-cell-fg: #cbd5e1;
+
+  /* ===== 图表文字 / 网格 ===== */
+  --chart-text: #94a3b8;
+  --chart-grid: rgba(51,65,85,0.3);
+
+  /* ===== 流向 / 数值 ===== */
+  --flow-in: #22c55e;
+  --flow-out: #f59e0b;
+  --num-pos: #4ade80;
+  --num-neg: #f87171;
+  --num-zero: #fbbf24;
+  --num-warn: #fbbf24;
+}
+
+/* 表格与徽标颜色全部由语义 token 驱动，暗色无需再单独覆盖 */
+
+/* 暗色主题：表单（勾选框/单选框排除，保持原生渲染 + accent-color 品牌色） */
+[data-theme="dark"] .form-group input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] .form-group select,
+[data-theme="dark"] .form-group textarea {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* 暗色主题：所有输入类控件的公共底色。
+   用 :where() 保持零特异性，已有 .pu-* / .form-group 等规则照常覆盖，
+   这里只兜住没有单独写样式的控件（如筛选栏里的裸 input/select、分析页下拉、表格内联编辑）。 */
+[data-theme="dark"] :where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea
+) {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  color-scheme: dark;
+}
+/* 筛选栏直接暴露在页面底色上的控件，跟随搜索框用卡片色 */
+[data-theme="dark"] .pu-toolbar :where(input, select) {
+  background-color: var(--card-bg);
+}
+/* 日期段 / 筛选 chip：容器自带底色与描边，内部控件保持透明无边框 */
+[data-theme="dark"] .pu-daterange :where(input, select) {
+  background-color: transparent;
+  border: 0;
+}
+[data-theme="dark"] .btn-outline {
+  background: var(--card-bg);
+  border-color: var(--border);
+  color: var(--table-cell-fg);
+}
+[data-theme="dark"] .btn-outline:hover {
+  background: #334155;
+  border-color: var(--primary);
+}
+
+/* 暗色主题：原生下拉（含弹出列表）整体走暗色，选中项用项目强调色 */
+[data-theme="dark"] select {
+  color-scheme: dark;
+}
+[data-theme="dark"] select option {
+  background-color: #1e293b;
+  color: var(--text);
+}
+[data-theme="dark"] select option:checked {
+  background-color: var(--primary-solid);
+  color: var(--on-solid);
+}
+
+/* 暗色主题：Chart.js 文字颜色通过 JS 传入，无需 CSS */
+[data-theme="dark"] .modal {
+  background: var(--card-bg);
+}
+[data-theme="dark"] .modal-header {
+  border-bottom-color: var(--border);
+}
+[data-theme="dark"] .modal-footer {
+  border-top-color: var(--border);
+}
+[data-theme="dark"] .confirm-box {
+  background: var(--card-bg);
+}
+
+/* 主题切换过渡：只作用于静态容器，避免覆盖 .btn / .sidebar 等组件自身的过渡与动画 */
+[data-theme="dark"] body,
+[data-theme="dark"] .card,
+[data-theme="dark"] .pu-card,
+[data-theme="dark"] .page-header-row {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+

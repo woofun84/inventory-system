@@ -1,0 +1,19 @@
+{
+  "name": "inventory-system",
+  "version": "1.0.0",
+  "description": "库存进出库管理系统 - Web版",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "init-db": "node init-db.js",
+    "check": "npm run check:syntax && npm run check:dead",
+    "check:syntax": "node tools/check-syntax.js",
+    "check:dead": "node tools/check-unused.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.0.3",
+    "express": "^4.18.2",
+    "jsonwebtoken": "^9.0.3"
+  }
+}

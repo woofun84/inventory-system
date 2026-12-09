@@ -1,0 +1,1298 @@
+/**
+ * 应用主体 —— 状态、生命周期、主题语言、路由、API 封装、权限判定
+ * 说明：App 是全局单例，各业务模块通过 Object.assign(App, {...}) 挂载方法，
+ *      因此本文件必须最先加载。
+ */
+
+// 登录态只存在会话级存储：关闭浏览器/标签页即失效，刷新页面仍保持。
+// 存储可能被人为污染：解析失败时清空脏值并回落 null，避免整页白屏。
+function readStoredUser() {
+  try { return JSON.parse(sessionStorage.getItem('user') || 'null'); }
+  catch (_) { sessionStorage.removeItem('user'); return null; }
+}
+
+const App = {
+  currentPage: 'dashboard',
+  params: null,
+  user: readStoredUser(),
+  token: sessionStorage.getItem('token') || '',
+  lang: localStorage.getItem('lang') || 'zh',
+  theme: localStorage.getItem('theme') || 'light',
+  charts: [],
+
+  // 合法页面键：无法识别的 hash（含已下线旧地址）统一落到查询中心默认板块
+  pageKeys: ['dashboard', 'materials', 'inbound', 'outbound', 'returns', 'query',
+    'stocktake', 'purchase', 'suppliers', 'settings', 'users', 'audit'],
+
+  // 取文案；可传 vars 做 {name} 占位符插值，如 t('st_line_count', {n: 5})
+  t(key, vars) {
+    let s = (I18N[this.lang] && I18N[this.lang][key]) || (I18N.zh[key]) || key;
+    if (vars) {
+      Object.keys(vars).forEach(k => {
+        s = s.split('{' + k + '}').join(vars[k]);
+      });
+    }
+    return s;
+  },
+
+  // 统一图标：全项目只通过此入口取 SVG，避免各处混用 emoji
+  icon(name, cls) { return window.appIcon ? window.appIcon(name, cls) : ''; },
+
+  // 聚焦输入框并把光标移到末尾（各业务模块统一调用，避免重复实现）
+  focusEnd(id) {
+    const el = document.getElementById(id);
+    if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (_) {} }
+  },
+
+  // 角色标签：字典缺失时回落原始值，避免界面出现 role_xxx 这类原始 key
+  // 回落值来自数据（role 字段），插入 innerHTML 前必须转义
+  roleLabel(role) {
+    const k = 'role_' + String(role || '');
+    const v = this.t(k);
+    return v === k ? this.docEsc(String(role || '')) : v;
+  },
+
+  // 物料参考图地址：库内存相对路径 materials/<id>.<ext>，加更新时间做缓存失效
+  materialImageUrl(m) {
+    if (!m || !m.image_path) return '';
+    const rel = String(m.image_path).split('/').map(encodeURIComponent).join('/');
+    return '/uploads/' + rel + '?v=' + encodeURIComponent(m.image_updated_at || '');
+  },
+
+  // 图片放大预览：点击遮罩 / 关闭按钮 / Esc 退出
+  openImageLightbox(src) {
+    if (!src) return;
+    const old = document.getElementById('image-lightbox');
+    if (old) { if (old._cleanup) old._cleanup(); else old.remove(); }
+    const ov = document.createElement('div');
+    ov.id = 'image-lightbox';
+    ov.className = 'image-lightbox';
+    ov.innerHTML = `<img src="${this.docEsc(src)}" alt=""><button type="button" class="image-lightbox-close" aria-label="${this.t('mat_image_lightbox_close')}">&times;</button>`;
+    // 统一关闭入口：遮罩/按钮/Esc 都走这里，确保 keydown 监听一并解绑，避免每次打开累积监听
+    const cleanup = () => { document.removeEventListener('keydown', onKey); ov.remove(); };
+    ov._cleanup = cleanup;
+    const onKey = e => { if (e.key === 'Escape') cleanup(); };
+    ov.addEventListener('click', e => {
+      if (e.target === ov || (e.target.closest && e.target.closest('.image-lightbox-close'))) cleanup();
+    });
+    document.body.appendChild(ov);
+    document.addEventListener('keydown', onKey);
+  },
+
+  // 日志详情渲染（全项目唯一入口）：优先结构化 detail_json（{key, params}），
+  // 其次把历史/中间件写入的 JSON 摘要 detail 转成可读文本，最后才回退纯文本。
+  // 字段名走 auditFieldLabel、值走 auditPlainValue / auditEnumLabel，中英同一套映射，
+  // 界面不会露出原始 key、原始英文枚举或未格式化的 JSON。
+  logDetailText(l) {
+    const raw = l && l.detail_json;
+    if (raw) {
+      try {
+        const o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (o && typeof o.key === 'string' && o.key) {
+          const sep = this.lang === 'zh' ? '、' : ', ';
+          const params = {};
+          Object.keys(o.params || {}).forEach(k => {
+            const v = (o.params || {})[k];
+            params[k] = Array.isArray(v)
+              ? v.map(x => {
+                if (x && typeof x.key === 'string') {
+                  const s = this.t(x.key, x.params || {});
+                  return s === x.key ? '' : s; // 缺词条时宁可不展示，也不露 key
+                }
+                return this.auditPlainValue(x);
+              }).filter(Boolean).join(sep)
+              : v;
+          });
+          // 登录失败原因：结构化码 → 中英文案（避免界面露出 not-found 等原始值）
+          if ((o.key === 'audit_detail_login_failed' || o.key === 'audit_detail_login_locked') && params.reason) {
+            const reasonKey = {
+              'not-found': 'audit_reason_not_found',
+              'bad-password': 'audit_reason_bad_password',
+              'disabled': 'audit_reason_disabled',
+              'locked': 'audit_reason_locked',
+              'ip': 'audit_reason_ip',
+            }[params.reason];
+            if (reasonKey) params.reason = this.t(reasonKey);
+          }
+          const out = this.t(o.key, params);
+          return out === o.key ? '' : out;
+        }
+      } catch (_) { /* 解析失败 → 回退 detail */ }
+    }
+    const text = String((l && l.detail) || '').trim();
+    if (!text) return '';
+    // detail 为 JSON 摘要（中间件 summarize 的产物）：转成同一套字段名 / 枚举映射的可读文本
+    if (text[0] === '{' || text[0] === '[') {
+      try {
+        const o = JSON.parse(text);
+        if (o == null || typeof o !== 'object') return String(o);
+        const sep = this.lang === 'zh' ? '、' : ', ';
+        if (Array.isArray(o)) return o.map(x => this.auditPlainValue(x)).filter(Boolean).join(sep);
+        return this.auditFieldsText(o);
+      } catch (_) { /* 非合法 JSON → 原样文本 */ }
+    }
+    return text;
+  },
+
+  // 旧版本把登录态写进了持久化本地存储，升级后统一清理，避免关浏览器仍保持登录
+  clearLegacyAuth() {
+    try { localStorage.removeItem('token'); localStorage.removeItem('user'); } catch (_) { /* 存储不可用时忽略 */ }
+  },
+
+  // 记录当前点击的触发按钮，供统一 Loading 包装器使用。
+  // 用捕获阶段保证它早于行内 onclick（App.xxx()）执行；微任务结束后清空，避免异步回调误用。
+  trackActionButton() {
+    document.addEventListener('click', e => {
+      const t = e.target;
+      this._actionButton = t && t.closest ? t.closest('button,[role="button"],.action-link') : null;
+      queueMicrotask(() => { this._actionButton = null; });
+    }, true);
+  },
+
+  // 统一给提交/确认类方法套 Loading：disabled + spinner + aria-busy，异常或完成后必定还原。
+  // 已在弹窗确认流程中的按钮（dataset.loading=1）跳过，避免与 showModal 自己的 Loading 互相覆盖。
+  wrapActionLoading(names) {
+    (names || []).forEach(name => {
+      const fn = this[name];
+      if (typeof fn !== 'function' || fn.__actionLoadingWrapped) return;
+      const wrapped = function (...args) {
+        const btn = App._actionButton;
+        if (!btn || btn.dataset.loading === '1') return fn.apply(this, args);
+        App.setButtonLoading(btn, true);
+        let r;
+        try {
+          r = fn.apply(this, args);
+        } catch (e) {
+          App.setButtonLoading(btn, false);
+          throw e;
+        }
+        if (r && typeof r.then === 'function') {
+          return r.then(
+            v => { App.setButtonLoading(btn, false); return v; },
+            e => { App.setButtonLoading(btn, false); throw e; }
+          );
+        }
+        App.setButtonLoading(btn, false);
+        return r;
+      };
+      wrapped.__actionLoadingWrapped = true;
+      this[name] = wrapped;
+    });
+  },
+
+  // 业务提交/确认入口清单：新增异步提交方法时在这里登记即可，无需逐个改模板。
+  initActionLoading() {
+    this.wrapActionLoading([
+      // 物料
+      'submitMaterialBatch', 'submitMaterialImport', 'deleteMaterial',
+      // 入库
+      'createInboundDoc', 'loadInboundCorrectionPending', 'ibDoConfirmCorrection',
+      'ibDoSaveDraft', 'ibDoConfirmFromEdit', 'confirmInboundDoc', 'deleteInboundDoc',
+      // 出库
+      'createOutboundDoc', 'fillOutboundOriginLines', 'saveOutboundDraft',
+      'obConfirmStockData', 'confirmOutboundDocFromEdit', 'confirmOutboundCorrection',
+      'confirmOutboundDoc', 'deleteOutboundDoc',
+      // 供应商 / 系统设置 / 用户
+      'deleteSupplier', 'enableSupplier', 'saveAutoBackup', 'toggleAutoBackup',
+      'runAutoBackupNow', 'downloadBackup', 'saveDocNoRules', 'doRestore', 'doClear',
+      'confirmSettleVariance', 'doSettleVariance', 'addParam', 'deleteParam', 'deleteUser',
+      // 采购
+      'puCreateOrder', 'puSaveOrderDraft', 'puConfirmOrder', 'puConfirmOrderDirect',
+      'puReceive', 'deletePurchaseOrder', 'deletePurchaseLine', 'deleteContract',
+      // 盘点
+      'stBulkZero', 'createStocktake', 'saveStocktakeCounts', 'stConfirmFromEdit',
+      'doStocktakeAddLines', 'removeStocktakeLine', 'confirmStocktake', 'stConfirmWithDiffs',
+      'stCorrectFromConfirm', 'stApplyCorrect', 'doConfirmStocktake', 'deleteStocktake',
+      // 退货
+      'retConfirm', 'retDelete'
+    ]);
+  },
+
+  // 前端运行异常采样上报（仅错误类型+消息，10% 采样，不收请求体/令牌）
+  initClientErrorReport() {
+    const send = (type, message) => {
+      try {
+        if (Math.random() > 0.1) return;
+        const body = JSON.stringify({ type: String(type || 'error').slice(0, 40), message: String(message || '').slice(0, 300) });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/client-errors', new Blob([body], { type: 'application/json' }));
+        } else {
+          fetch('/api/client-errors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+        }
+      } catch (_) { /* 上报永远不能影响业务 */ }
+    };
+    window.addEventListener('error', e => send('window.error', e && e.message));
+    window.addEventListener('unhandledrejection', e => send('unhandledrejection', e && e.reason && (e.reason.message || e.reason)));
+  },
+
+  async init() {
+    this.clearLegacyAuth();
+    this.initClientErrorReport();
+    // 未登录 → 跳转登录页
+    if (!this.token) { location.href = '/login.html'; return; }
+    document.documentElement.setAttribute('data-theme', this.theme);
+    try {
+      // 校验 token 有效性
+      const me = await this.api('/api/auth/me');
+      this.user = me;
+      sessionStorage.setItem('user', JSON.stringify(me));
+    } catch (e) {
+      // 已被其它终端挤下线：由 handleKicked 弹出提示，不再静默跳转；
+      // 新开页面时没有"当前页面"可保留，补一层说明页避免弹窗背后空白。
+      if (this.conn && this.conn.kicked) {
+        this.setMain(this.pageWrap(this.icon('box', 'icon--title') + ' ' + this.t('appName'), '', '',
+          '<div class="u-kicked-msg">'
+          + this.docEsc(this.t('kicked_desc')) + '</div>'));
+        return;
+      }
+      this.gotoLogin('expired');
+      return;
+    }
+    // 启动界面空闲锁屏（5 分钟无操作返回登录页，属前端界面保护；
+    // 与服务端 SESSION_IDLE_HOURS 会话过期是两层独立机制，见 README）
+    this.startIdleTimer();
+    // 统一按钮 Loading：捕获点击来源 → 包装业务提交方法（02-ui-kit.js 的 setButtonLoading）
+    this.trackActionButton();
+    this.initActionLoading();
+    // 启动连接监视与登录会话心跳（14-connection.js）
+    if (this.startConnectionWatch) this.startConnectionWatch();
+    await this.loadParams();
+    // 长表单脏状态与未保存提醒（含刷新/关闭浏览器）
+    this.initDirtyTracking();
+    // 数字输入的通用手感（聚焦全选、滚轮不改值）
+    this.initInputHabits();
+    // 全局快捷键（/ 聚焦当前页搜索框，所有页面一致）
+    this.initGlobalShortcuts();
+    // 列表行 ↑↓ / Enter 键盘导航（四个单据列表统一）
+    this.initRowNav();
+    this._lastHash = location.hash;
+    // hashchange 与草稿恢复必须在 force 分支之前注册：
+    // 强制改密用户改密成功后，前进/后退才能正常触发路由重渲染、草稿才能恢复
+    window.addEventListener('hashchange', async () => {
+      const from = this._lastHash || (location.pathname + location.search);
+      const to = location.hash;
+      if (this.hasUnsavedChanges()) {
+        const ok = await this.confirmDiscardChanges();
+        if (!ok) { history.replaceState(null, '', from); return; }
+      }
+      this._lastHash = to;
+      this.router();
+    });
+    this.restoreSessionDraft();
+    // 强制改密：渲染基础布局并弹改密弹窗（router 的 must_change_pwd 拦截负责兜底后续导航）
+    if (this.user && this.user.must_change_pwd) {
+      this.setMain(this.pageWrap(this.icon('box', 'icon--title') + ' ' + this.t('appName'), '', '', '<div class="u-kicked-msg" id="force-pwd-hint">' + this.t('change_password') + '</div>'));
+      this.showChangePwdModal(true);
+      return;
+    }
+    this.router();
+    this.initTableScrollHints();
+    document.addEventListener('keydown', e => this.onClickableKeydown(e));
+    this.initDrawerOverlayClick();
+  },
+
+  // 小屏（≤1024px）详情抽屉：点击遮罩关闭详情。
+  // 遮罩层（.pu-split::before）只在 1024px media query 里存在，桌面端不存在遮罩、不应触发关闭。
+  // 用白名单排除列表内操作（表格行、筛选工具栏、分页等），这些点击可能是「打开详情」而非「关闭抽屉」。
+  initDrawerOverlayClick() {
+    const mql = window.matchMedia('(max-width: 1024px)');
+    document.addEventListener('click', (e) => {
+      if (!mql.matches) return;
+      const split = e.target.closest('.pu-split.open');
+      if (!split) return;
+      const insp = split.querySelector(':scope > .pu-insp:not([hidden])');
+      if (!insp) return;
+      // 白名单：列表内的操作不触发关闭（点击表格行是打开新详情、不是关闭遮罩）
+      const allow = '.pu-row, tbody tr, .pu-toolbar, .pu-kpi, .pu-pager, .pu-pager *, th, .cell-code, .q-row, .table-wrap, .pu-list, .pu-head-actions, .pu-daterange, .pu-search';
+      if (e.target.closest(allow)) return;
+      if (insp.contains(e.target)) return; // 点在抽屉内部 → 不关闭
+      split.classList.remove('open', 'wide', 'has-doc', 'doc-wide');
+      split.querySelectorAll(':scope > .pu-insp').forEach(el => { el.hidden = true; el.innerHTML = ''; });
+    });
+  },
+
+  // 界面空闲锁屏：5 分钟无操作返回登录页（前端界面保护）。
+  // 注意：这与服务端 SESSION_IDLE_HOURS（默认 12 小时）的会话过期是两层独立机制：
+  // 前者防本机无人值守被他人操作，后者防关闭浏览器后旧令牌长期有效。二者不冲突。
+  _idleTimeout: 5 * 60 * 1000, // 5 分钟界面空闲
+  _idleTimer: null,
+  startIdleTimer() {
+    this.resetIdleTimer();
+    ['mousemove','keydown','click','scroll','touchstart'].forEach(evt => {
+      document.addEventListener(evt, () => this.resetIdleTimer(), { passive: true });
+    });
+  },
+  resetIdleTimer() {
+    if (this._idleTimer) clearTimeout(this._idleTimer);
+    if (this.conn && this.conn.kicked) return; // 已被挤下线：由被挤提示接管，不再触发空闲退出
+    this._idleTimer = setTimeout(() => {
+      this.saveSessionDraft();
+      this.gotoLogin('expired');
+    }, this._idleTimeout);
+  },
+
+  // ========== 数字输入的通用手感 ==========
+  // 1) 聚焦即全选：改数量/单价时直接键入覆盖，不必先双击或 Ctrl+A；
+  // 2) 滚轮不静默改值：光标停在数字框上时滚轮会加减数值（浏览器默认行为），
+  //    录单时滚一下页面就可能把 12 改成 10，且保存前难以察觉 —— 滚动时先失焦。
+  initInputHabits() {
+    if (this._inputHabitsReady) return;
+    this._inputHabitsReady = true;
+    document.addEventListener('focusin', e => {
+      const el = e.target;
+      if (!el || el.tagName !== 'INPUT' || el.type !== 'number' || el.readOnly || el.disabled) return;
+      // 延后一帧：鼠标点击时浏览器会在 mouseup 后按点击位置落光标，立即 select 会被它清掉
+      setTimeout(() => {
+        if (document.activeElement !== el) return;
+        try { el.select(); } catch (_) { /* 个别输入类型不支持 select，忽略 */ }
+      }, 0);
+    });
+    document.addEventListener('wheel', e => {
+      const el = e.target;
+      if (el && el.tagName === 'INPUT' && el.type === 'number' && el === document.activeElement) el.blur();
+    }, { passive: true });
+  },
+
+  // ========== 全局快捷键：/ 聚焦当前页搜索框 ==========
+  // 以前只有入库/出库/采购/盘点四页支持，物料/供应商/用户/日志/查询中心都不响应，
+  // 快捷键的价值在于「不用先想这页能不能用」，所以统一成一条：找当前页可见的搜索框。
+  initGlobalShortcuts() {
+    if (this._globalKeysReady) return;
+    this._globalKeysReady = true;
+    document.addEventListener('keydown', e => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      // 弹窗/确认框打开时不抢焦点，避免把输入打进背后的搜索框
+      if (this._overlayOpen()) return;
+      const box = this.findPageSearchInput();
+      if (!box) return;
+      e.preventDefault();
+      box.focus();
+      try { box.select(); } catch (_) { /* 部分输入类型不支持 select，忽略 */ }
+    });
+  },
+
+  _overlayOpen() {
+    const sel = '#modal-overlay, #confirm-overlay, .modal-overlay, .confirm-overlay';
+    return Array.from(document.querySelectorAll(sel)).some(el => !el.hidden && el.offsetParent !== null);
+  },
+
+  // 当前页的主搜索框：列表页统一是 .pu-search，录单页是行内物料搜索 .pu-msearch-host
+  findPageSearchInput() {
+    const pick = sel => Array.from(document.querySelectorAll(sel))
+      .find(el => el.offsetParent !== null && !el.disabled && !el.readOnly);
+    return pick('.page-body .pu-search input')
+      || pick('.page-body .pu-msearch-host input')
+      || pick('#q-search-panel input');
+  },
+
+  // ========== 详情栏「点外部收起」的统一判定 ==========
+  // 旧行为是「点卡片以外任意处都收起」，导致开着单去筛下一张对照时，每点一次筛选/翻页/页头
+  // 都要重新找行、重新点开。桌面端改为只认「列表空白 / 页面背景」这一种收起意图；
+  // 窄屏（≤1024，详情栏会压住列表）保持原来的一键返回，符合触屏习惯。
+  inspDismissOnOutsideClick(e) {
+    // 覆盖式详情栏（≤1599，见 pages.css 的抽屉断点）点外部即收起；并排（≥1600）只认列表空白
+    if (window.innerWidth <= 1599) return true;
+    const t = e.target;
+    if (!t || t.nodeType !== 1) return false;
+    // 控件、表头（排序）、行（换单）都不是收起意图
+    if (t.closest('button, a, input, select, textarea, label, summary, [role="button"], th, thead, tr[data-ra]')) return false;
+    // 页面自身的操作区：筛选、分页、KPI、页签、页头、侧栏、弹窗、浮层
+    if (t.closest('.pu-toolbar, .pu-pager, .pu-kpis, .pu-viewtabs, .page-header-row, .sidebar, .pu-search, .pu-daterange, .pu-head-actions, .modal-overlay, .confirm-overlay, .pu-ov, .toast')) return false;
+    return !!t.closest('.pu-list, .data-scroll, .page-body');
+  },
+
+  // ========== 从编辑页返回列表：还原离开时的页码 ==========
+  // 在第 3 页打开一张单去改，保存后回到列表却停在第 1 页，刚改的单不在视野里，
+  // 也没有高亮，用户会怀疑「到底保存了没有」。离开列表进编辑页时记下页码，返回时一次性还原。
+  markListReturn(pageKey) {
+    const st = this.tableStates && this.tableStates[pageKey];
+    if (st && st.page > 1) this._listReturn = { page: pageKey, index: st.page };
+  },
+
+  consumeListReturn(pageKey) {
+    const r = this._listReturn;
+    this._listReturn = null;
+    return (r && r.page === pageKey) ? (r.index || 0) : 0;
+  },
+
+  // ========== 明细行删除：可撤销 ==========
+  // 填了数量/单价/备注的一行，点「删除」立刻消失且不可恢复；这里复用单据删除的 toast action，
+  // 给 7 秒「撤销」按原索引插回（连续删多行时只保留最后一次的撤销入口，与单据删除一致）。
+  removeListRowUndoable(list, idx, rerender) {
+    if (!Array.isArray(list) || idx < 0 || idx >= list.length) return;
+    const [row] = list.splice(idx, 1);
+    rerender();
+    this.toast(this.t('row_removed'), 'info', {
+      actionLabel: this.t('undo'),
+      onAction: () => {
+        list.splice(Math.min(idx, list.length), 0, row);
+        rerender();
+      },
+    });
+  },
+
+  // ========== 列表行键盘导航 ==========
+  // 以前只有采购能 ↑↓ 在行间移动。行本身可聚焦（tabindex=0），这里统一接管：
+  // ↑↓ 在同一个表体里换行并滚到可见，Enter 等同点行，Esc 把焦点交回页面。
+  initRowNav() {
+    if (this._rowNavReady) return;
+    this._rowNavReady = true;
+    document.addEventListener('keydown', e => {
+      const row = e.target && e.target.closest ? e.target.closest('tr[data-ra]') : null;
+      if (!row) return;
+      // 焦点在行内控件上时不劫持，交给控件自己处理
+      if (e.target !== row && e.target !== row.ownerDocument.body) return;
+      if (e.key === 'Enter') { e.preventDefault(); row.click(); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const body = row.parentElement;
+      if (!body) return;
+      const rows = Array.from(body.querySelectorAll(':scope > tr[data-ra]'));
+      const i = rows.indexOf(row);
+      const next = rows[i + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (!next) return;
+      e.preventDefault();
+      next.focus();
+      if (next.scrollIntoView) next.scrollIntoView({ block: 'nearest' });
+    });
+  },
+
+  // ========== 登录后落地页：记忆上次停留的页面 ==========
+  // 存 localStorage 而不是 session：仓管每天第一件事通常是接着昨天的活干。
+  // 只记「页面键」，不记筛选/页码，避免把上次的临时筛选带进来。
+  lastPageOrDefault() {
+    try {
+      const saved = localStorage.getItem('wms_last_page');
+      if (saved && this.pageKeys.includes(saved)) return saved;
+    } catch (_) { /* 隐私模式禁用 localStorage 时忽略 */ }
+    return 'dashboard';
+  },
+
+  rememberPage(page) {
+    if (!page || !this.pageKeys.includes(page)) return;
+    try { localStorage.setItem('wms_last_page', page); } catch (_) { /* 忽略 */ }
+  },
+
+  logout() {
+    // 通知服务端撤销本会话（失败不影响本地清理），避免令牌在服务端继续有效
+    if (this.revokeSession) this.revokeSession();
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('user');
+    this.clearLegacyAuth();
+    location.href = '/login.html';
+  },
+
+  // ========== 会话过期：保留页面与表单草稿 ==========
+  _sessionDraftKey: 'wms_session_draft',
+  saveSessionDraft() {
+    try {
+      const fields = [];
+      document.querySelectorAll('input[id], select[id], textarea[id]').forEach(el => {
+        const type = String(el.type || '').toLowerCase();
+        if (type === 'password' || type === 'file' || type === 'hidden') return;
+        if (el.disabled) return;
+        if (type === 'checkbox' || type === 'radio') {
+          if (el.checked) fields.push({ id: el.id, checked: true });
+          return;
+        }
+        fields.push({ id: el.id, value: el.value });
+      });
+      if (!fields.length && !location.hash) return;
+      sessionStorage.setItem(this._sessionDraftKey, JSON.stringify({ hash: location.hash, fields, at: Date.now() }));
+    } catch (e) { /* 草稿保存失败不阻塞跳转 */ }
+  },
+
+  // 登录回跳后恢复草稿：先填已存在的字段，短时观察 DOM 以便用户重开同一表单时补填
+  restoreSessionDraft() {
+    let d = null;
+    try { d = JSON.parse(sessionStorage.getItem(this._sessionDraftKey) || 'null'); } catch (e) { d = null; }
+    if (!d || !Array.isArray(d.fields) || !d.fields.length) { sessionStorage.removeItem(this._sessionDraftKey); return; }
+    if (Date.now() - (d.at || 0) > 24 * 60 * 60 * 1000) { sessionStorage.removeItem(this._sessionDraftKey); return; }
+    const pending = new Set(d.fields.map(f => f.id));
+    let restored = 0;
+    const apply = () => {
+      d.fields.forEach(f => {
+        if (!pending.has(f.id)) return;
+        const el = document.getElementById(f.id);
+        if (!el) return;
+        if (f.checked) {
+          if (el.type !== 'checkbox' && el.type !== 'radio') return;
+          el.checked = true;
+        } else {
+          el.value = f.value;
+          el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+        }
+        pending.delete(f.id);
+        restored++;
+      });
+    };
+    apply();
+    if (restored) this.toast(this.t('draft_restored'), 'success');
+    const observer = new MutationObserver(() => {
+      const before = restored;
+      apply();
+      if (restored > before && before === 0) this.toast(this.t('draft_restored'), 'success');
+      if (!pending.size) finish();
+    });
+    const timer = setTimeout(finish, 2 * 60 * 1000);
+    function finish() {
+      try { observer.disconnect(); } catch (e) { /* 已断开 */ }
+      clearTimeout(timer);
+      sessionStorage.removeItem('wms_session_draft');
+    }
+    if (!pending.size) finish();
+    else observer.observe(document.body, { childList: true, subtree: true });
+  },
+
+  // 权限检查：can(模块, 操作)
+  can(module, action) {
+    if (!this.user) return false;
+    // 权限一律以服务端 /api/auth/me 下发的授权表为准（admin 的授权表由服务端恒定下发全量）。
+    // 不再用本地缓存的 role 兜底，避免本地数据被篡改时出现「界面有入口、接口仍 403」的误导。
+    if (!this.user.grants) return false;
+    const g = this.user.grants[module];
+    return Array.isArray(g) && g.includes(action);
+  },
+  // 价格查看权限：price:view（admin 的授权表天然包含全部模块）
+  canViewPrice() {
+    return this.can('price', 'view');
+  },
+  // 价格编辑权限：price:edit，控制期初单价、入库单价、采购单价等写入面
+  canEditPrice() {
+    return this.can('price', 'edit');
+  },
+  // 响应里是否带某个字段（无价格权限时服务端直接删键，前端据此决定列/块是否渲染）
+  hasField(obj, key) {
+    return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+  },
+  // 列表场景：以首行是否带该字段为准（服务端对同一接口的字段集是一致的）
+  priceVisible(rows, key) {
+    return Array.isArray(rows) ? rows.length > 0 && this.hasField(rows[0], key) : this.hasField(rows, key);
+  },
+
+  showChangePwdModal(force) {
+    const body = `<div class="form-grid" style="max-width:400px;margin:0 auto">
+      <div class="form-group u-full">
+        <label>${this.t('old_password')} *</label>
+        <input id="cp_old" type="password" oninput="App.clearFieldError('cp_old')">
+        <div class="form-error" id="cp_old_error"></div>
+      </div>
+      <div class="form-group u-full">
+        <label>${this.t('new_password')} * <span class="u-muted-xxs">(${this.t('pwd_min_len')})</span></label>
+        <input id="cp_new" type="password" oninput="App.clearFieldError('cp_new')">
+        <div class="form-error" id="cp_new_error"></div>
+      </div>
+      <div class="form-group u-full">
+        <label>${this.t('confirm_password')} *</label>
+        <input id="cp_confirm" type="password" oninput="App.clearFieldError('cp_confirm')">
+        <div class="form-error" id="cp_confirm_error"></div>
+      </div>
+    </div>`;
+    this.showModal(`<h3>${this.t('change_password')}</h3>`, body, this.t('save'), async () => {
+      if (!this.validateForm({
+        cp_old: [{ rule: 'required' }],
+        cp_new: [{ rule: 'required' }, { rule: 'minlen', param: 6 }],
+        cp_confirm: [{ rule: 'required' }],
+      })) return;
+      const np = document.getElementById('cp_new').value;
+      const cp = document.getElementById('cp_confirm').value;
+      if (np !== cp) { this.setFieldError('cp_confirm', this.t('pwd_not_match')); return; }
+      try {
+        const res = await this.api('/api/auth/change-password', 'POST', {
+          oldPassword: document.getElementById('cp_old').value,
+          newPassword: np,
+        });
+        // 服务端改密后轮换了会话 sid，必须用新 token 替换本地旧 token，否则当前会话也会失效
+        if (res && res.token) { this.token = res.token; sessionStorage.setItem('token', res.token); }
+        this.closeModal();
+        this.user.must_change_pwd = false;
+        sessionStorage.setItem('user', JSON.stringify(this.user));
+        this.toast(this.t('pwd_changed'));
+        // hashchange 监听在 init() 中已全局注册一次，这里不再重复注册（原来每次改密都叠加一个）
+        if (force) { await this.loadParams(); this.router(); }
+      } catch (e) { this.toast(e.message, 'error'); }
+    }, null, null, force ? { force: true } : null);
+  },
+
+  // 主题只影响配色：就地换 data-theme 并刷新图表配色，不重渲染页面，
+  // 避免打断正在填写的单据、已选中的详情和滚动位置。
+  toggleTheme() {
+    this.theme = this.theme === 'light' ? 'dark' : 'light';
+    localStorage.setItem('theme', this.theme);
+    document.documentElement.setAttribute('data-theme', this.theme);
+    this.syncHeaderTools();
+    this.repaintChartsTheme();
+  },
+
+  // 语言必须重渲染文案，但先记录当前视图（页面/单据/已填内容/滚动位置），渲染后原样恢复
+  async toggleLang() {
+    this.lang = this.lang === 'zh' ? 'en' : 'zh';
+    localStorage.setItem('lang', this.lang);
+    const snap = this.captureViewState();
+    this.destroyCharts();
+    await this.render();
+    await this.restoreViewState(snap);
+    this.syncHeaderTools();
+  },
+
+  // 工具条按钮文案随语言/主题就地更新（重渲染时由 renderToolbar 重新生成）
+  syncHeaderTools() {
+    const langBtn = document.getElementById('hdr-lang-btn');
+    if (langBtn) { langBtn.textContent = this.lang === 'zh' ? 'EN' : '中文'; langBtn.title = this.t('hdr_lang_tip'); }
+    const themeBtn = document.getElementById('hdr-theme-btn');
+    if (themeBtn) {
+      themeBtn.innerHTML = this.icon(this.theme === 'light' ? 'moon' : 'sun', 'icon--tool');
+      themeBtn.title = this.t('hdr_theme_tip');
+    }
+  },
+
+  // 图表字体/网格色在创建时从 CSS 变量读取，换主题后就地改色，不销毁重建
+  repaintChartsTheme() {
+    const text = this.chartTextColor(), grid = this.chartGridColor();
+    (this.charts || []).forEach(c => {
+      if (!c || !c.options || !c.canvas || !document.body.contains(c.canvas)) return;
+      Object.values(c.options.scales || {}).forEach(sc => {
+        if (sc.grid) sc.grid.color = grid;
+        if (sc.ticks) sc.ticks.color = text;
+        if (sc.angleLines) sc.angleLines.color = grid;
+        if (sc.pointLabels) sc.pointLabels.color = text;
+      });
+      const legend = c.options.plugins && c.options.plugins.legend;
+      if (legend && legend.labels) legend.labels.color = text;
+      try { c.update('none'); } catch (e) { /* 图表已销毁时忽略 */ }
+    });
+  },
+
+  // ========== 语言切换的视图保持 ==========
+  // 记录：当前页、子视图（各模块的新建/编辑页）、表单已填值、滚动位置
+  captureViewState() {
+    const hook = this.viewHook(this.currentPage);
+    return {
+      page: this.currentPage,
+      view: hook ? hook.capture.call(this) : null,
+      forms: this.collectFormValues(),
+      scroll: this.collectScrollPositions(),
+    };
+  },
+
+  async restoreViewState(snap) {
+    if (!snap || snap.page !== this.currentPage) return;
+    const hook = this.viewHook(snap.page);
+    if (hook && snap.view) await hook.restore.call(this, snap.view);
+    this.applyFormValues(snap.forms);
+    this.applyScrollPositions(snap.scroll);
+  },
+
+  // 有独立新建/编辑页的模块登记恢复钩子；列表页无需钩子（筛选/选中都在模块状态里）
+  viewHook(page) {
+    const map = {
+      inbound: ['captureInboundView', 'restoreInboundView'],
+      outbound: ['captureOutboundView', 'restoreOutboundView'],
+      stocktake: ['captureStocktakeView', 'restoreStocktakeView'],
+      purchase: ['capturePurchaseView', 'restorePurchaseView'],
+    };
+    const m = map[page];
+    return m ? { capture: this[m[0]], restore: this[m[1]] } : null;
+  },
+
+  collectFormValues() {
+    const map = {};
+    document.querySelectorAll('.page-body input[id], .page-body select[id], .page-body textarea[id]').forEach(el => {
+      if (el.type === 'file') return;
+      map[el.id] = (el.type === 'checkbox' || el.type === 'radio') ? { checked: !!el.checked } : { value: el.value };
+    });
+    return map;
+  },
+
+  applyFormValues(map) {
+    Object.entries(map || {}).forEach(([id, v]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if ('checked' in v) el.checked = v.checked;
+      else if (el.value !== v.value) el.value = v.value;
+    });
+  },
+
+  collectScrollPositions() {
+    const out = { page: 0, boxes: {} };
+    const pb = document.querySelector('.page-body');
+    if (pb) out.page = pb.scrollTop;
+    document.querySelectorAll('.page-body .data-scroll[id], .page-body .table-wrap[id]').forEach(el => {
+      out.boxes[el.id] = { top: el.scrollTop, left: el.scrollLeft };
+    });
+    return out;
+  },
+
+  applyScrollPositions(pos) {
+    if (!pos) return;
+    const put = () => {
+      const pb = document.querySelector('.page-body');
+      if (pb) pb.scrollTop = pos.page || 0;
+      Object.entries(pos.boxes || {}).forEach(([id, p]) => {
+        const el = document.getElementById(id);
+        if (el) { el.scrollTop = p.top; el.scrollLeft = p.left; }
+      });
+    };
+    put();
+    // 恢复时列表可能还在异步渲染，下一帧再对齐一次
+    requestAnimationFrame(put);
+  },
+
+  destroyCharts() {
+    this.charts.forEach(c => { try { c.destroy(); } catch(e){} });
+    this.charts = [];
+  },
+
+  renderToolbar() {
+    return `<div class="toolbar">
+      <button id="hdr-lang-btn" class="tool-btn tool-btn-sm" onclick="App.toggleLang()" title="${this.t('hdr_lang_tip')}">${this.lang === 'zh' ? 'EN' : '中文'}</button>
+      <button id="hdr-theme-btn" class="tool-btn" onclick="App.toggleTheme()" title="${this.t('hdr_theme_tip')}" aria-label="${this.t('hdr_theme_tip')}">${this.icon(this.theme === 'light' ? 'moon' : 'sun', 'icon--tool')}</button>
+    </div>`;
+  },
+
+  async loadParams() {
+    try {
+      this.params = await this.api('/api/params');
+    } catch (e) {
+      console.error('Failed to load params', e);
+      this.params = { categories: [], units: [], destinations: [] };
+    }
+  },
+
+  router() {
+    // 强制改密未完成前锁定路由：防止弹窗被非常规手段关闭后仍能点侧栏进入各业务页
+    if (this.user && this.user.must_change_pwd) {
+      this.showChangePwdModal(true);
+      return;
+    }
+    // 地址栏没带 hash 时回到上次停留的页面（仓管每天第一件事通常是入库列表，不是看板）；
+    // 首次使用或该页已无权限时回落看板，后面的权限拦截仍会兜住
+    const raw = location.hash.slice(1) || this.lastPageOrDefault();
+    const qIdx = raw.indexOf('?');
+    let hash = (qIdx >= 0 ? raw.slice(0, qIdx) : raw) || 'dashboard';
+    // hash 只带单层页面键，?code= 作为物料流水深链参数，不参与权限判断
+    const code = new URLSearchParams(qIdx >= 0 ? raw.slice(qIdx + 1) : '').get('code') || '';
+    // 旧地址（#ledger / #stockSummary）及其它无法识别的页面键不再单独映射，
+    // 统一落到查询中心默认板块，避免落到看板并弹「无权限」
+    if (!this.pageKeys.includes(hash)) {
+      hash = 'query';
+      history.replaceState(null, '', '#query');
+    }
+    if (hash === 'query') { this.qPendingCode = code; this.qNav = true; }
+    this.currentPage = hash;
+    // 权限拦截：无 view 权限的页面不允许访问（含 dashboard 本身）
+    if (!this.can(hash, 'view')) {
+      // 回退到第一个有 view 权限的页面；都没有则保持当前页，不渲染无权内容
+      const fallback = this.pageKeys.find(k => this.can(k, 'view'));
+      if (fallback && fallback !== hash) {
+        this.currentPage = fallback;
+        history.replaceState(null, '', '#' + fallback);
+      }
+      this.toast(this.t('no_perm_msg'), 'error');
+    }
+    this._lastHash = '#' + this.currentPage;
+    this.onPageEnter(this.currentPage);
+    return this.render();
+  },
+
+  render() {
+    document.title = this.t('doc_title');
+    const pages = {
+      dashboard: () => this.renderDashboard(), materials: () => this.renderMaterials(),
+      inbound: () => this.renderInbound(), outbound: () => this.renderOutbound(), returns: () => this.renderReturns(),
+      query: () => this.renderQuery(),
+      stocktake: () => this.renderStocktake(),
+      purchase: () => this.renderPurchase(), suppliers: () => this.renderSuppliers(),
+      settings: () => this.renderSettings(),
+      users: () => this.renderUsers(), audit: () => this.renderAuditLogs(),
+    };
+    return (pages[this.currentPage] || pages.dashboard).call(this);
+  },
+
+  // ========== 页面切换：统一的“进入即失效”与可重入导航 ==========
+  // 页面进入钩子：重置分页，并只清掉该页的详情/汇总缓存；筛选、页签等用户状态保持不变。
+  // 各模块不再各自实现一份，新增页面只需在 switch 中登记缓存键。
+  onPageEnter(page) {
+    const st = this.tableStates && this.tableStates[page];
+    if (st) {
+      // 从编辑页返回时还原离开的页码（一次性），其余情况仍回到第 1 页
+      const back = this.consumeListReturn(page);
+      st.page = back > 0 ? back : 1;
+    }
+    switch (page) {
+      case 'inbound': this._ibDetailCache = {}; break;
+      case 'outbound': this._obDetailCache = {}; break;
+      case 'purchase': this._puDetail = {}; break;
+      case 'stocktake': this._stCache = {}; break;
+      case 'returns': this._retData = null; break;
+      case 'query':
+        this._stockData = null;
+        this._qCardData = null; this._qCardRows = [];
+        this._qDocsCardData = null; this._qDocsCardRows = [];
+        this._qRcvCardData = null;
+        break;
+    }
+    this.rememberPage(page);
+  },
+
+  // 写操作成功后：按接口前缀精确失效受影响的缓存/页面，并把页面标脏，
+  // 由详情栏关闭时按需补拉列表（不做全局轮询，也不整页刷新）。
+  invalidateAfterWrite(url) {
+    const path = String(url || '').split('?')[0];
+    // 库存汇总是唯一跨页共享的汇总缓存，任何写操作后都失效
+    this._stockData = null;
+    this._stale = this._stale || {};
+    const rules = [
+      [/^\/api\/inbound-docs/, ['inbound', 'returns', 'query']],
+      [/^\/api\/outbound-docs/, ['outbound', 'returns', 'query']],
+      [/^\/api\/returns/, ['returns', 'query']],
+      [/^\/api\/stocktakes/, ['stocktake', 'query']],
+      [/^\/api\/purchase/, ['purchase', 'inbound', 'query']],
+      [/^\/api\/materials/, ['materials', 'query']],
+      [/^\/api\/suppliers/, ['suppliers', 'purchase']],
+      [/^\/api\/params/, ['materials', 'query', 'purchase']],
+      [/^\/api\/users/, ['users']],
+    ];
+    const pages = new Set();
+    rules.forEach(([re, keys]) => { if (re.test(path)) keys.forEach(k => pages.add(k)); });
+    pages.forEach(k => { this._stale[k] = true; });
+    // 只清详情类快照；列表留在内存里供“关闭详情栏”时的过渡渲染，真正取数由标记驱动
+    if (pages.has('inbound')) this._ibDetailCache = {};
+    if (pages.has('outbound')) this._obDetailCache = {};
+    if (pages.has('purchase')) this._puDetail = {};
+    if (pages.has('stocktake')) this._stCache = {};
+    if (pages.has('returns')) this._retData = null;
+    if (path.indexOf('/api/params') === 0) this.loadParams();
+  },
+
+  // 列表重新取数后调用，清除该页的脏标记
+  markFresh(page) {
+    if (this._stale) this._stale[page] = false;
+  },
+
+  isStale(page) {
+    return !!(this._stale && this._stale[page]);
+  },
+
+  // 统一页面跳转：同步 currentPage 与地址栏 hash 后渲染；
+  // hash 未变化（点当前菜单）时也强制重渲染+重新取数，不再依赖浏览器派发 hashchange。
+  async gotoPage(name, opts = {}) {
+    const { replace = false, render = true } = opts;
+    // render:false 属于模块内部跳转（随后会立即渲染目标页），不做离开确认
+    if (render && !(await this.confirmDiscardChanges())) return false;
+    this.closeSidebar();
+    const target = '#' + name;
+    const hashChanged = location.hash !== target;
+    if (hashChanged) {
+      if (replace) history.replaceState(null, '', target);
+      else history.pushState(null, '', target);
+    }
+    this._lastHash = target;
+    this.currentPage = name;
+    if (!render) return;
+    if (hashChanged) return this.router();
+    return this.reloadPage();
+  },
+
+  // 当前页原地重进：走同一套页面进入钩子与渲染，等价于“重新点一次菜单”
+  async reloadPage() {
+    this.onPageEnter(this.currentPage);
+    return this.render();
+  },
+
+  renderSidebar() {
+    const nav = [
+      { section: this.t('nav_sec_overview'), items: [{ key: 'dashboard', icon: 'home', label: this.t('nav_home') }]},
+      { section: this.t('nav_sec_business'), items: [
+        { key: 'inbound', icon: 'inbound', label: this.t('nav_inbound') }, { key: 'outbound', icon: 'outbound', label: this.t('nav_outbound') },
+        { key: 'purchase', icon: 'cart', label: this.t('nav_purchase') },
+        { key: 'returns', icon: 'returns', label: this.t('nav_returns') },
+        { key: 'stocktake', icon: 'clipboard', label: this.t('nav_stocktake') },
+      ]},
+      { section: this.t('nav_sec_analytics'), items: [
+        { key: 'query', icon: 'search', label: this.t('nav_query') },
+      ]},
+      { section: this.t('nav_sec_master'), items: [
+        { key: 'materials', icon: 'tag', label: this.t('nav_materials') },
+        { key: 'suppliers', icon: 'truck', label: this.t('nav_suppliers') },
+      ]},
+      { section: this.t('nav_sec_system'), items: [
+        { key: 'users', icon: 'user', label: this.t('nav_users') },
+        { key: 'settings', icon: 'settings', label: this.t('nav_settings') },
+        { key: 'audit', icon: 'audit', label: this.t('nav_audit') },
+      ]}
+    ];
+    let html = `<div class="sidebar"><div class="sidebar-header"><div class="sidebar-brand"><span class="sidebar-brand-logo">${this.icon('brand', 'icon--logo')}</span><span class="sidebar-brand-text"><span class="sidebar-brand-name">${this.t('appName')}</span><span class="sidebar-brand-sub">${this.t('nav_header_sub')}</span></span></div></div><div class="sidebar-nav">`;
+    nav.forEach(s => {
+      // 按权限过滤
+      const visibleItems = s.items.filter(item => this.can(item.key, 'view'));
+      if (visibleItems.length === 0) return;
+      html += `<div class="nav-section-label">${s.section}</div>`;
+      visibleItems.forEach(item => {
+        const active = this.currentPage === item.key;
+        html += `<button type="button" class="nav-item ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} onclick="App.gotoPage('${item.key}')"><span class="nav-icon">${this.icon(item.icon, 'icon--nav')}</span><span>${item.label}</span></button>`;
+      });
+    });
+    html += '</div>';
+    // 底部用户信息栏
+    if (this.user) {
+      const roleLabel = this.roleLabel(this.user.role);
+      const displayName = this.docEsc(this.user.name || this.user.username || '');
+      const initial = this.docEsc(String(this.user.name || this.user.username || '?').trim().charAt(0).toUpperCase() || '?');
+      html += `<div class="sidebar-user">
+        <span class="sidebar-avatar" aria-hidden="true">${initial}</span>
+        <div class="sidebar-user-info">
+          <span class="sidebar-user-name">${displayName}</span>
+          <span class="sidebar-user-role">${roleLabel}</span>
+        </div>
+        <button class="tool-btn tool-btn-sm" onclick="App.showChangePwdModal(false)" title="${this.t('change_password')}" aria-label="${this.t('change_password')}">${this.icon('key', 'icon--tool')}</button>
+        <button class="tool-btn tool-btn-sm" onclick="App.logout()" title="${this.t('hdr_logout_tip')}" aria-label="${this.t('hdr_logout_tip')}">${this.icon('logout', 'icon--tool')}</button>
+      </div>`;
+    }
+    html += '</div>';
+    return html;
+  },
+
+  // 窄屏抽屉侧边栏开合
+  openSidebar() { document.body.classList.add('nav-open'); },
+  closeSidebar() { document.body.classList.remove('nav-open'); },
+
+  setMain(html) {
+    // 页面整体重渲染意味着旧表单已销毁，脏状态随之清空
+    this._pagePristine = null;
+    // 页面整体重渲染时收起即时搜索浮层，避免固定定位面板残留到新页面
+    if (this.msClose) this.msClose();
+    document.getElementById('app').innerHTML = `<div class="layout">${this.renderSidebar()}<div class="sidebar-overlay" onclick="App.closeSidebar()"></div><div class="main">${html}</div></div>`;
+    this.scheduleTableScrollHints();
+  },
+
+  // 窄屏表格横向滚动提示：数据异步渲染 / 切页签 / 翻页后重新检测
+  initTableScrollHints() {
+    if (this._tblHintReady) return;
+    this._tblHintReady = true;
+    const app = document.getElementById('app') || document.body;
+    new MutationObserver(() => this.scheduleTableScrollHints())
+      .observe(app, { childList: true, subtree: true });
+    window.addEventListener('resize', () => this.scheduleTableScrollHints());
+    // 捕获阶段监听：.data-scroll 的 scroll 不冒泡，也能触发提示状态刷新
+    document.addEventListener('scroll', () => this.scheduleTableScrollHints(), true);
+  },
+  scheduleTableScrollHints() {
+    if (this._tblHintTimer) return;
+    this._tblHintTimer = setTimeout(() => {
+      this._tblHintTimer = null;
+      this.refreshTableScrollHints();
+      this.enhanceClickables();
+      this.enhanceFilterBars();
+    }, 100);
+  },
+
+  // 窄屏筛选折叠：保留搜索框常驻，其余条件收进可展开面板（纯前端增强，不改业务筛选逻辑）
+  enhanceFilterBars() {
+    document.querySelectorAll('.pu-filter-inner:not([data-filter-enhanced])').forEach(box => {
+      box.setAttribute('data-filter-enhanced', '1');
+      const toolbar = box.closest('.pu-toolbar') || box.parentElement;
+      if (!toolbar) return;
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'filter-toggle btn btn-outline btn-sm';
+      toggle.setAttribute('aria-expanded', 'false');
+      // 角标：抽屉收起时看不出「有筛选在生效」，用一个小圆点提示里面有条件
+      toggle.innerHTML = `<span>${this.t('filter_toggle')}</span><span class="filter-toggle__dot" hidden aria-hidden="true"></span>`;
+      toggle.addEventListener('click', () => {
+        const open = toolbar.classList.toggle('filters-open');
+        toggle.setAttribute('aria-expanded', String(open));
+      });
+      toolbar.insertBefore(toggle, box);
+      const sync = () => this.syncFilterBadge(box, toggle);
+      box.addEventListener('change', sync);
+      box.addEventListener('input', sync);
+      // 「重置筛选」与切页签会整体重渲染筛选区（不触发事件），用观察者兜住
+      new MutationObserver(sync).observe(box, { childList: true, subtree: true });
+      sync();
+    });
+  },
+
+  // 统计筛选区里「搜索框以外」的有效条件，只服务于窄屏抽屉按钮的角标
+  syncFilterBadge(box, toggle) {
+    const btn = toggle || (box.closest('.pu-toolbar') || {}).querySelector?.('.filter-toggle');
+    const dot = btn && btn.querySelector('.filter-toggle__dot');
+    if (!dot) return;
+    let n = 0;
+    box.querySelectorAll('input, select').forEach(el => {
+      if (el.type === 'hidden') return;
+      if (el.closest('.pu-search')) return;              // 搜索框常驻可见，不算被藏起来的条件
+      if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) n++; return; }
+      if (String(el.value || '').trim() !== '') n++;
+    });
+    dot.hidden = n === 0;
+    btn.setAttribute('data-filter-count', String(n));
+  },
+
+  // 把历史上用 span/div 实现的“可点击项”补齐为键盘可达：
+  // 只读属性 + 统一 Enter/Space 委托，避免逐个模块改模板时漏掉动态渲染的列表。
+  enhanceClickables() {
+    document.querySelectorAll(
+      '.action-link:not([role]), .q-search-item:not([role]), .metric-card[onclick]:not([role])'
+    ).forEach(el => {
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+    });
+  },
+
+  // Enter / Space 触发带 onclick 的自定义“按钮”；不干扰输入框与已有键盘处理的表格行
+  onClickableKeydown(e) {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    const el = e.target;
+    if (!el || !el.matches || !el.matches('[role="button"][onclick]')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    e.preventDefault();
+    el.click();
+  },
+  refreshTableScrollHints() {
+    const narrow = window.innerWidth <= 900;
+    // 宽屏下没有任何表格需要标记：跳过全量 DOM 查询与类名写入，
+    // 只在从窄屏切回宽屏时清一次旧标记，避免大表格渲染时的无效开销。
+    if (!narrow && !this._tblHintNarrow) return;
+    this._tblHintNarrow = narrow;
+    const hint = narrow ? this.t('table_hscroll_hint') : '';
+    const mark = el => {
+      const on = narrow && el.offsetParent !== null && el.scrollWidth > el.clientWidth + 2;
+      el.classList.toggle('q-hscroll', on);
+      if (on) el.setAttribute('data-hint', hint);
+      else el.removeAttribute('data-hint');
+    };
+    document.querySelectorAll('.data-scroll').forEach(mark);
+    // 不在 .data-scroll 内的独立表格（详情栏、编辑页等）同样可能被裁切，提示逻辑保持一致
+    document.querySelectorAll('.table-wrap').forEach(el => {
+      if (!el.closest('.data-scroll')) mark(el);
+    });
+  },
+
+  pageWrap(title, desc, headerRight, bodyHtml) {
+    const tools = this.renderToolbar();
+    const right = (headerRight || '') + tools;
+    return `<div class="page-header-row"><div class="page-heading"><button type="button" class="nav-toggle" onclick="App.openSidebar()" aria-label="${this.t('nav_menu')}" title="${this.t('nav_menu')}">${this.icon('menu', 'icon--tool')}</button><div class="page-heading-text"><div class="page-title">${title}</div>${desc ? `<div class="page-desc">${desc}</div>` : ''}</div></div><div>${right}</div></div><div class="page-body">${bodyHtml}</div>`;
+  },
+
+  async api(url, method = 'GET', body = null) {
+    const opts = { method, headers: { 'Content-Type': 'application/json' } };
+    if (this.token) opts.headers['Authorization'] = 'Bearer ' + this.token;
+    if (body) opts.body = JSON.stringify(body);
+    let res;
+    try {
+      res = await fetch(url, opts);
+    } catch (err) {
+      // 请求没有拿到任何响应：服务器不可达（进程停止 / 断网），交给连接监视器显示横幅
+      if (this.connMarkOffline) this.connMarkOffline();
+      throw new Error(this.t('net_offline_err'));
+    }
+    if (this.connMarkOnline) this.connMarkOnline();
+    if (res.status === 401) return this.handleUnauthorized(res);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: this.t('requestFailed') }));
+      // 英文界面优先展示服务端 error_en；没有时回落中文 error
+      const msg = (this.lang === 'en' && err.error_en) ? err.error_en : (err.error || this.t('requestFailed'));
+      const e = new Error(msg);
+      e.code = err.code;          // 业务错误码，如 INSUFFICIENT_STOCK
+      e.error_en = err.error_en;  // 英文文案，英文界面优先展示
+      e.details = err.details;    // 结构化明细，供前端展示
+      e.status = res.status;
+      throw e;
+    }
+    const data = await res.json();
+    if (String(method).toUpperCase() !== 'GET') this.invalidateAfterWrite(url);
+    return data;
+  },
+
+  // 401 分流：被其它终端挤下线 → 明确提示；其余（过期/无效令牌）→ 回登录页
+  async handleUnauthorized(res) {
+    const d = await res.json().catch(() => ({}));
+    const msg = (this.lang === 'en' && d.error_en) ? d.error_en : (d.error || this.t('session_expired'));
+    if (d.code === 'SESSION_KICKED' && this.handleKicked) {
+      this.handleKicked();
+      const e = new Error(msg);
+      e.code = 'SESSION_KICKED';
+      e.status = 401;
+      throw e;
+    }
+    this.saveSessionDraft();
+    this.gotoLogin('expired');
+    const err = new Error(msg);
+    err.code = d.code;
+    err.status = 401;
+    throw err;
+  },
+
+  // 统一 Toast：支持可选的行动按钮（如删除撤销），所有提示只进入 #toast-stack，
+  // 避免出现游离于 body 末尾、被页面滚动容器裁切的“幽灵提示”。
+  toast(msg, type = 'success', opts = {}) {
+    const o = opts || {};
+    let stack = document.getElementById('toast-stack');
+    if (!stack) {
+      stack = document.createElement('div');
+      stack.className = 'toast-stack'; stack.id = 'toast-stack';
+      document.body.appendChild(stack);
+    }
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    el.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
+    const text = document.createElement('span');
+    text.textContent = msg;
+    el.appendChild(text);
+    let timer = null, exitTimer = null;
+    const dismiss = () => {
+      if (exitTimer) return;
+      clearTimeout(timer);
+      el.classList.add('toast-leaving');
+      exitTimer = setTimeout(() => {
+        el.remove();
+        if (stack && !stack.children.length) stack.remove();
+      }, 180);
+    };
+    if (o.actionLabel && typeof o.onAction === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = o.actionLabel;
+      btn.addEventListener('click', async () => {
+        dismiss();
+        try { await o.onAction(); } catch (e) { this.toast(e.message, 'error'); }
+      });
+      el.appendChild(btn);
+    }
+    // 错误信息常带单号、可用量与处置建议，5 秒也可能读不完；给一个手动关闭，
+    // 不用等它自己消失（不抢焦点，避免打断正在进行的输入）。
+    if (type === 'error' || o.dismissible) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'toast-close';
+      x.tabIndex = -1;
+      x.setAttribute('aria-label', this.t('close'));
+      x.textContent = '×';
+      x.addEventListener('click', dismiss);
+      el.appendChild(x);
+    }
+    stack.appendChild(el);
+    // 同文案去重：连点同一个按钮时不再堆一列相同提示，只保留最新一条并重新计时
+    Array.from(stack.children).forEach(c => {
+      if (c !== el && c.dataset.toastMsg === msg && !c.classList.contains('toast-leaving')) c.remove();
+    });
+    el.dataset.toastMsg = msg;
+    // 错误信息常带数字与处置建议，2.5s 读不完；成功提示保持短促不打扰
+    const ttl = Number(o.duration) > 0 ? Number(o.duration)
+      : (o.actionLabel ? 7000 : (type === 'error' ? 5000 : 2500));
+    timer = setTimeout(dismiss, ttl);
+    return el;
+  },
+
+  confirmDialog(title, msg, onConfirm, onCancel, intent = 'danger', opts = {}) {
+    // 单例：已有确认弹窗时忽略重复触发（连点 / 回车二次提交），避免叠层后按钮全部失效
+    if (document.getElementById('confirm-overlay')) return;
+    const opener = document.activeElement;
+    const overlay = document.createElement('div');
+    overlay.className = 'confirm-overlay'; overlay.id = 'confirm-overlay';
+    const isPrimary = intent === 'primary';
+    const okCls = isPrimary ? 'btn-primary' : 'btn-danger';
+    const icon = this.icon(isPrimary ? 'info' : 'alert');
+    const iconCls = isPrimary ? 'confirm-icon confirm-icon--info' : 'confirm-icon confirm-icon--warn';
+    overlay.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="cf-title"><div class="${iconCls}">${icon}</div><div class="confirm-title" id="cf-title">${title}</div><div class="confirm-msg">${msg}</div><div class="confirm-actions"><button class="btn btn-outline" id="cf-cancel">${this.t('cancel')}</button><button class="btn ${okCls}" id="cf-ok">${this.t('confirm')}</button></div></div>`;
+    document.body.appendChild(overlay);
+    if (opts && opts.okDisabled) {
+      const okBtn = document.getElementById('cf-ok');
+      if (okBtn) { okBtn.disabled = true; okBtn.title = opts.okTitle || ''; }
+    }
+    let done = false;
+    const restoreFocus = () => {
+      if (opener && document.body.contains(opener) && typeof opener.focus === 'function') opener.focus();
+    };
+    const close = () => {
+      if (done) return;
+      done = true;
+      overlay.remove();
+      restoreFocus();
+      if (onCancel) onCancel();
+    };
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+    overlay.addEventListener('keydown', e => this.onDialogKeydown(e, overlay, true, close));
+    const cancelBtn = document.getElementById('cf-cancel');
+    cancelBtn.onclick = close;
+    document.getElementById('cf-ok').onclick = () => {
+      if (done) return;
+      done = true;
+      const ok = document.getElementById('cf-ok');
+      if (ok) ok.disabled = true;
+      overlay.remove();
+      restoreFocus();
+      onConfirm();
+    };
+    // 破坏性确认默认落在「取消」（回车不会误删）；普通确认（intent=primary）落在「确认」，
+    // 否则「切换来源」这类无害操作每次都要先 Tab 一次
+    if (isPrimary) document.getElementById('cf-ok').focus();
+    else cancelBtn.focus();
+  },
+
+  // ===== 徽标单一事实源 =====
+  // 单据状态 → 徽标类：草稿/作废/取消/关闭 一律灰；已过账 绿；更正/部分/调整 青；
+  // 未到货/补货 橙；缺货 红。各模块只能从这里取类名，不得自建映射。
+  docStatusMeta(status) {
+    const map = {
+      draft: 'badge-muted',
+      voided: 'badge-muted',
+      cancelled: 'badge-muted',
+      closed: 'badge-muted',
+      posted: 'badge-success',
+      confirmed: 'badge-success',
+      revised: 'badge-info',
+      partial: 'badge-info',
+      adjusted: 'badge-info',
+      not_arrived: 'badge-warning',
+      restock: 'badge-warning',
+      out_of_stock: 'badge-danger',
+    };
+    return { cls: map[status] || 'badge-muted' };
+  },
+
+  // ===== 作废提示条单一事实源 =====
+  // 入库 / 出库 / 退货详情抽屉共用：统一底色、左侧竖条、文字色、圆角与间距。
+  // linkHtml 为「更正为 xxx」的跳转按钮（各模块各自的事件绑定），无则不渲染。
+  docVoidBannerHtml(d, linkHtml) {
+    const time = this.fmtDateTime(d && d.voided_at) || '–';
+    const by = (d && d.voided_by) || '–';
+    let html = `<span>${this.docEsc(this.t('doc_void_banner', { time, by }))}</span>`;
+    if (linkHtml) html += `<span>${this.t('ibd_corr_to')} ${linkHtml}</span>`;
+    return `<div class="ui-note ui-note--danger" role="status">${html}</div>`;
+  },
+
+  // 业务类型 → 徽标类：同一业务类型在全项目必须同色。
+  // 语义约定：success/warning/danger 专用于「状态」（已过账/未到货/缺货），
+  // 业务类型只用「信息蓝（流入）」与「中性灰（流出/盘点）」区分方向，避免把正常业务误读成告警。
+  docTypeBadgeClass(type) {
+    const map = {
+      '采购入库': 'badge-info',
+      '零星入库': 'badge-info',
+      '采购退货': 'badge-muted',
+      '零星退货': 'badge-muted',
+      '正常出库': 'badge-muted',
+      '领料退库': 'badge-info',
+      '盘点单': 'badge-muted',
+      '盘盈': 'badge-info',
+      '盘亏': 'badge-muted',
+    };
+    return map[type] || 'badge-muted';
+  },
+
+  statusBadge(status) {
+    const map = { '正常': this.t('st_normal'), '补货': this.t('st_restock'), '缺货': this.t('st_out'), '停用': this.t('mat_stopped'), '已到货': this.t('st_arrived'), '未到货': this.t('st_not_arrived'), '部分到货': this.t('st_partial'), '无明细': this.t('st_no_detail'), '已关闭': this.t('po_status_closed'), '已取消': this.t('po_status_cancelled') };
+    const clsMap = { '正常': 'success', '补货': 'warning', '缺货': 'danger', '停用': 'muted', '已到货': 'success', '未到货': 'warning', '部分到货': 'info', '无明细': 'muted', '已关闭': 'muted', '已取消': 'muted' };
+    return this.badgeHtml(`badge-${clsMap[status] || 'muted'}`, map[status] || this.docEsc(status));
+  },
+
+};
+
+// 显式挂到 window，便于控制台调试与外部脚本访问
+// （顶层 const 本身就在全局词法环境可见，onclick="App.xxx()" 无需此行）
+window.App = App;
+
