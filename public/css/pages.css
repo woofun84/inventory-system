@@ -284,7 +284,9 @@
   text-align: center;
 }
 .confirm-icon .icon { width: 32px; height: 32px; }
-.confirm-icon--warn { color: var(--danger); }
+/* 语义色约定：红 = 破坏性操作（作废/删除/清空），黄 = 需要修正（校验/短量/门槛未达）。
+   下面这条是「警告型确认弹窗」的图标，属于后者。 */
+.confirm-icon--warn { color: var(--warning-fg); }
 .confirm-icon--info { color: var(--info); }
 .confirm-title {
   font-size: var(--fs-lg);
@@ -354,7 +356,7 @@
   color: var(--text-muted);
   line-height: 1.5;
 }
-.ib-create-hint.is-warn { color: var(--danger); }
+.ib-create-hint.is-warn { color: var(--warning-fg); }
 @keyframes ibHintShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: no-preference) {
   .ib-create-hint.is-shake { animation: ibHintShake 0.3s ease; }
@@ -378,7 +380,7 @@
 }
 @keyframes fieldFlash {
   0%, 100% { background-color: transparent; box-shadow: 0 0 0 0 transparent; }
-  50% { background-color: var(--danger-bg); box-shadow: 0 0 0 3px var(--danger-border); }
+  50% { background-color: var(--warning-bg); box-shadow: 0 0 0 3px var(--warning-border); }
 }
 
 
@@ -1070,8 +1072,8 @@ button.pu-kpi { cursor: pointer; }
 .ob-confirm-meta { font-size: var(--fs-sm); color: var(--text-muted); margin-bottom: 6px; }
 .ob-confirm-lines { width: 100%; border-collapse: collapse; margin: var(--space-2) 0; font-size: var(--fs-xs); }
 .ob-confirm-lines th, .ob-confirm-lines td { padding: var(--space-1) var(--space-1_5); border-bottom: 1px solid var(--border); }
-.ob-confirm-lines tr.ob-confirm-short td { background: var(--danger-bg); color: var(--danger); }
-.ob-confirm-warn { color: var(--danger); font-size: var(--fs-xs); margin: var(--space-1) 0; }
+.ob-confirm-lines tr.ob-confirm-short td { background: var(--warning-bg); color: var(--warning-fg); }
+.ob-confirm-warn { color: var(--warning-fg); font-size: var(--fs-xs); margin: var(--space-1) 0; }
 .ob-confirm-cost { display: grid; gap: var(--space-1); margin-top: 8px; font-size: var(--fs-sm); }
 .ob-confirm-cost > div { display: flex; justify-content: space-between; gap: var(--space-3); }
 .ob-confirm-cost .ob-confirm-diff { color: var(--warning-fg); }

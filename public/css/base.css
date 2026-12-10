@@ -74,9 +74,6 @@
   --neutral-fg: #64748b;
   --neutral-border: #e2e8f0;
 
-  /* 危险色聚焦环 */
-  --danger-ring: rgba(220,38,38,0.12);
-
   /* 基础弱底色与卡片表面色 */
   --bg-muted: #f1f5f9;
   --surface: #ffffff;
