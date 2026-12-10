@@ -222,6 +222,38 @@ tbody tr:last-child td { border-bottom: none; }
 .clip-table thead th,
 .clip-table tbody td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clip-table .no-clip { overflow: visible; }
+/* ========== 冻结首列 ==========
+   横向滚动时首列（单据号 / 物料编码）常驻，避免滚到右侧失去定位锚点。
+   实现要点：
+   1. 表格已是 border-collapse: separate，sticky 可直接生效，不用改 DOM；
+   2. 冻结单元格必须有不透明底色，否则右侧内容会从下面透出来；
+   3. 行背景（斑马纹 / 悬停 / 选中）原本画在 <tr> 上，td 一旦有了底色就会盖住它，
+      所以三种行态都要在首列同步一遍，且权重逐级提高保证覆盖顺序；
+   4. thead th 原本 z-index:2，冻结表头取 4（压住其他表头），冻结单元格取 3（压住普通单元格）；
+   5. 明细编辑表 .pu-edit-lines 不冻结：列宽本就紧张，冻结会挤压可编辑区域。 */
+.table-wrap > table:not(.pu-edit-lines) thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  box-shadow: inset -1px 0 0 var(--table-head-border);
+}
+.table-wrap > table:not(.pu-edit-lines) tbody td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background-color: var(--card-bg);
+  box-shadow: inset -1px 0 0 var(--table-border);
+}
+.table-wrap > table:not(.pu-edit-lines) tbody tr:nth-child(even) td:first-child {
+  background-color: var(--table-row-alt);
+}
+.table-wrap > table:not(.pu-edit-lines) tbody tr:hover td:first-child {
+  background-color: var(--table-row-hover);
+}
+.table-wrap > table:not(.pu-edit-lines) .pu-row.sel > td:first-child {
+  background-color: var(--table-row-selected);
+}
+
 /* 长文本单元格：限制最大宽度并截断，title 悬停查看全文 */
 .cell-clip { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text-right { text-align: right; }
