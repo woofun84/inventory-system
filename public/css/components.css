@@ -227,9 +227,11 @@ tbody tr:last-child td { border-bottom: none; }
    实现要点：
    1. 表格已是 border-collapse: separate，sticky 可直接生效，不用改 DOM；
    2. 冻结单元格必须有不透明底色，否则右侧内容会从下面透出来；
-   3. 行背景（斑马纹 / 悬停 / 选中）原本画在 <tr> 上，td 一旦有了底色就会盖住它，
-      所以三种行态都要在首列同步一遍，且权重逐级提高保证覆盖顺序；
-   4. thead th 原本 z-index:2，冻结表头取 4（压住其他表头），冻结单元格取 3（压住普通单元格）；
+   3. 行背景（斑马纹 / 悬停 / 作废 / 选中）原本画在 <tr> 或 <td> 上，
+      td 一旦有了不透明底色就会盖住它们，所以每种行态都要在首列补一遍。
+      下面按「覆盖优先级从低到高」排列，靠权重逐级递增保证顺序，
+      与原有规则的视觉意图保持一致（选中 > 作废 > 悬停 > 斑马纹）；
+   4. thead th 原本 z-index:2，冻结表头取 4（压住其他表头），冻结单元格取 3；
    5. 明细编辑表 .pu-edit-lines 不冻结：列宽本就紧张，冻结会挤压可编辑区域。 */
 .table-wrap > table:not(.pu-edit-lines) thead th:first-child {
   position: sticky;
@@ -250,8 +252,14 @@ tbody tr:last-child td { border-bottom: none; }
 .table-wrap > table:not(.pu-edit-lines) tbody tr:hover td:first-child {
   background-color: var(--table-row-hover);
 }
-.table-wrap > table:not(.pu-edit-lines) .pu-row.sel > td:first-child {
+/* 作废行：对应 .ib-voided-row td 的灰底，权重需高于斑马纹与悬停 */
+.table-wrap > table:not(.pu-edit-lines) tbody tr.ib-voided-row td:first-child {
+  background-color: var(--bg-muted);
+}
+/* 选中行：最高优先级；同时保留 .pu-row.sel > td:first-child 原有的 3px 左侧主色条 */
+.table-wrap > table:not(.pu-edit-lines) tbody tr.pu-row.sel > td:first-child {
   background-color: var(--table-row-selected);
+  box-shadow: inset 3px 0 0 var(--primary), inset -1px 0 0 var(--table-border);
 }
 
 /* 长文本单元格：限制最大宽度并截断，title 悬停查看全文 */
