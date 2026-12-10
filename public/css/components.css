@@ -194,7 +194,6 @@ thead th {
   top: 0;
   z-index: 2;
 }
-tbody tr { transition: background-color 0.15s ease; }
 tbody td {
   padding: var(--space-2) var(--space-3);
   height: 34px;
@@ -202,9 +201,20 @@ tbody td {
   color: var(--table-cell-fg);
   vertical-align: middle;
   white-space: nowrap;
+  transition: background-color 0.15s ease;
 }
-tbody tr:nth-child(even) { background-color: var(--table-row-alt); }
-tbody tr:hover { background-color: var(--table-row-hover); }
+/* 行背景统一画在 td 上（而不是 tr）：冻结首列是不透明单元格，
+   若 tr 与 td 各画一层半透明底色（暗色主题 --table-row-alt 是 rgba），
+   首列会叠两次而明显比其余列深。画在 td 上则所有列同层，天然一致。 */
+tbody tr:nth-child(even) td { background-color: var(--table-row-alt); }
+tbody tr:hover td { background-color: var(--table-row-hover); }
+/* 状态行底色优先于斑马纹与悬停：作废行灰底、选中行主色浅底都是语义色，
+   不能被隔行色盖掉。底色改画到 td 之后，pages.css 里的 `.xxx-row td`
+   权重(0,1,1) 已低于 `tr:nth-child(even) td`(0,1,3)，故在此统一提高权重。 */
+tbody tr.ib-voided-row > td,
+tbody tr.ob-voided-row > td,
+tbody tr.ret-voided-row > td,
+tbody tr.is-voided > td { background-color: var(--bg-muted); }
 tbody tr:last-child td { border-bottom: none; }
 .table-wrap .action-link {
   margin-right: 10px;
@@ -232,32 +242,45 @@ tbody tr:last-child td { border-bottom: none; }
       下面按「覆盖优先级从低到高」排列，靠权重逐级递增保证顺序，
       与原有规则的视觉意图保持一致（选中 > 作废 > 悬停 > 斑马纹）；
    4. thead th 原本 z-index:2，冻结表头取 4（压住其他表头），冻结单元格取 3；
-   5. 明细编辑表 .pu-edit-lines 不冻结：列宽本就紧张，冻结会挤压可编辑区域。 */
-.table-wrap > table:not(.pu-edit-lines) thead th:first-child {
+   5. 明细编辑表 .pu-edit-lines 不冻结：列宽本就紧张，冻结会挤压可编辑区域；
+   6. 只冻结「有表头」的表格（.table-wrap:has(> table > thead)）：弹窗里的
+      单选/多选清单（如 #ib-new-picker）没有表头，冻结没有意义，而不透明首列
+      会盖掉「已选中」的浅色底与悬停色；
+   7. 表格自带不透明底色（--card-bg）：冻结首列必须不透明才能挡住右侧滚过来的
+      内容，而它的底色必须与其余单元格所处的“共同背景”完全一致，否则首列会变成
+      一条颜色不同的竖带（亮色下偏白、暗色下偏亮）。把底色放在 table 上，所有
+      单元格都叠在同一层之上，天然一致 —— 这是唯一不依赖具体页面容器的做法。 */
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) { background-color: var(--card-bg); }
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) thead th:first-child {
   position: sticky;
   left: 0;
   z-index: 4;
   box-shadow: inset -1px 0 0 var(--table-head-border);
 }
-.table-wrap > table:not(.pu-edit-lines) tbody td:first-child {
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody td:first-child {
   position: sticky;
   left: 0;
   z-index: 3;
   background-color: var(--card-bg);
   box-shadow: inset -1px 0 0 var(--table-border);
 }
-.table-wrap > table:not(.pu-edit-lines) tbody tr:nth-child(even) td:first-child {
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr:nth-child(even) td:first-child {
   background-color: var(--table-row-alt);
 }
-.table-wrap > table:not(.pu-edit-lines) tbody tr:hover td:first-child {
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr:hover td:first-child {
   background-color: var(--table-row-hover);
 }
-/* 作废行：对应 .ib-voided-row td 的灰底，权重需高于斑马纹与悬停 */
-.table-wrap > table:not(.pu-edit-lines) tbody tr.ib-voided-row td:first-child {
+/* 作废行：对应 .ib-voided-row / .ob-voided-row / .ret-voided-row / .is-voided
+   的 --bg-muted 灰底，权重需高于斑马纹与悬停（四个类名要全部覆盖，
+   否则出库/退货的作废行首列会退回白底，又变成一条亮竖带） */
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr.ib-voided-row td:first-child,
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr.ob-voided-row td:first-child,
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr.ret-voided-row td:first-child,
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr.is-voided td:first-child {
   background-color: var(--bg-muted);
 }
 /* 选中行：最高优先级；同时保留 .pu-row.sel > td:first-child 原有的 3px 左侧主色条 */
-.table-wrap > table:not(.pu-edit-lines) tbody tr.pu-row.sel > td:first-child {
+.table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr.pu-row.sel > td:first-child {
   background-color: var(--table-row-selected);
   box-shadow: inset 3px 0 0 var(--primary), inset -1px 0 0 var(--table-border);
 }

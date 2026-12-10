@@ -78,14 +78,17 @@
   --scrollbar-thumb: #475569;
   --scrollbar-thumb-hover: #64748b;
 
-  /* ===== 表格 ===== */
-  --table-head-bg: #1e293b;
+  /* ===== 表格 =====
+     表体自 --card-bg(#1e293b) 起底（见 components.css 冻结首列说明），
+     因此表头、行分隔线、隔行色都必须与 #1e293b 拉开差距，否则会“糊成一片”。
+     隔行色用不透明色而非 rgba：半透明底叠在冻结首列上会变成两层而偏深。 */
+  --table-head-bg: #172033;
   --table-head-fg: #94a3b8;
   --table-head-border: #334155;
-  --table-border: #1e293b;
-  --table-row-alt: rgba(30,41,59,0.5);
-  --table-row-hover: rgba(59,130,246,0.1);
-  --table-row-selected: rgba(59,130,246,0.18);
+  --table-border: #2b3a50;
+  --table-row-alt: #26374d;
+  --table-row-hover: rgba(59,130,246,0.12);
+  --table-row-selected: rgba(59,130,246,0.20);
   --table-cell-fg: #cbd5e1;
 
   /* ===== 图表文字 / 网格 ===== */
