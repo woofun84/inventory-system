@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UI 交互对照页 · 简道云可借鉴点</title>
+<style>
+  :root{
+    --primary:#2563eb; --primary-dark:#1d4ed8; --primary-light:#dbeafe;
+    --success:#16a34a; --warning:#f59e0b; --danger:#dc2626;
+    --bg:#f0f2f5; --card:#fff; --text:#1f2937; --muted:#6b7280; --placeholder:#9ca3af;
+    --border:#e5e7eb; --radius:10px; --radius-sm:6px;
+    --warning-bg:#fef3c7; --warning-fg:#b45309; --warning-border:#fcd34d;
+    --danger-bg:#fee2e2; --danger-fg:#b91c1c; --danger-border:#fca5a5;
+    --success-bg:#dcfce7; --success-fg:#15803d;
+    --bg-muted:#f1f5f9;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:32px 20px 80px; background:var(--bg); color:var(--text);
+    font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  }
+  .wrap{max-width:960px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 4px}
+  .note{
+    background:#fff;border:1px solid var(--border);border-left:3px solid var(--primary);
+    border-radius:var(--radius-sm);padding:10px 14px;font-size:13px;color:var(--muted);margin:16px 0 28px;
+  }
+  .note b{color:var(--text)}
+
+  section{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+    padding:20px 22px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .s-head{display:flex;align-items:center;gap:10px;margin-bottom:4px;flex-wrap:wrap}
+  .s-num{
+    width:22px;height:22px;flex:none;border-radius:6px;background:var(--primary-light);color:var(--primary);
+    font-size:12px;font-weight:700;display:grid;place-items:center;
+  }
+  .s-title{font-size:15px;font-weight:700;margin:0}
+  .tag{font-size:11px;padding:1px 7px;border-radius:20px;border:1px solid;line-height:1.7}
+  .tag.ok{background:var(--success-bg);color:var(--success-fg);border-color:#bbf7d0}
+  .tag.cost{background:var(--bg-muted);color:var(--muted);border-color:var(--border)}
+  .why{font-size:13px;color:var(--muted);margin:0 0 16px 32px}
+  .why b{color:var(--text);font-weight:600}
+
+  /* ---------- 演示区通用 ---------- */
+  .demo{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .demo.one{grid-template-columns:1fr}
+  @media(max-width:720px){.demo{grid-template-columns:1fr}}
+  .cell{}
+  .cell-h{font-size:11px;color:var(--muted);margin-bottom:6px;letter-spacing:.3px}
+  .cell-h.bad{color:var(--danger)}
+  .cell-h.good{color:var(--success-fg)}
+
+  label.f{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--text)}
+  label.f i{color:var(--danger);font-style:normal;margin-right:2px}
+
+  .inp{
+    width:100%;height:38px;padding:0 11px;border:1px solid var(--border);border-radius:var(--radius-sm);
+    font:inherit;font-size:13px;color:var(--text);background:#fff;outline:none;
+  }
+  .inp::placeholder{color:var(--placeholder)}
+  .inp:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .inp:disabled{background:#f8fafc;color:var(--placeholder)}
+
+  /* 1 只读态 */
+  .ro{
+    width:100%;height:38px;padding:0 11px;border:1px solid transparent;border-radius:var(--radius-sm);
+    background:#f5f7fa;color:var(--placeholder);font-size:13px;display:flex;align-items:center;
+  }
+  .lockwrap{position:relative}
+  .lockwrap .inp{padding-left:30px}
+  .lockwrap .lk{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--placeholder)}
+
+  /* 3 校验态 */
+  .inp.bad-red{border-color:var(--danger-border);box-shadow:0 0 0 3px rgba(220,38,38,.10)}
+  .inp.bad-warm{background:var(--warning-bg);border-color:var(--warning-border);box-shadow:none}
+  .err{font-size:12px;color:var(--danger);margin-top:5px;display:none}
+  .err.on{display:block}
+
+  /* 4 子表单 */
+  .sub-table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+  .sub-table th{
+    background:var(--bg-muted);color:#475569;font-weight:600;font-size:12px;text-align:left;
+    padding:8px 10px;border-bottom:1px solid #dbe2ea;white-space:nowrap;
+  }
+  .sub-table td{padding:7px 10px;border-bottom:1px solid #edf1f5;vertical-align:middle}
+  .sub-table .idx{width:38px;text-align:center;color:var(--placeholder);font-size:12px;background:#fbfcfd}
+  .sub-table .empty{color:var(--placeholder);font-size:12px}
+  .pick{
+    border:1px dashed var(--border);background:#fff;border-radius:var(--radius-sm);
+    padding:4px 10px;font:inherit;font-size:12px;color:var(--primary);cursor:pointer;
+  }
+  .pick:hover{border-color:var(--primary);background:var(--primary-light)}
+  .sub-acts{display:flex;gap:16px;padding:10px 0 0 2px}
+  .txt-btn{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--primary);cursor:pointer}
+  .txt-btn:hover{text-decoration:underline}
+  #pasteBox{display:none;margin-top:10px}
+  #pasteArea{
+    width:100%;height:84px;padding:9px 11px;border:1px solid var(--border);border-radius:var(--radius-sm);
+    font:12px/1.6 ui-monospace,Consolas,monospace;resize:vertical;outline:none;
+  }
+  #pasteArea:focus{border-color:var(--primary)}
+
+  /* 5 分组标题 */
+  .grp{display:flex;align-items:center;gap:9px;margin:0 0 4px}
+  .grp::before{content:"";width:3px;height:15px;border-radius:2px;background:var(--primary);flex:none}
+  .grp-t{font-size:14px;font-weight:700}
+  .grp::after{content:"";flex:1;height:1px;background:var(--border)}
+  .grp-hint{font-size:12px;color:var(--muted);margin:0 0 12px 12px}
+
+  /* 6 关联选择 */
+  .chip{
+    display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 8px 0 5px;
+    background:var(--primary-light);border:1px solid #bfdbfe;border-radius:20px;font-size:12px;color:var(--primary-dark);
+  }
+  .chip .av{width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;
+    font-size:10px;display:grid;place-items:center;flex:none}
+  .chip .x{border:0;background:none;color:var(--primary);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}
+  .pick-dash{
+    display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px dashed var(--border);
+    background:#fff;border-radius:var(--radius-sm);font:inherit;font-size:12px;color:var(--muted);cursor:pointer;
+  }
+  .pick-dash:hover{border-color:var(--primary);color:var(--primary)}
+
+  /* 7 彩色单选 chip */
+  .chips{display:flex;gap:10px;flex-wrap:wrap}
+  .chip-radio input{position:absolute;opacity:0;pointer-events:none}
+  .chip-radio span{
+    display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:var(--radius-sm);
+    border:1px solid var(--border);background:#fff;font-size:13px;color:var(--muted);cursor:pointer;
+    transition:.12s;
+  }
+  .chip-radio input:checked + span.b-out{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+  .chip-radio input:checked + span.b-free{background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger-fg);font-weight:600}
+  .chip-radio input:focus-visible + span{outline:2px solid var(--primary);outline-offset:2px}
+
+  /* 8 工具栏 */
+  .tbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .btn{
+    height:32px;padding:0 13px;border-radius:var(--radius-sm);border:1px solid var(--border);
+    background:#fff;font:inherit;font-size:13px;color:var(--text);cursor:pointer;
+  }
+  .btn:hover{background:var(--bg-muted)}
+  .btn-primary{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+  .btn-primary:hover{background:var(--primary-dark)}
+  .btn-icon{
+    width:32px;padding:0;display:grid;place-items:center;color:var(--muted);
+  }
+  .tbar .sp{flex:1}
+  .search{position:relative;width:200px}
+  .search .inp{height:32px;padding-left:30px;font-size:13px}
+  .search .mag{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--placeholder)}
+
+  .foot{margin-top:34px;font-size:12px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>UI 交互对照页 · 简道云可借鉴点</h1>
+  <p class="sub">用本系统现有设计变量（<code>--primary #2563eb</code> / <code>--bg #f0f2f5</code> / <code>--radius-sm 6px</code>）实现</p>
+
+  <div class="note">
+    <b>范围声明：</b>本页只演示<b>表现层</b>。所有改动仅涉及 HTML 结构与 CSS，<b>不触碰后端接口、成本计算、权限、单据关联逻辑</b>。
+    每条都标了改动量与"是否涉及后端"。
+  </div>
+
+  <!-- 1 -->
+  <section>
+    <div class="s-head">
+      <div class="s-num">1</div>
+      <h2 class="s-title">只读字段：灰底无边框，而不是加锁输入框</h2>
+      <span class="tag ok">不涉及后端</span><span class="tag cost">改动量 小</span>
+    </div>
+    <p class="why">加锁图标需要用户"读图标"才知道不能填；灰底是<b>一眼扫过去就能分区</b>。简道云的只读字段连边框都不要，用底色表达。</p>
+    <div class="demo">
+      <div class="cell">
+        <div class="cell-h bad">现在：加锁图标 + 正常输入框</div>
+        <div class="lockwrap">
+          <span class="lk">锁</span>
+          <input class="inp" value="RK241210-03" disabled>
+        </div>
+      </div>
+      <div class="cell">
+        <div class="cell-h good">建议：灰底 + 无边框 + 占位灰字</div>
+        <div class="ro">自动生成无需填写</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section>
+    <div class="s-head">
+      <div class="s-num">2</div>
+      <h2 class="s-title">自动编号：把系统行为写进占位文案</h2>
+      <span class="tag ok">不涉及后端</span><span class="tag cost">改动量 极小</span>
+    </div>
+    <p class="why">占位符从"请输入单号"改成<b>"自动生成无需填写"</b>，一句话消掉"这里要不要填"的疑问。零成本，收益立竿见影。</p>
+    <div class="demo">
+      <div class="cell">
+        <div class="cell-h">单号字段</div>
+        <div class="ro">自动生成无需填写</div>
+      </div>
+      <div class="cell">
+        <div class="cell-h">入库时间</div>
+        <input class="inp" value="2026-12-10" readonly style="background:#f5f7fa;color:var(--text)">
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section>
+    <div class="s-head">
+      <div class="s-num">3</div>
+      <h2 class="s-title">校验错误：黄底橙描边，而不是红框</h2>
+      <span class="tag ok">不涉及后端</span><span class="tag cost">改动量 小</span>
+    </div>
+    <p class="why">密集表单里红框太刺眼，一屏三个红框会让人以为整页崩了。<b>黄底表示"待修正"，红字负责说明</b>，视觉噪音低一档。你的 <code>--warning-bg</code> / <code>--warning-border</code> 正好够用。</p>
+    <div class="demo">
+      <div class="cell">
+        <div class="cell-h bad">现在：红框 + 红字</div>
+        <label class="f"><i>*</i>入库数量</label>
+        <input class="inp bad-red" value="">
+        <div class="err on">此项为必填项</div>
+      </div>
+      <div class="cell">
+        <div class="cell-h good">建议：黄底橙描边 + 红字</div>
+        <label class="f"><i>*</i>入库数量</label>
+        <input class="inp bad-warm" value="">
+        <div class="err on">此项为必填项</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section>
+    <div class="s-head">
+      <div class="s-num">4</div>
+      <h2 class="s-title">子表单：「+ 粘贴新增」批量录入</h2>
+      <span class="tag ok">不涉及后端</span><span class="tag cost">改动量 中</span>
+    </div>
+    <p class="why">仓管手里多半有一张 Excel。<b>允许直接把几行粘进明细表</b>，比逐行点"添加"快一个数量级。下面可以真的粘（Tab 或逗号分隔，一行一条）。</p>
+    <div class="demo one">
+      <div class="cell">
+        <table class="sub-table" id="subTbl">
+          <colgroup>
+            <col style="width:38px"><col style="width:24%"><col style="width:22%"><col style="width:20%"><col style="width:14%"><col>
+          </colgroup>
+          <thead>
+            <tr><th class="idx">#</th><th>产品名称</th><th>产品编码</th><th>规格型号</th><th>单位</th><th>数量</th></tr>
+          </thead>
+          <tbody id="subBody">
+            <tr>
+              <td class="idx">1</td>
+              <td><button class="pick" onclick="alert('这里接你现有的产品选择器')">选择产品</button></td>
+              <td class="empty">暂无内容</td><td class="empty">暂无内容</td><td class="empty">暂无内容</td>
+              <td><input class="inp" style="height:30px" placeholder=""></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="sub-acts">
+          <button class="txt-btn" onclick="addRow()">+ 添加</button>
+          <button class="txt-btn" onclick="togglePaste()">+ 粘贴新增</button>
+        </div>
+        <div id="pasteBox">
+          <textarea id="pasteArea" placeholder="从 Excel 复制几行，直接粘贴到这里。示例：&#10;六角螺栓&#9;LS-001&#9;M8x30&#9;个&#9;120&#10;垫片&#9;DP-014&#9;M8&#9;个&#9;300"></textarea>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px">粘贴后自动按 Tab / 逗号拆列，一行一条明细。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section>
+    <div class="s-head">
+      <div class="s-num">5</div>
+      <h2 class="s-title">分组标题：色块 + 下划线 + 一句业务提示</h2>
+      <span class="tag ok">不涉及后端</span><span class="tag cost">改动量 小</span>
+    </div>
+    <p class="why">长表单靠"纯文字小标题"切不开，视觉上还是一整片。<b>左侧色块 + 右侧延伸细线</b>能把区域真正分开。下面那行灰字把规则写在用得到的地方，比写在帮助文档里有效。</p>
+    <div class="demo one">
+      <div class="cell">
+        <div class="grp"><span class="grp-t">入库产品信息</span></div>
+        <p class="grp-hint">产品总数按明细自动汇总，无需手工填写。</p>
+        <div style="height:52px;border:1px dashed var(--border);border-radius:var(--radius-sm);display:grid;place-items:center;color:var(--placeholder);font-size:12px">字段区</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section>
+    <div class="s-head">
+      <div class="s-num">6</div>
+      <h2 class="s-title">关联选择：选完变 chip，可点 × 清除</h2>
+      <span class="tag ok">不涉及后端</span><span class="tag cost">改动量 中</span>
+    </div>
+    <p class="why">选中后如果还留在输入框里，用户看不出"这是引用还是手输"。<b>变成带头像的 chip</b>，既表明是引用对象，又给了明确的移除出口。</p>
+    <div class="demo">
+      <div class="cell">
+        <div class="cell-h">未选</div>
+        <button class="pick-dash">+ 选择成员</button>
+      </div>
+      <div class="cell">
+        <div class="cell-h good">已选</div>
+        <span class="chip"><span class="av">张</span>张睿<button class="x" onclick="this.parentNode.remove()">×</button></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section>
+    <div class="s-head">
+      <div class="s-num">7</div>
+      <h2 class="s-title">单选：选项做成彩色 chip，而不是小圆点</h2>
+      <span class="tag ok">不涉及后端</span><span class="tag cost">改动量 小</span>
+    </div>
+    <p class="why">像「出库 / 库存冻结」这种<b>后果差异很大</b>的选项，小圆点太轻了。选中态直接染色，用户在点下去那一刻就知道自己选了什么。</p>
+    <div class="demo one">
+      <div class="cell">
+        <label class="f">产品出库标签</label>
+        <div class="chips">
+          <label class="chip-radio"><input type="radio" name="tag" checked><span class="b-out">出库</span></label>
+          <label class="chip-radio"><input type="radio" name="tag"><span class="b-free">库存冻结</span></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 -->
+  <section>
+    <div class="s-head">
+      <div class="s-num">8</div>
+      <h2 class="s-title">工具栏：主操作实心，其余收进图标</h2>
+      <span class="tag ok">不涉及后端</span><span class="tag cost">改动量 小</span>
+    </div>
+    <p class="why">一行里七八个同权重按钮，用户找不到主路径。<b>只留一个实心主操作</b>，低频操作降成图标，右侧固定搜索 + 筛选。</p>
+    <div class="demo one">
+      <div class="cell">
+        <div class="tbar">
+          <button class="btn btn-primary">+ 添加</button>
+          <button class="btn">导入</button>
+          <button class="btn">导出</button>
+          <span class="sp"></span>
+          <div class="search"><span class="mag">搜</span><input class="inp" placeholder="搜索数据"></div>
+          <button class="btn">筛选</button>
+          <button class="btn btn-icon" title="刷新">刷</button>
+          <button class="btn btn-icon" title="列设置">列</button>
+          <button class="btn btn-icon" title="全屏">全</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">本页为静态演示，无任何数据写入。关闭即可。</p>
+</div>
+
+<script>
+function addRow(){
+  var tb=document.getElementById('subBody');
+  var n=tb.rows.length+1;
+  var tr=document.createElement('tr');
+  tr.innerHTML='<td class="idx">'+n+'</td>'+
+    '<td><button class="pick" onclick="alert(\'这里接你现有的产品选择器\')">选择产品</button></td>'+
+    '<td class="empty">暂无内容</td><td class="empty">暂无内容</td><td class="empty">暂无内容</td>'+
+    '<td><input class="inp" style="height:30px"></td>';
+  tb.appendChild(tr);
+}
+function togglePaste(){
+  var b=document.getElementById('pasteBox');
+  b.style.display = b.style.display==='block' ? 'none' : 'block';
+  if(b.style.display==='block') document.getElementById('pasteArea').focus();
+}
+document.getElementById('pasteArea').addEventListener('paste',function(e){
+  var txt=(e.clipboardData||window.clipboardData).getData('text');
+  if(!txt) return;
+  e.preventDefault();
+  var lines=txt.replace(/\r/g,'').split('\n').filter(function(l){return l.trim()!==''});
+  var tb=document.getElementById('subBody');
+  lines.forEach(function(line){
+    var c=line.indexOf('\t')>-1 ? line.split('\t') : line.split(',');
+    c=c.map(function(s){return (s||'').trim()});
+    var tr=document.createElement('tr');
+    var n=tb.rows.length+1;
+    tr.innerHTML='<td class="idx">'+n+'</td>'+
+      '<td>'+(c[0]||'<span class="empty">暂无内容</span>')+'</td>'+
+      '<td>'+(c[1]||'<span class="empty">暂无内容</span>')+'</td>'+
+      '<td>'+(c[2]||'<span class="empty">暂无内容</span>')+'</td>'+
+      '<td>'+(c[3]||'<span class="empty">暂无内容</span>')+'</td>'+
+      '<td>'+(c[4]||'')+'</td>';
+    tb.appendChild(tr);
+  });
+  document.getElementById('pasteArea').value='';
+  document.getElementById('pasteBox').style.display='none';
+});
+</script>
+</body>
+</html>

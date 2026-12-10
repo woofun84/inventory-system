@@ -309,12 +309,28 @@
 
 /* ==========================================
    表单校验错误
+   用「黄底 + 橙描边 + 红字」而不是红框：
+   密集表单里红框太刺眼，一屏三处会让人误以为整页崩了。
+   黄底表示「待修正」，下方红字负责说明原因，视觉噪音低一档。
+   复用现有 --warning-* 语义色，暗色主题自动跟随。
    ========================================== */
-.form-group input.error,
+/* 注意特异性：components.css 里的基础输入框规则写成
+   `.form-group input:not([type="checkbox"]):not([type="radio"])`，
+   两个 :not() 各带一个属性选择器，权重 (0,3,1) 高于本文件的 `.form-group input.error` (0,2,1)。
+   不镜像这两个 :not() 的话，底下的底色/描边会被基础规则覆盖掉（历史上这条红框样式其实一直没生效，
+   只靠 box-shadow 的红环撑着）。这里补齐 :not() 让权重到 (0,4,1)，稳定压过基础规则。 */
+.form-group input.error:not([type="checkbox"]):not([type="radio"]),
 .form-group select.error,
 .form-group textarea.error {
-  border-color: var(--danger);
-  box-shadow: var(--danger-ring);
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  box-shadow: none;
+}
+.form-group input.error:not([type="checkbox"]):not([type="radio"]):focus,
+.form-group select.error:focus,
+.form-group textarea.error:focus {
+  border-color: var(--warning-border);
+  box-shadow: 0 0 0 3px var(--warning-bg);
 }
 .form-error {
   font-size: var(--fs-xxs);
@@ -1050,9 +1066,9 @@ button.pu-kpi { cursor: pointer; }
 .ob-confirm-cost .ob-confirm-diff { color: var(--warning-fg); }
 .line-error-tip { display: none; font-size: var(--fs-xs); color: var(--danger); margin-top: 2px; }
 .line-error-tip.show { display: block; }
-/* 明细表格内的行级校验红框（采购 / 入库编辑页共用） */
+/* 明细表格内的行级校验（采购 / 入库编辑页共用）：与表单字段统一用黄底橙描边 */
 .pu-edit-lines input.error,
-.ib-edit-qty.error { border-color: var(--danger); box-shadow: var(--danger-ring); }
+.ib-edit-qty.error { background: var(--warning-bg); border-color: var(--warning-border); box-shadow: none; }
 .ob-batch-cb { width: auto; }
 #ib-root.ib-dense .table-wrap tbody td { padding: var(--space-1) var(--space-2_5); height: auto; }
 #ib-root.ib-dense .table-wrap thead th { padding: var(--space-1_5) var(--space-2_5); height: auto; }

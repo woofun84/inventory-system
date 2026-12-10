@@ -289,6 +289,21 @@ tbody tr:last-child td { border-bottom: none; }
 }
 .form-group input[type="date"] { cursor: pointer; }
 
+/* 只读字段：灰底 + 无边框，一眼区分「系统带出」与「需要填写」。
+   用底色表达而不是加锁图标——锁图标要用户先读图标才知道不能填，扫视成本高。
+   校验错误态优先级更高（pages.css 的 .error 规则在本文之后加载），只读字段出错时仍按错误样式显示。 */
+.form-group input[readonly]:not([type="checkbox"]):not([type="radio"]),
+.form-group textarea[readonly] {
+  background: var(--bg-muted);
+  border-color: transparent;
+  color: var(--text-muted);
+}
+.form-group input[readonly]:not([type="checkbox"]):not([type="radio"]):focus,
+.form-group textarea[readonly]:focus {
+  border-color: var(--border);
+  box-shadow: none;
+}
+
 /* ========== 模态框 ========== */
 .modal-overlay {
   position: fixed;
