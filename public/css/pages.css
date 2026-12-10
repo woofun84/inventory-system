@@ -1044,7 +1044,11 @@ button.pu-kpi { cursor: pointer; }
 .pu-insp-body > .ui-note { margin: 0 var(--space-4) var(--space-2_5); }
 .ib-empty-draft { padding: var(--space-6); text-align: center; background: var(--info-bg); border: 1px dashed var(--border); border-radius: 9px; margin: var(--space-3) 0; }
 .ib-over-hint-tip { margin-top: 4px; color: var(--warning-fg); font-weight: 600; }
-.ib-qty-over { border-color: var(--danger) !important; box-shadow: 0 0 0 2px var(--danger-ring); }
+/* 入库超量：与校验错误统一为「黄底 + 橙描边」。
+   原先用红色 !important，但旁边的 .ib-over-hint-tip 文案是 --warning-fg（橙），
+   红框配橙字自相矛盾；且出库超量走 .error 是黄色，两模块观感不一致。
+   保留 !important 是因为 .pu-edit-lines input (0,1,1) 权重高于 .ib-qty-over (0,1,0)。 */
+.ib-qty-over { background: var(--warning-bg); border-color: var(--warning-border) !important; box-shadow: none; }
 .ib-out-scope { color: var(--warning-fg); }
 .ib-voided-row { background: var(--bg-muted); }
 .ib-voided-row td { background: var(--bg-muted); color: var(--text-muted); }
