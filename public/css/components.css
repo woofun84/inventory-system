@@ -249,20 +249,20 @@ tbody tr:last-child td { border-bottom: none; }
    7. 表格自带不透明底色（--card-bg）：冻结首列必须不透明才能挡住右侧滚过来的
       内容，而它的底色必须与其余单元格所处的“共同背景”完全一致，否则首列会变成
       一条颜色不同的竖带（亮色下偏白、暗色下偏亮）。把底色放在 table 上，所有
-      单元格都叠在同一层之上，天然一致 —— 这是唯一不依赖具体页面容器的做法。 */
+      单元格都叠在同一层之上，天然一致 —— 这是唯一不依赖具体页面容器的做法。
+   8. 首列不加竖向分隔线：表格本身没有竖线（只有横向行分隔），单独给冻结列描一条
+      右边线会显得像多出来一列。滚动时的层次感由“内容被裁切”本身提供，够了。 */
 .table-wrap:has(> table > thead) > table:not(.pu-edit-lines) { background-color: var(--card-bg); }
 .table-wrap:has(> table > thead) > table:not(.pu-edit-lines) thead th:first-child {
   position: sticky;
   left: 0;
   z-index: 4;
-  box-shadow: inset -1px 0 0 var(--table-head-border);
 }
 .table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody td:first-child {
   position: sticky;
   left: 0;
   z-index: 3;
   background-color: var(--card-bg);
-  box-shadow: inset -1px 0 0 var(--table-border);
 }
 .table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr:nth-child(even) td:first-child {
   background-color: var(--table-row-alt);
@@ -279,10 +279,11 @@ tbody tr:last-child td { border-bottom: none; }
 .table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr.is-voided td:first-child {
   background-color: var(--bg-muted);
 }
-/* 选中行：最高优先级；同时保留 .pu-row.sel > td:first-child 原有的 3px 左侧主色条 */
+/* 选中行：最高优先级；保留 .pu-row.sel > td:first-child 原有的 3px 左侧主色条
+   （不加右边线，与其它列保持一致） */
 .table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody tr.pu-row.sel > td:first-child {
   background-color: var(--table-row-selected);
-  box-shadow: inset 3px 0 0 var(--primary), inset -1px 0 0 var(--table-border);
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 
 /* 长文本单元格：限制最大宽度并截断，title 悬停查看全文 */
