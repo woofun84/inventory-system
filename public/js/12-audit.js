@@ -354,7 +354,7 @@
 
     async renderAuditLogs() {
       const st = this.getTableState('audit');
-      if (!this._auditInit) { st.page = 1; st.pageSize = 50; this._auditInit = true; }
+      if (!this._auditInit) { st.page = 1; st.pageSize = 15; this._auditInit = true; }
       this._auditFilter = this._auditFilter || { module: '', action: '', keyword: '', from: '', to: '' };
       this._tableRenderers = this._tableRenderers || {};
       this._tableRenderers['audit'] = () => this.loadAuditLogs();
@@ -408,6 +408,7 @@
       const f = this._auditFilter || {};
       const q = new URLSearchParams();
       q.set('page', st.page); q.set('pageSize', String(st.pageSize));
+      if (st.sortKey) { q.set('sortKey', st.sortKey); q.set('sortDir', st.sortDir); }
       if (f.module) q.set('module', f.module);
       if (f.action) q.set('action', f.action);
       if (f.keyword) q.set('keyword', f.keyword);
@@ -531,9 +532,20 @@
     renderAuditTable() {
       const data = this._auditData || { rows: [], total: 0 };
       const rows = data.rows || [];
-      const headers = ['audit_col_time', 'audit_col_user', 'audit_col_module', 'audit_col_action',
-        'audit_col_target', 'audit_col_detail', 'audit_col_result', 'audit_col_ip'];
-      const thHtml = headers.map(k => `<th${k === 'audit_col_result' ? ' class="text-center"' : ''}>${this.t(k)}</th>`).join('');
+      // 排序列走全站 sortTh + 后端白名单；详情摘要是派生字段，不提供排序。
+      const headers = [
+        ['audit_col_time', 'created_at'],
+        ['audit_col_user', 'username'],
+        ['audit_col_module', 'module'],
+        ['audit_col_action', 'action'],
+        ['audit_col_target', 'target'],
+        ['audit_col_detail', ''],
+        ['audit_col_result', 'status', 'center'],
+        ['audit_col_ip', 'ip'],
+      ];
+      const thHtml = headers.map(([k, key, align]) => key
+        ? this.sortTh(this.t(k), key, 'audit', align)
+        : `<th${align ? ` class="${this.colAlignClass(align)}"` : ''}>${this.t(k)}</th>`).join('');
       let tbody;
       if (!rows.length) {
         tbody = this.emptyRow(headers.length);

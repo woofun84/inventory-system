@@ -16,6 +16,7 @@ const { DB_PATH } = require('../config');
 const { computeHash } = require('./audit-hash');
 const { packDetail } = require('./logdetail');
 const { kwTokens, likeTerm } = require('../utils/search');
+const { paging, orderBy, listResponse } = require('../utils/doc-list');
 
 // 敏感字段（请求摘要中打码）
 const SENSITIVE = /pass|pwd|secret|token/i;
@@ -131,8 +132,20 @@ function verifyChain() {
   return { ok: true, total: rows.length, checked, legacy, brokenId: null };
 }
 
+// 排序列白名单：与前端 sortTh 的 key 对齐，未知键统一回落到 id DESC（最新在前）。
+// 审计是证据流，默认永远按 id 倒序；只有用户主动点表头才改排序。
+const AUDIT_SORT_MAP = {
+  created_at: { sql: 'created_at' },
+  username: { sql: 'username' },
+  module: { sql: 'module' },
+  action: { sql: 'action' },
+  target: { sql: 'target' },
+  status: { sql: 'status' },
+  ip: { sql: 'ip' },
+};
+
 // 查询（服务端分页）
-// q: { module, action, keyword, fromUtc, toUtc, page, pageSize }
+// q: { module, action, keyword, fromUtc, toUtc, page, pageSize, sortKey, sortDir }
 // fromUtc / toUtc 由前端按其本地时区换算出的 UTC 边界（YYYY-MM-DD HH:MM:SS）
 // opts.canViewPrice：查看者是否有 price:view，无权限时把摘要里的价格类字段打码
 function list(q = {}, opts = {}) {
@@ -154,13 +167,17 @@ function list(q = {}, opts = {}) {
 
   const w = where.length ? ' WHERE ' + where.join(' AND ') : '';
   const total = db.prepare('SELECT COUNT(*) c FROM audit_logs' + w).get(args).c;
-  const page = Math.max(1, parseInt(q.page) || 1);
-  // 上限对齐前端每页档位最大值 500（audit.js 导出也可传入更大值做批处理，保持 500 上限）
-  const pageSize = Math.min(500, Math.max(1, parseInt(q.pageSize) || 50));
-  const rows = db.prepare(
-    `SELECT * FROM audit_logs${w} ORDER BY id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`
-  ).all(args).map(r => maskRowDetail(r, !!opts.canViewPrice));
-  return { rows, total, page, pageSize };
+  // 与单据列表共用分页契约：默认 15、上限 500；不传 pageSize 仍返回全量裸数组。
+  const pg = paging(q);
+  const ord = orderBy(q, AUDIT_SORT_MAP, 'FROM audit_logs', w, args, 'id DESC', 'id DESC');
+  const baseSql = `SELECT * FROM audit_logs${w} ORDER BY ${ord.sql}`;
+  const masked = rows => rows.map(r => maskRowDetail(r, !!opts.canViewPrice));
+  // 不传 pageSize 的兼容分支（当前只有内部调用可能用到）仍走全量；
+  // 列表/导出必须下推 LIMIT/OFFSET，不能先 SELECT 全表再在内存里切片。
+  if (!pg.paged) return masked(db.prepare(baseSql).all(args));
+  const rows = masked(db.prepare(`${baseSql} LIMIT ${pg.size} OFFSET ${pg.offset}`).all(args));
+  // 审计没有金额合计 / KPI 分段，显式给 null 保持与其它分页接口响应字段一致。
+  return listResponse(rows, total, pg.page, pg.size, null, null);
 }
 
 module.exports = { record, list, verifyChain, chainHead, appendEvidence, EVIDENCE_FILE, summarize, maskRowDetail };
