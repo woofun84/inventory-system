@@ -240,15 +240,116 @@ function allowMaterialView(req, res, next) {
   next();
 }
 
+// 物料列表查询条件：关键字（多字段 AND）/ 类别 / 状态 / 库存状态，口径与前端 filterByKeywords / matStockStatus 一致。
+// 库存状态的 SQL 表达式复用同一段，SELECT 与 COUNT 共用，避免筛选口径分裂。
+const MAT_STOCK_EXPR = `CASE
+  WHEN m.status='停用' THEN '停用'
+  WHEN COALESCE((SELECT b.stock_qty FROM stock_balance b WHERE b.code=m.code),0) <= 0
+    THEN CASE WHEN COALESCE(m.min_stock,0) > 0 THEN '缺货' ELSE '正常' END
+  WHEN COALESCE((SELECT b.stock_qty FROM stock_balance b WHERE b.code=m.code),0) <= COALESCE(m.min_stock,0) THEN '补货'
+  ELSE '正常' END`;
+
+function materialListWhere(q, canViewPrice) {
+  const where = [];
+  const params = [];
+  const kw = txt(q.keyword);
+  // 多关键字 AND：每个词都要命中「拼接字段」；无价格权限时不把 opening_price 纳入搜索域
+  if (kw) {
+    const fields = ['m.code', 'm.name', 'm.spec', 'm.category', 'm.unit',
+      'CAST(m.opening_qty AS TEXT)', 'CAST(m.min_stock AS TEXT)', 'm.brand', 'COALESCE(m.status,\'\')'];
+    if (canViewPrice) fields.push('CAST(m.opening_price AS TEXT)');
+    // 用 || 拼接各字段（空串参与不影响），整体 lower 后逐词 LIKE
+    const concat = fields.map(f => `lower(COALESCE(${f},''))`).join(` || ' ' || `);
+    kw.toLowerCase().split(/\s+/).filter(Boolean).forEach(k => {
+      where.push(`(${concat}) LIKE ?`);
+      params.push('%' + k + '%');
+    });
+  }
+  const category = txt(q.category);
+  if (category) { where.push('m.category = ?'); params.push(category); }
+  const status = txt(q.status);
+  if (status === '停用') where.push("m.status = '停用'");
+  else if (status === 'active') where.push("COALESCE(m.status,'') <> '停用'");
+  const stock = txt(q.stock);
+  if (stock) { where.push(`(${MAT_STOCK_EXPR}) = ?`); params.push(stock); }
+  return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
+}
+
+// 物料列表排序白名单：与前端 sortTh 的 key 对齐；无价格权限时封锁 opening_price 排序旁路。
+const MAT_SORT = {
+  code: 'm.code', name: 'm.name', spec: 'm.spec', category: 'm.category', unit: 'm.unit',
+  on_hand: '(SELECT b.stock_qty FROM stock_balance b WHERE b.code=m.code)',
+  opening_qty: 'm.opening_qty', opening_price: 'm.opening_price',
+  min_stock: 'm.min_stock', brand: 'm.brand',
+};
+
+// 构造 ORDER BY：中文枚举/文本列用 zh-CN collator 排名，与前端 sortData 的 localeCompare 一致
+// （SQLite 默认按字节序，直接 ORDER BY 中文列会与前端组顺序不同）。返回 { sql, params }。
+function materialOrderBy(sortKey, dir, whereSql, whereParams) {
+  const col = MAT_SORT[sortKey];
+  if (!col) return { sql: 'm.code ASC', params: [] };
+  const d = dir === 'asc' ? 'ASC' : 'DESC';
+  // 数字列与编码直接排（编码为 ASCII，与前端一致）
+  if (['code', 'on_hand', 'opening_qty', 'opening_price', 'min_stock'].includes(sortKey)) {
+    return { sql: `${col} ${d}, m.code ASC`, params: [] };
+  }
+  // 中文文本列：取当前筛选下去重值，用 collator 排序生成 CASE 排名
+  const collator = new Intl.Collator('zh-CN');
+  const vals = db.prepare(`SELECT DISTINCT ${col} AS v FROM materials m ${whereSql}`)
+    .all(...whereParams)
+    .map(x => (x.v == null ? '' : String(x.v)))
+    .sort((a, b) => collator.compare(a.toLowerCase(), b.toLowerCase()));
+  if (!vals.length) return { sql: 'm.code ASC', params: [] };
+  const cases = vals.map((_, i) => `WHEN ? THEN ${i}`).join(' ');
+  return { sql: `CASE ${col} ${cases} ELSE ${vals.length} END ${d}, m.code ASC`, params: vals };
+}
+
 router.get('/api/materials', allowMaterialView, (req, res) => {
   // on_hand 供「添加明细」即时候选展示当前可用库存；与库存汇总同源（stock_balance）
   // opening_locked：已有期初以外的流水，前端据此置灰期初数量/单价
-  const rows = db.prepare(`
+  const canViewPrice = !!req.canViewPrice;
+  // 兼容：不传 pageSize 时保持原「返回全量裸数组」行为，编辑页/批量弹层等调用点零改动
+  const rawSize = parseInt(req.query.pageSize, 10);
+  const paged = Number.isFinite(rawSize) && rawSize >= 0;
+  const { sql: whereSql, params: whereParams } = paged
+    ? materialListWhere(req.query, canViewPrice)
+    : { sql: '', params: [] };
+
+  const baseSql = `FROM materials m ${whereSql}`;
+  let sortKey = txt(req.query.sortKey);
+  if (!canViewPrice && sortKey === 'opening_price') sortKey = '';
+  const dir = txt(req.query.sortDir).toLowerCase() === 'asc' ? 'asc' : 'desc';
+  const order = paged
+    ? materialOrderBy(sortKey, dir, whereSql, whereParams)
+    : { sql: 'm.code ASC', params: [] };
+
+  // 分页模式：分页/计数全部下推 SQL，只把当前页传给客户端（几千行时避免全量传输）
+  // pageSize=0 表示用户在前端选了「全部」——按用户决定返回全部行，不加 LIMIT。
+  const MAX_PAGE_SIZE = 2000;
+  const size = rawSize === 0 ? MAX_PAGE_SIZE : Math.min(rawSize > 0 ? rawSize : 15, MAX_PAGE_SIZE);
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  let sql = `
     SELECT m.*, COALESCE((SELECT b.stock_qty FROM stock_balance b WHERE b.code = m.code), 0) AS on_hand,
       EXISTS(SELECT 1 FROM stock_ledger l WHERE l.code = m.code AND l.source_type <> 'opening') AS opening_locked
-    FROM materials m ORDER BY m.code`).all();
-  // 无价格权限：期初单价删键（库存数量、预警值等非价格字段保留）
-  res.json(maskRows(req, rows, ['opening_price']));
+    ${baseSql} ORDER BY ${order.sql}`;
+  const listParams = whereParams.concat(order.params);
+  let total = null;
+  if (paged) {
+    total = Number(db.prepare(`SELECT COUNT(*) AS n ${baseSql}`).get(...whereParams).n);
+    if (rawSize > 0) { sql += ' LIMIT ? OFFSET ?'; listParams.push(size, (page - 1) * size); }
+  }
+  const rows = db.prepare(sql).all(...listParams);
+
+  if (!paged) {
+    // 无价格权限：期初单价删键（库存数量、预警值等非价格字段保留）
+    return res.json(maskRows(req, rows, ['opening_price']));
+  }
+  res.json({
+    total,
+    page,
+    page_size: size,
+    rows: maskRows(req, rows, ['opening_price']),
+  });
 });
 
 // 自动生成物料编码（按类别前缀）

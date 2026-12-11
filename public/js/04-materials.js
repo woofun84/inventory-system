@@ -23,12 +23,9 @@ Object.assign(App, {
       <div class="pu-head-actions">${addBtn}</div>
     </div>`;
     this.setMain(this.pageWrap(this.icon('tag', 'icon--title') + ' ' + this.t('mat_title'), this.t('mat_desc'), '', `<div id="materials-content" class="data-page">${toolbar}<div class="data-scroll" id="materials-scroll"></div><div class="pu-pager" id="materials-pager"></div></div>`));
-    try {
-      this._materialsData = await this.api('/api/materials');
-      this._tableRenderers = this._tableRenderers || {};
-      this._tableRenderers['materials'] = () => this.renderMaterialsTable();
-      this.renderMaterialsTable();
-    } catch (e) { document.getElementById('materials-scroll').innerHTML = this.emptyState(this.docEsc(e.message)); }
+    this._tableRenderers = this._tableRenderers || {};
+    this._tableRenderers['materials'] = () => this.renderMaterialsTable();
+    this.renderMaterialsTable();
   },
 
   // 库存状态口径与查询中心/库存汇总一致：停用优先，0 库存且无安全库存不预警
@@ -40,25 +37,51 @@ Object.assign(App, {
     return '正常';
   },
 
-  renderMaterialsTable() {
-    const data = this._materialsData;
-    if (!data) return;
+  // 物料列表查询串：筛选/排序/分页全部下推后端（后端不传 pageSize 时仍返回全量，供编辑页/弹层复用）
+  matListQuery() {
+    const st = this.getTableState('materials');
+    const f = this._matFilters || {};
+    const p = new URLSearchParams();
+    p.set('page', String(st.page));
+    p.set('pageSize', String(st.pageSize));
+    if (f.keyword) p.set('keyword', f.keyword);
+    if (f.category) p.set('category', f.category);
+    if (f.status) p.set('status', f.status);
+    if (f.stock) p.set('stock', f.stock);
+    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
+    return p.toString();
+  },
+
+  async renderMaterialsTable() {
     const tid = 'materials';
     const st = this.getTableState(tid);
-    const keywords = document.getElementById('mat_filter')?.value || '';
-    const category = document.getElementById('mat_category_filter')?.value || '';
-    const status = document.getElementById('mat_status_filter')?.value || '';
-    const stock = document.getElementById('mat_stock_filter')?.value || '';
-    // 价格列：以接口是否下发 opening_price 为准（空列表时退回角色判断，避免表头闪变）
-    const vp = data.length > 0 ? this.hasField(data[0], 'opening_price') : this.canViewPrice();
-    const filterFields = ['code','name','spec','category','unit','opening_qty',...vp ? ['opening_price'] : [],'min_stock','brand','status'];
-    let filtered = this.filterByKeywords(data, keywords, filterFields);
-    if (category) filtered = filtered.filter(m => m.category === category);
-    if (status === '停用') filtered = filtered.filter(m => m.status === '停用');
-    else if (status === 'active') filtered = filtered.filter(m => m.status !== '停用');
-    if (stock) filtered = filtered.filter(m => this.matStockStatus(m) === stock);
-    const sorted = this.sortData(filtered, st.sortKey, st.sortDir);
-    const pageData = this.paginate(sorted, st.page, st.pageSize);
+    // 价格列以角色为准（与后端 req.canViewPrice 同源），不再靠首行字段推断（分页空页会误判）
+    const vp = this.canViewPrice();
+    const seq = (this._matListSeq || 0) + 1;
+    this._matListSeq = seq;
+    let data = [], total = 0;
+    try {
+      const res = await this.api('/api/materials?' + this.matListQuery());
+      if (seq !== this._matListSeq) return; // 丢弃过期响应（快速翻页/连续输入）
+      data = Array.isArray(res) ? res : (res.rows || []);
+      total = Array.isArray(res) ? res.length : Number(res.total || 0);
+      // 当前页越界（如删行后末页空了）：夹回最后一页并重查一次
+      const pages = st.pageSize > 0 ? Math.max(1, Math.ceil(total / st.pageSize)) : 1;
+      if (st.page > pages) {
+        st.page = pages;
+        const res2 = await this.api('/api/materials?' + this.matListQuery());
+        if (seq !== this._matListSeq) return;
+        data = Array.isArray(res2) ? res2 : (res2.rows || []);
+      }
+    } catch (e) {
+      if (seq === this._matListSeq) {
+        const box = document.getElementById('materials-scroll');
+        if (box) box.innerHTML = this.emptyState(this.docEsc(e.message));
+      }
+      return;
+    }
+    this._materialsData = data;
+    const pageData = data;
     const headers = [
       ['code', this.t('mat_code')], ['name', this.t('mat_name')], ['spec', this.t('mat_spec')],
       ['category', this.t('mat_category')], ['unit', this.t('mat_unit')],
@@ -92,7 +115,7 @@ Object.assign(App, {
       }).join('');
     }
     document.getElementById('materials-scroll').innerHTML = `<div class="table-wrap"><table class="clip-table" style="table-layout:fixed;min-width:${minW}px">${colgroup}<thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
-    document.getElementById('materials-pager').innerHTML = this.renderPager(tid, sorted.length);
+    document.getElementById('materials-pager').innerHTML = this.renderPager(tid, total);
   },
 
   async editMaterial(code) {
@@ -1097,15 +1120,22 @@ Object.assign(App, {
   },
 
   onMaterialsFilter() {
+    const prev = this._matFilters || {};
     this._matFilters = {
       keyword: document.getElementById('mat_filter')?.value || '',
       category: document.getElementById('mat_category_filter')?.value || '',
       status: document.getElementById('mat_status_filter')?.value || '',
       stock: document.getElementById('mat_stock_filter')?.value || '',
     };
-    const st = this.getTableState('materials');
-    st.page = 1;
-    this.renderMaterialsTable();
+    this.getTableState('materials').page = 1;
+    // 关键字连续输入做防抖；下拉/其它筛选立即刷新
+    const typing = this._matFilters.keyword !== prev.keyword
+      && this._matFilters.category === prev.category
+      && this._matFilters.status === prev.status
+      && this._matFilters.stock === prev.stock;
+    clearTimeout(this._matFilterTimer);
+    if (typing) this._matFilterTimer = setTimeout(() => this.renderMaterialsTable(), 250);
+    else this.renderMaterialsTable();
   },
 
 });
