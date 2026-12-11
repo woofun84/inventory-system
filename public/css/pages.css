@@ -414,8 +414,18 @@
 .pu-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
 /* 系统日志工具条：常规动作靠右成组，破坏性动作用竖线与常规动作隔开 */
 .audit-toolbar { padding-top: 0; }
+/* 快捷区间与右侧动作组必须和筛选控件同高：btn-sm 默认 29px，而 pu-select / pu-search /
+   pu-daterange 是 34px，折到同一行后 align-items:center 会让按钮低 2~3px。 */
+.audit-toolbar .pu-filter-actions > .btn,
+.audit-toolbar-actions > .btn { min-height: 34px; }
 .audit-toolbar-actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 .audit-danger-sep { width: 1px; height: 20px; background: var(--border); margin: 0 var(--space-1); }
+/* 这条必须放在上面的 34px 规则之后：同特异性下，靠后的规则会覆盖 640px 媒体块里的全局 .btn。
+   手机端系统日志按钮跟随 44px 触控标准，与同排其它下拉/搜索框一致。 */
+@media (max-width: 640px) {
+  .audit-toolbar .pu-filter-actions > .btn,
+  .audit-toolbar-actions > .btn { min-height: 44px; }
+}
 .pu-filter-inner { display: contents; }
 .pu-search { position: relative; flex: 1 1 280px; min-width: 200px; }
 .pu-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-muted); pointer-events: none; }

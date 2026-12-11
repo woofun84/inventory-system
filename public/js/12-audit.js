@@ -380,8 +380,10 @@
         <select id="audit_filter_action" class="pu-select" onchange="App.onAuditFilter()">${actOpts}</select>
         <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="audit_filter_kw" placeholder="${this.t('audit_filter_ph')}" value="${escHtml(f.keyword)}" oninput="App.onAuditFilter()"></div>
         ${this.dateRangeHtml({ fromId: 'audit_filter_from', toId: 'audit_filter_to', fromVal: f.from, toVal: f.to, onChange: 'App.onAuditFilter()', label: this.t('ledger_date') })}
-        <button class="btn btn-outline btn-sm" onclick="App.auditQuickRange(7)">${this.t('audit_quick_7d')}</button>
-        <button class="btn btn-outline btn-sm" onclick="App.auditQuickRange(30)">${this.t('audit_quick_30d')}</button>
+        <span class="pu-filter-actions">
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.auditQuickRange(7)">${this.t('audit_quick_7d')}</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.auditQuickRange(30)">${this.t('audit_quick_30d')}</button>
+        </span>
         <div class="audit-toolbar-actions">
           <button class="btn btn-outline btn-sm" onclick="App.resetAuditFilter()">${this.t('audit_reset')}</button>
           <button class="btn btn-outline btn-sm" onclick="App.exportAuditLogs(this)">${this.t('audit_export_btn')}</button>
