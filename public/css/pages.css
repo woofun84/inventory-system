@@ -1082,7 +1082,7 @@ button.pu-kpi { cursor: pointer; }
 /* 明细表格内的行级校验（采购 / 入库编辑页共用）：与表单字段统一用黄底橙描边 */
 .pu-edit-lines input.error,
 .ib-edit-qty.error { background: var(--warning-bg); border-color: var(--warning-border); box-shadow: none; }
-.ob-batch-cb { width: auto; }
+.ob-batch-cb, .ib-batch-cb { width: auto; }
 #ib-root.ib-dense .table-wrap tbody td { padding: var(--space-1) var(--space-2_5); height: auto; }
 #ib-root.ib-dense .table-wrap thead th { padding: var(--space-1_5) var(--space-2_5); height: auto; }
 #ob-root.ob-dense .table-wrap tbody td { padding: var(--space-1) var(--space-2_5); height: auto; line-height: 1.4; }
