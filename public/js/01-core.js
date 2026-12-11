@@ -305,7 +305,7 @@ const App = {
       const insp = split.querySelector(':scope > .pu-insp:not([hidden])');
       if (!insp) return;
       // 白名单：列表内的操作不触发关闭（点击表格行是打开新详情、不是关闭遮罩）
-      const allow = '.pu-row, tbody tr, .pu-toolbar, .pu-kpi, .pu-pager, .pu-pager *, th, .cell-code, .q-row, .table-wrap, .pu-list, .pu-head-actions, .pu-daterange, .pu-search, .pu-col-menu';
+      const allow = '.pu-row, tbody tr, .pu-toolbar, .pu-kpi, .pu-kpirow, .pu-pager, .pu-pager *, th, .cell-code, .q-row, .table-wrap, .pu-list, .pu-head-actions, .pu-daterange, .pu-search, .pu-col-menu';
       if (e.target.closest(allow)) return;
       if (insp.contains(e.target)) return; // 点在抽屉内部 → 不关闭
       split.classList.remove('open', 'wide', 'has-doc', 'doc-wide');

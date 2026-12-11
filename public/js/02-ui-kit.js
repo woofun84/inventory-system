@@ -247,8 +247,16 @@ Object.assign(App, {
   },
 
   mountColumnPicker(ns, key, cols) {
-    const box = document.getElementById(`${ns}-head-actions`);
-    if (!box || !key) return;
+    const kp = document.getElementById(`${ns}-kpis`);
+    if (!kp || !key) return;
+    // 挂在状态分段条右侧同一行：既贴近表格、又不会挤占工具栏宽度。
+    // 采购页工具栏在 1366 本就临界，放在主操作区会把筛选挤成两行。
+    let box = kp.parentElement;
+    if (!box || !box.classList.contains('pu-kpirow')) {
+      kp.insertAdjacentHTML('beforebegin', '<div class="pu-kpirow"></div>');
+      box = kp.parentElement.querySelector(':scope > .pu-kpirow');
+      box.appendChild(kp);
+    }
     let btn = box.querySelector(':scope > [data-col-toggle]');
     if (!btn) {
       box.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-outline btn-sm pu-col-btn" data-col-toggle="1" aria-haspopup="true" aria-expanded="false" title="${this.docEsc(this.t('col_title'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg><span>${this.docEsc(this.t('col_btn'))}</span></button>`);

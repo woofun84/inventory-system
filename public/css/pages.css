@@ -712,8 +712,11 @@
 /* --- 主操作区（筛选栏公共定义见上方「公共筛选栏」段） --- */
 .pu-head-actions { margin-left: auto; display: flex; gap: var(--space-2); }
 
-/* 列显隐菜单：fixed 定位，避免被 .page-body / .data-scroll 的 overflow 裁切。
+/* 列显隐：「列」按钮与状态分段条同一行（.pu-kpirow），不占工具栏宽度。
+   采购页工具栏在 1366 已是临界，放主操作区会把筛选挤成两行。
+   菜单 fixed 定位，避免被 .page-body / .data-scroll 的 overflow 裁切；
    偏好只存被隐藏的列 key（localStorage.wms_column_pref），权限列不在菜单中出现。 */
+.pu-kpirow { display: flex; align-items: flex-start; gap: var(--space-2); flex-shrink: 0; }
 .pu-col-btn { display: inline-flex; align-items: center; gap: var(--space-1_5); white-space: nowrap; }
 .pu-col-btn svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .pu-col-menu {
