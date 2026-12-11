@@ -957,23 +957,78 @@ router.delete('/api/purchase/lines/:id', requirePriceEdit, (req, res) => {
 });
 
 // 采购明细综合查询（全部 / 按采购单 / 按合同）
-router.get('/api/purchase/lines', requirePerm('purchase', 'view'), (req, res) => {
-  const { poNo, contractNo, supplier, keyword, deliveryStatus, dateFrom, dateTo } = req.query;
-  let sql = `${LINE_SEL} WHERE 1=1`;
-  const params = [];
-  if (poNo) { sql += " AND ol.po_no = ?"; params.push(poNo); }
-  if (contractNo) { sql += ` AND ${EFF_CONTRACT} = ?`; params.push(contractNo); }
-  if (supplier) { sql += " AND po.supplier LIKE ?"; params.push('%' + supplier + '%'); }
-  if (dateFrom) { sql += " AND po.date >= ?"; params.push(dateFrom); }
-  if (dateTo) { sql += " AND po.date <= ?"; params.push(dateTo + ' 23:59:59'); }
-  if (keyword) {
-    const k = kwClause(['ol.code', 'ol.po_no', 'ol.contract_no', 'po.contract_no', 'm.name', 'm.spec', 'm.brand', 'po.supplier'], keyword);
-    if (k.sql) { sql += ' AND ' + k.sql; params.push(...k.params); }
+// 明细行的到货状态 / 逾期天数下推 SQL（与 enrichLine 同源）；数量存 1e6，
+// 原来的 0.0001 容差换成 100 个定点单位，排序与筛选口径才与列表一致。
+const LINE_DERIVED = `SELECT q.*,
+  CASE WHEN q.manual_status IN ('已关闭','已取消') THEN q.manual_status
+       WHEN COALESCE(q.received_qty,0) <= 0 THEN '未到货'
+       WHEN COALESCE(q.received_qty,0) + 100 < COALESCE(q.order_qty,0) THEN '部分到货'
+       ELSE '已到货' END AS line_status,
+  (CASE WHEN COALESCE(q.expected_date,'') <> ''
+     AND q.manual_status NOT IN ('已关闭','已取消')
+     AND (COALESCE(q.received_qty,0) <= 0 OR COALESCE(q.received_qty,0) + 100 < COALESCE(q.order_qty,0))
+     AND julianday('now') - julianday(q.expected_date) > 0
+     THEN CAST(julianday('now') - julianday(q.expected_date) AS INTEGER) ELSE 0 END) AS overdue_days
+  FROM (${LINE_SEL}) q`;
+const LINE_FROM = `FROM (${LINE_DERIVED}) x WHERE 1=1`;
+const LINE_SORT = {
+  po_no: { sql: 'x.po_no', type: 'zh' },
+  code: { sql: 'x.code', type: 'zh' },
+  contract_no_eff: { sql: 'x.contract_no_eff', type: 'zh' },
+  received_qty: { sql: 'x.received_qty' },
+  order_amount: { sql: 'x.order_amount' },
+  line_status: { sql: 'x.line_status', type: 'zh' },
+  overdue_days: { sql: 'x.overdue_days' },
+};
+
+function purchaseLineWhere(q) {
+  const w = [], p = [];
+  if (q.poNo) { w.push('x.po_no = ?'); p.push(q.poNo); }
+  if (q.contractNo) { w.push('x.contract_no_eff = ?'); p.push(q.contractNo); }
+  if (q.supplier) { w.push('x.po_supplier LIKE ?'); p.push('%' + q.supplier + '%'); }
+  if (q.dateFrom) { w.push('x.po_date >= ?'); p.push(q.dateFrom); }
+  if (q.dateTo) { w.push('x.po_date <= ?'); p.push(q.dateTo + ' 23:59:59'); }
+  if (q.keyword) {
+    const k = kwClause(['x.code', 'x.po_no', 'x.contract_no', 'x.contract_no_eff', 'x.po_supplier',
+      'x.material_name', 'x.material_spec', 'x.material_brand'], q.keyword, { escape: true });
+    if (k.sql) { w.push('(' + k.sql + ')'); p.push(...k.params); }
   }
-  sql += " ORDER BY ol.po_no DESC, ol.id";
-  let rows = db.prepare(sql).all(...params).map(enrichLine);
-  if (deliveryStatus) rows = rows.filter(r => r.line_status === deliveryStatus);
-  res.json(maskRows(req, rows, ['order_price', 'order_amount']));
+  const st = String(q.kpi || q.deliveryStatus || '');
+  if (['未到货', '部分到货', '已到货'].includes(st)) { w.push('x.line_status = ?'); p.push(st); }
+  else if (st === 'od') w.push('x.overdue_days > 0');
+  return { sql: w.length ? ' AND ' + w.join(' AND ') : '', params: p };
+}
+
+router.get('/api/purchase/lines', requirePerm('purchase', 'view'), (req, res) => {
+  const pg = paging(req.query);
+  const where = purchaseLineWhere(req.query);
+  if (!pg.paged) {
+    const sql = `SELECT x.* ${LINE_FROM}${where.sql} ORDER BY x.po_no DESC, x.id`;
+    return res.json(maskRows(req, db.prepare(sql).all(...where.params).map(enrichLine), ['order_price', 'order_amount']));
+  }
+  const canViewPrice = !!req.canViewPrice;
+  const sortMap = canViewPrice ? LINE_SORT : Object.fromEntries(
+    Object.entries(LINE_SORT).filter(([k]) => k !== 'order_amount'));
+  const order = orderBy(req.query, sortMap, LINE_FROM, where.sql, where.params,
+    'x.po_no DESC, x.id ASC', 'x.id ASC');
+  const rows = db.prepare(`SELECT x.* ${LINE_FROM}${where.sql} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
+    .all(...where.params.concat(order.params, pg.size, pg.offset));
+  const total = Number(db.prepare(`SELECT COUNT(*) AS n ${LINE_FROM}${where.sql}`).get(...where.params).n);
+  const kpi = db.prepare(`SELECT COUNT(*) AS n,
+      SUM(CASE WHEN x.line_status='未到货' THEN 1 ELSE 0 END) AS unarrived,
+      SUM(CASE WHEN x.line_status='部分到货' THEN 1 ELSE 0 END) AS partial,
+      SUM(CASE WHEN x.line_status='已到货' THEN 1 ELSE 0 END) AS arrived,
+      SUM(CASE WHEN x.line_status<>'已到货' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN x.overdue_days > 0 THEN 1 ELSE 0 END) AS od
+    ${LINE_FROM}${where.sql}`).get(...where.params) || {};
+  const kpiCounts = {
+    '': Number(kpi.n || 0), '未到货': Number(kpi.unarrived || 0),
+    '部分到货': Number(kpi.partial || 0), '已到货': Number(kpi.arrived || 0), od: Number(kpi.od || 0),
+  };
+  // 明细单位不统一，数量求和无意义；底部只给行数与未到货行数，按筛选全集统计
+  const sum = { docs: total, pending: Number(kpi.pending || 0) };
+  res.json(listResponse(maskRows(req, rows.map(enrichLine), ['order_price', 'order_amount']),
+    total, pg.page, pg.size, sum, kpiCounts));
 });
 
 // 单个采购明细的到货履历（下钻：这张明细被哪些入库单核销了多少）
@@ -1083,48 +1138,93 @@ router.get('/api/purchase/inbound-scope-lines', requirePerm('purchase', 'view'),
 
 // ==================== 合同 ====================
 
+// 合同汇总的派生数字下推 SQL。注意 db 包装层会按「结果列名」自动把
+// order_amount/received_amount 从定点整数还原成元，所以 CTE 内部一律用 agg_ 前缀
+// 保存定点原值，只在最外层投影成金额列名，避免二次除以 100。
+// 数量 1e6 × 单价 1e8 → 分积 1e14；换算到「分」需再除以 1e12。
+const CONTRACT_AGG = `WITH cagg AS (
+  SELECT ${EFF_CONTRACT} AS c, COUNT(*) AS n, COUNT(DISTINCT ol.po_no) AS pos,
+    COALESCE(SUM(ol.order_amount),0) AS oa,
+    COALESCE(SUM(${RECEIVED_BY_LINE} * ol.order_price),0) AS ra,
+    MIN(po.expected_date) AS ef, MAX(po.expected_date) AS et
+  FROM order_lines ol LEFT JOIN purchase_orders po ON ol.po_no = po.po_no
+  GROUP BY ${EFF_CONTRACT}
+)`;
+const CONTRACT_BASE = `SELECT c.*,
+  COALESCE(a.pos,0) AS po_count, COALESCE(a.n,0) AS line_count,
+  a.oa AS order_amount,
+  CAST(ROUND(a.ra / 1000000000000.0) AS INTEGER) AS received_amount,
+  COALESCE(a.ef,'') AS expected_from, COALESCE(a.et,'') AS expected_to,
+  CASE WHEN a.oa > 0 THEN ROUND(a.ra / (a.oa * 1000000000000.0) * 100, 1) ELSE 0 END AS receive_rate
+  FROM contracts c LEFT JOIN cagg a ON a.c = c.contract_no`;
+const CONTRACT_FROM = `FROM (${CONTRACT_BASE}) x WHERE 1=1`;
+const CONTRACT_SORT = {
+  contract_no: { sql: 'x.contract_no', type: 'zh' },
+  name: { sql: 'x.name', type: 'zh' },
+  supplier: { sql: 'x.supplier', type: 'zh' },
+  sign_date: { sql: 'x.sign_date' },
+  amount: { sql: 'x.amount' },
+  po_count: { sql: 'x.po_count' },
+  line_count: { sql: 'x.line_count' },
+  order_amount: { sql: 'x.order_amount' },
+  receive_rate: { sql: 'x.receive_rate' },
+  status: { sql: 'x.status', type: 'zh' },
+};
+
+function contractListWhere(q) {
+  const w = [], p = [];
+  if (q.supplier) { w.push('x.supplier LIKE ?'); p.push('%' + q.supplier + '%'); }
+  const st = String(q.status || q.kpi || '');
+  if (st === 'active') w.push("COALESCE(x.status,'') IN ('','active')");
+  else if (st) w.push('x.status = ?'), p.push(st);
+  if (q.keyword) {
+    const k = kwClause(['x.contract_no', 'x.name', 'x.supplier', 'x.remarks'], q.keyword, { escape: true });
+    if (k.sql) { w.push('(' + k.sql + ')'); p.push(...k.params); }
+  }
+  return { sql: w.length ? ' AND ' + w.join(' AND ') : '', params: p };
+}
+
 // 合同汇总列表（含采购单数、明细数、金额、到货率、预计到货区间）
 router.get('/api/purchase/contracts', requirePerm('purchase', 'view'), (req, res) => {
-  const { keyword, supplier, status } = req.query;
-  let sql = "SELECT * FROM contracts WHERE 1=1";
-  const params = [];
-  if (supplier) { sql += " AND supplier LIKE ?"; params.push('%' + supplier + '%'); }
-  if (status) { sql += " AND status = ?"; params.push(status); }
-  if (keyword) {
-    const k = kwClause(['contract_no', 'name', 'supplier', 'remarks'], keyword);
-    if (k.sql) { sql += ' AND ' + k.sql; params.push(...k.params); }
+  const pg = paging(req.query);
+  const where = contractListWhere(req.query);
+  const base = `${CONTRACT_FROM}${where.sql}`;
+  const mapRows = rows => rows.map(c => ({
+    ...c,
+    order_amount: r2(c.order_amount),
+    received_amount: r2(c.received_amount),
+    receive_rate: Number(c.receive_rate || 0),
+  }));
+  if (!pg.paged) {
+    const sql = `${CONTRACT_AGG} SELECT x.* ${base} ORDER BY x.contract_no`;
+    return res.json(maskRows(req, mapRows(db.prepare(sql).all(...where.params)),
+      ['amount', 'order_amount', 'received_amount', 'receive_rate']));
   }
-  sql += " ORDER BY contract_no";
-  const list = db.prepare(sql).all(...params);
-
-  const allLines = db.prepare(`${LINE_SEL} ORDER BY ol.po_no, ol.id`).all().map(enrichLine);
-  const byContract = new Map();
-  allLines.forEach(l => {
-    const k = l.contract_no_eff;
-    if (!k) return;
-    if (!byContract.has(k)) byContract.set(k, []);
-    byContract.get(k).push(l);
-  });
-
-  const contracts = list.map(c => {
-    const lines = byContract.get(c.contract_no) || [];
-    const pos = [...new Set(lines.map(l => l.po_no))];
-    const orderAmount = lines.reduce((s, l) => s + Number(l.order_amount || 0), 0);
-    const receivedAmount = lines.reduce((s, l) => s + Number(l.received_qty || 0) * Number(l.order_price || 0), 0);
-    const dates = lines.map(l => l.expected_date).filter(Boolean).sort();
-    return {
-      ...c,
-      po_count: pos.length,
-      line_count: lines.length,
-      order_amount: r2(orderAmount),
-      received_amount: r2(receivedAmount),
-      receive_rate: orderAmount > 0 ? Math.round(receivedAmount / orderAmount * 1000) / 10 : 0,
-      expected_from: dates[0] || '',
-      expected_to: dates[dates.length - 1] || '',
-    };
-  });
-  // 无价格权限：合同金额、订单/到货金额与到货率（金额占比）整组不下发
-  res.json(maskRows(req, contracts, ['amount', 'order_amount', 'received_amount', 'receive_rate']));
+  const canViewPrice = !!req.canViewPrice;
+  const sortMap = canViewPrice ? CONTRACT_SORT : Object.fromEntries(
+    Object.entries(CONTRACT_SORT).filter(([k]) => !['amount', 'order_amount', 'receive_rate'].includes(k)));
+  const order = orderBy(req.query, sortMap, CONTRACT_FROM, where.sql, where.params,
+    'x.contract_no ASC', 'x.contract_no ASC', CONTRACT_AGG);
+  const rows = db.prepare(`${CONTRACT_AGG} SELECT x.* ${CONTRACT_FROM}${where.sql} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
+    .all(...where.params.concat(order.params, pg.size, pg.offset));
+  const total = Number(db.prepare(`${CONTRACT_AGG} SELECT COUNT(*) AS n ${base}`).get(...where.params).n);
+  const counts = db.prepare(`${CONTRACT_AGG} SELECT x.status AS status, COUNT(*) AS n ${base} GROUP BY x.status`)
+    .all(...where.params);
+  const active = counts.filter(r => !r.status || r.status === 'active').reduce((s, r) => s + Number(r.n), 0);
+  const closed = counts.filter(r => r.status === 'closed').reduce((s, r) => s + Number(r.n), 0);
+  const kpiCounts = { '': total, active, closed };
+  // 底部合计按当前筛选全集下推 SQL，不能拿本页求和；金额受价格权限约束
+  const agg = db.prepare(`${CONTRACT_AGG} SELECT COALESCE(SUM(x.po_count),0) AS po_count,
+      COALESCE(SUM(x.line_count),0) AS line_count, COALESCE(SUM(x.order_amount),0) AS order_amount
+    ${base}`).get(...where.params) || {};
+  const sum = {
+    docs: total,
+    po_count: Number(agg.po_count || 0),
+    line_count: Number(agg.line_count || 0),
+  };
+  if (canViewPrice) sum.order_amount = r2(Number(agg.order_amount || 0));
+  res.json(listResponse(maskRows(req, mapRows(rows),
+    ['amount', 'order_amount', 'received_amount', 'receive_rate']), total, pg.page, pg.size, sum, kpiCounts));
 });
 
 // 合同详情（合同头 + 采购单清单 + 采购明细 + 入库明细 + 汇总 + 操作日志）

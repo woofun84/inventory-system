@@ -217,16 +217,16 @@ Object.assign(App, {
     const s = this.puState();
     const p = new URLSearchParams();
     const kw = s.f.kw.trim(), from = s.f.from, to = s.f.to;
+    const st = this.getTableState('purchase');
+    // 三个页签都改后端分页：筛选 / KPI / 排序 / 页码全部下推
+    p.set('page', String(st.page)); p.set('pageSize', String(st.pageSize));
+    if (s.kpi) p.set('kpi', s.kpi);
+    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
     let path = '/api/purchase/';
     if (s.tab === 'orders') {
       path += 'orders';
-      // 采购单页签改后端分页：筛选 / 到货状态 KPI / 排序 / 页码全部下推
-      const st = this.getTableState('purchase');
-      p.set('page', String(st.page)); p.set('pageSize', String(st.pageSize));
       if (kw) p.set('keyword', kw);
       if (from) p.set('dateFrom', from); if (to) p.set('dateTo', to);
-      if (s.kpi) p.set('kpi', s.kpi);
-      if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
     } else if (s.tab === 'contracts') {
       path += 'contracts';
       if (kw) p.set('keyword', kw);
@@ -252,7 +252,8 @@ Object.assign(App, {
       return;
     }
     if (seq !== this._puListSeq) return;
-    if (s.tab === 'orders' && res && !Array.isArray(res)) {
+    // 三个页签统一走后端分页响应；不传 pageSize 的裸数组分支只作兼容兜底
+    if (res && !Array.isArray(res)) {
       const st = this.getTableState('purchase');
       const total = Number(res.total || 0);
       const pages = Math.max(1, Math.ceil(total / st.pageSize));
@@ -309,9 +310,9 @@ Object.assign(App, {
       hasFilter: () => this.puHasFilter(),
       listTable: rows => this.puListTable(rows),
       renderPager: rows => this.puRenderPager(rows),
-      // 只有采购单页签改了后端分页；合同/明细页签仍是全量数组 + 前端分页
-      serverPaged: s.tab === 'orders',
-      kpiCounts: s.tab === 'orders' ? () => (this._puMeta && this._puMeta.kpiCounts) || null : null,
+      // 三个页签都改后端分页：筛选 / KPI / 排序 / 页码全部下推，前端不再二次切片
+      serverPaged: true,
+      kpiCounts: () => (this._puMeta && this._puMeta.kpiCounts) || null,
     });
   },
 
@@ -399,25 +400,25 @@ Object.assign(App, {
     if (!box) return;
     const s = this.puState();
     const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
-    // 明细单位不统一，数量求和没有意义 → 底部只统计单据/行数等「计数」，金额仅在有权查看时汇总
+    // 三个页签都走后端分页：计数与金额按当前筛选全集汇总，不再拿当前页求和
+    const meta = this._puMeta || {};
+    const total = Number(meta.total || rows.length);
+    const sm = meta.summary || {};
     let tot;
     if (s.tab === 'orders') {
-      // 后端分页：计数与金额按当前筛选全集汇总，不再拿当前页求和
-      const meta = this._puMeta || {};
-      const total = Number(meta.total || rows.length);
-      const sm = meta.summary || {};
       tot = this.t('pu_sum_orders', { n: sm.docs != null ? sm.docs : total });
       if (sm.order_amount != null) tot += ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sm.order_amount)}`;
       else if (rows.length && this.hasField(rows[0], 'order_amount')) tot += ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sum('order_amount'))}`;
-      box.innerHTML = this.puPagerHtml('purchase', total, tot, { ns: 'pu', hideEmpty: true });
-      return;
+    } else if (s.tab === 'contracts') {
+      tot = `${this.t('pu_sum_contracts', { n: sm.docs != null ? sm.docs : total })} · ${this.t('pu_po_count')} ${sm.po_count != null ? sm.po_count : sum('po_count')} · ${this.t('pu_line_count')} ${sm.line_count != null ? sm.line_count : sum('line_count')}`;
+      if (sm.order_amount != null) tot += ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sm.order_amount)}`;
+      else if (rows.length && this.hasField(rows[0], 'order_amount')) tot += ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sum('order_amount'))}`;
+    } else {
+      // 明细单位不统一，数量求和没有意义 → 底部只给行数与未到货行数
+      const pending = sm.pending != null ? sm.pending : rows.filter(r => this.puRowStatus(r) !== '已到货').length;
+      tot = `${this.t('pu_sum_lines', { n: sm.docs != null ? sm.docs : total })} · ${this.t('pu_sum_pending', { n: pending })}`;
     }
-    if (s.tab === 'contracts')
-      tot = `${this.t('pu_sum_contracts', { n: rows.length })} · ${this.t('pu_po_count')} ${sum('po_count')} · ${this.t('pu_line_count')} ${sum('line_count')}`
-        + (rows.length && this.hasField(rows[0], 'order_amount') ? ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sum('order_amount'))}` : '');
-    else
-      tot = `${this.t('pu_sum_lines', { n: rows.length })} · ${this.t('pu_sum_pending', { n: rows.filter(r => this.puRowStatus(r) !== '已到货').length })}`;
-    box.innerHTML = this.puPagerHtml('purchase', rows.length, tot, { ns: 'pu', hideEmpty: true });
+    box.innerHTML = this.puPagerHtml('purchase', total, tot, { ns: 'pu', hideEmpty: true });
   },
 
   // ========== 详情栏 ==========
