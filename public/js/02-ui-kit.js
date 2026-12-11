@@ -313,20 +313,31 @@ Object.assign(App, {
   },
 
   mountColumnPicker(ns, key, cols) {
-    const kp = document.getElementById(`${ns}-kpis`);
-    if (!kp || !key) return;
-    // 挂在状态分段条右侧同一行：既贴近表格、又不会挤占工具栏宽度。
-    // 采购页工具栏在 1366 本就临界，放在主操作区会把筛选挤成两行。
-    let box = kp.parentElement;
-    if (!box || !box.classList.contains('pu-kpirow')) {
-      kp.insertAdjacentHTML('beforebegin', '<div class="pu-kpirow"></div>');
-      box = kp.parentElement.querySelector(':scope > .pu-kpirow');
-      box.appendChild(kp);
+    const filterBox = document.getElementById(`${ns}-filters`);
+    if (!filterBox || !key) return;
+    this._colPickerKeys = this._colPickerKeys || {};
+    this._colPickerKeys[ns] = key;
+    // 「列」按钮放在筛选行的小按钮组里，和「清除筛选 / 紧凑」同尺寸、同基线；
+    // 与它们成组换行，不会像单独挂一个按钮那样跳到孤零零的第二行。
+    // 筛选区每次刷新都会重写 innerHTML，所以这里每次重新挂载或复用按钮。
+    let group = filterBox.querySelector(':scope > .pu-filter-actions');
+    if (!group) {
+      group = document.createElement('span');
+      group.className = 'pu-filter-actions';
+      filterBox.appendChild(group);
     }
-    let btn = box.querySelector(':scope > [data-col-toggle]');
+    let btn = group.querySelector(':scope > [data-col-toggle]');
     if (!btn) {
-      box.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-outline btn-sm pu-col-btn" data-col-toggle="1" aria-haspopup="true" aria-expanded="false" title="${this.docEsc(this.t('col_title'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg><span>${this.docEsc(this.t('col_btn'))}</span></button>`);
-      btn = box.querySelector(':scope > [data-col-toggle]');
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-outline btn-sm pu-col-btn';
+      btn.setAttribute('data-col-toggle', '1');
+      btn.setAttribute('aria-haspopup', 'true');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.title = this.t('col_title');
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg>'
+        + `<span>${this.docEsc(this.t('col_btn'))}</span>`;
+      group.appendChild(btn);
     }
     btn.dataset.colKey = key;
     this.syncColumnBtn(key);
@@ -334,6 +345,12 @@ Object.assign(App, {
     this._colPickerDefs[key] = cols || [];
     // 菜单打开时跟随列表刷新（切页签、语言切换、权限变化）
     if (this._colMenu && !this._colMenu.hidden && this._colMenu.dataset.colKey === key) this.renderColumnMenu();
+  },
+
+  // 筛选区重绘会清空 innerHTML，这里按命名空间重新挂回「列」按钮；未启用列显隐的页面为 no-op。
+  remountColumnPicker(ns) {
+    const key = this._colPickerKeys && this._colPickerKeys[ns];
+    if (key) this.mountColumnPicker(ns, key, (this._colPickerDefs || {})[key] || []);
   },
 
   initColumnPicker() {

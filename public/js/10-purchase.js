@@ -198,6 +198,7 @@ Object.assign(App, {
       <button type="button" class="btn btn-outline btn-sm" id="pu-dense-btn" aria-pressed="${!!s.dense}" data-pu="dense">${this.t('pu_dense')}</button>
     </span>`;
     box.innerHTML = html;
+    this.remountColumnPicker('pu');
   },
 
   switchPurchaseTab(tab) {

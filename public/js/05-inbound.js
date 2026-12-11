@@ -110,9 +110,12 @@ Object.assign(App, {
         <input id="ib_f_kw" type="search" value="${this.docEsc(s.f.kw)}" placeholder="${ph}" aria-label="${ph}">
       </div>
       ${this.dateRangeHtml({ fromId: 'ib_f_from', toId: 'ib_f_to', fromVal: s.f.from, toVal: s.f.to, label: this.t('pu_date') })}
-      <button type="button" class="btn btn-outline btn-sm" data-ib="clr">${this.t('pu_clear_filter')}</button>
-      <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" data-ib="dense">${this.t('pu_dense')}</button>
+      <span class="pu-filter-actions">
+        <button type="button" class="btn btn-outline btn-sm" data-ib="clr">${this.t('pu_clear_filter')}</button>
+        <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" data-ib="dense">${this.t('pu_dense')}</button>
+      </span>
       <select id="ib_f_type" class="pu-select" aria-label="${this.t('ibd_type')}">${typeOpts}</select>`;
+    this.remountColumnPicker('ib');
   },
 
   // 列表查询串：筛选 / 排序 / 分页全部下推后端（不传 pageSize 的接口仍返回全量，供各编辑页复用）

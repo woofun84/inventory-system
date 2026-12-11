@@ -112,8 +112,10 @@ Object.assign(App, {
       </div>
       ${this.dateRangeHtml({ fromId: 'ret_f_from', toId: 'ret_f_to', fromVal: s.from, toVal: s.to, onChange: 'App.retApplyFilter()', label: this.t('pu_date') })}
       <label class="u-row-muted"><input type="checkbox" id="ret_f_noorigin"${s.noOrigin ? ' checked' : ''} onchange="App.retApplyFilter()"> ${this.t('ret_filter_no_origin')}</label>
-      <button type="button" class="btn btn-outline btn-sm" onclick="App.retClearFilter()">${this.t('pu_clear_filter')}</button>
-      <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" onclick="App.retToggleDense(this)">${this.t('pu_dense')}</button>
+      <span class="pu-filter-actions">
+        <button type="button" class="btn btn-outline btn-sm" onclick="App.retClearFilter()">${this.t('pu_clear_filter')}</button>
+        <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" onclick="App.retToggleDense(this)">${this.t('pu_dense')}</button>
+      </span>
       <select id="ret_f_type" class="pu-select" aria-label="${this.t('ret_type')}" onchange="App.retSetType(this.value)">${typeOpts}</select>`;
   },
 

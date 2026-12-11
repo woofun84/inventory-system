@@ -716,11 +716,9 @@
 /* --- 主操作区（筛选栏公共定义见上方「公共筛选栏」段） --- */
 .pu-head-actions { margin-left: auto; display: flex; gap: var(--space-2); }
 
-/* 列显隐：「列」按钮与状态分段条同一行（.pu-kpirow），不占工具栏宽度。
-   采购页工具栏在 1366 已是临界，放主操作区会把筛选挤成两行。
-   菜单 fixed 定位，避免被 .page-body / .data-scroll 的 overflow 裁切；
+/* 列显隐：「列」按钮并入筛选行的小按钮组（.pu-filter-actions），与清除筛选/紧凑同高同基线，
+   窄屏时跟它们成组换行，不会单独跳到第二行。菜单 fixed 定位避免被 overflow 裁切；
    偏好只存被隐藏的列 key（localStorage.wms_column_pref），权限列不在菜单中出现。 */
-.pu-kpirow { display: flex; align-items: flex-start; gap: var(--space-2); flex-shrink: 0; }
 .pu-col-btn { display: inline-flex; align-items: center; gap: var(--space-1_5); white-space: nowrap; }
 .pu-col-btn svg { width: 14px; height: 14px; flex: 0 0 auto; }
 /* 有隐藏列时亮起，和默认排序表头的浅主色底同一套"生效态"语义 */
@@ -766,20 +764,23 @@
   /* 搜索框不再 flex 拉伸到满宽：留白交给 .pu-head-actions 的 margin-left:auto 吸收，
      形成「左筛选 / 右主操作」而不是一条巨长的空搜索框把按钮顶到最右 */
   :is(#ib-root, #ob-root, #st-root, #ret-root, #pu-root) .pu-filter-inner .pu-search { flex: 0 1 320px; }
+  /* 清除筛选 / 紧凑 / 列：同尺寸小按钮成组，窄屏一起换行，避免单个按钮孤零零跳行 */
+  :is(#ib-root, #ob-root, #st-root, #ret-root, #pu-root) .pu-filter-actions {
+    display: inline-flex; align-items: center; gap: var(--space-2_5); flex: 0 0 auto;
+  }
 }
 
 /* 采购页（2026-12-09）：页签并入工具栏，筛选条件全部常驻可见（与入库/出库同形态），
    状态计数回到表格正上方——它是「待办入口」，离列表越近越好。
    工具栏单行 = 页签 201 + 搜索 + 日期 304 + 重置 76 + 紧凑 70 + 新建 108。
-   搜索框基准从公共的 320 收到 280：flex 换行按「基准宽度之和」判断，收缩发生在换行之后，
-   所以 1366 下 320+304+76+70+30=800 > 筛选区 769 会先折行，收到 280 后 760 才装得下。
+   搜索框基准从公共的 320 收到 222：flex 换行按「基准宽度之和」判断，收缩发生在换行之后；
+   1366 下筛选区约 769，按钮组加入「列」后基准和需 ≤769，故 210+304+226+20=760 留出余量；
+   英文「Columns」更宽，靠组整体换行而不是单独按钮跳行。
    页签槽内边距 4→1，槽高 40→34，与 34px 的输入框同高对齐。
    ≤768 沿用 core 注入的 .filter-toggle 抽屉，本页无需额外规则。 */
 @media (min-width: 769px) {
   #pu-root #pu-tabs { flex: 0 0 auto; padding: 1px; }
-  #pu-root .pu-filter-inner .pu-search { flex: 0 1 280px; }
-  /* 重置+紧凑包成一组一起换行：1280 及以下折行时，第二行是两个按钮而不是一个孤零零的按钮 */
-  #pu-root .pu-filter-actions { display: inline-flex; align-items: center; gap: var(--space-2_5); flex: 0 0 auto; }
+  #pu-root .pu-filter-inner .pu-search { flex: 0 1 210px; }
 }
 
 /* --- 退货退库：单一「新建单据」入口靠右（与其他模块一致），窄屏下满宽 --- */

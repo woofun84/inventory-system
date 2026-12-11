@@ -92,8 +92,11 @@ Object.assign(App, {
         <input id="ob_f_kw" type="search" value="${this.docEsc(s.f.kw)}" placeholder="${ph}" aria-label="${ph}">
       </div>
       ${this.dateRangeHtml({ fromId: 'ob_f_from', toId: 'ob_f_to', fromVal: s.f.from, toVal: s.f.to, label: this.t('pu_date') })}
-      <button type="button" class="btn btn-outline btn-sm" data-ob="clr">${this.t('pu_clear_filter')}</button>
-      <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" data-ob="dense">${this.t('pu_dense')}</button>`;
+      <span class="pu-filter-actions">
+        <button type="button" class="btn btn-outline btn-sm" data-ob="clr">${this.t('pu_clear_filter')}</button>
+        <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" data-ob="dense">${this.t('pu_dense')}</button>
+      </span>`;
+    this.remountColumnPicker('ob');
   },
 
   // 列表查询串：筛选 / 排序 / 分页全部下推后端
