@@ -4,6 +4,7 @@
 > 取证时间：2026-12-11，视口 1920×855 @DPR1
 > 方法：① curl 拉平台 CSS 包挖设计令牌；② 自写 PNG 解码器按坐标测量渲染结果
 > 配套：`jiandaoyun-inbound-ui-layout.md`（业务与交互层）、`tools/pxscan.js`（测量工具）
+> 状态说明：文中「我们现在」列是 2026-12-11 改造前的基线，B1–B8 已全部落地；最终形态以 `ui-borrow-checklist.md` 和 `development.md` 为准。
 
 ---
 
