@@ -516,13 +516,13 @@ Object.assign(App, {
         <div class="pu-card">
           <div class="pu-card-title"><span>01</span><div>${this.t('pu_section_header')}</div></div>
           <div class="form-grid u-max-none">
-            <div class="form-group"><label>${this.t('ibd_no')}</label><input id="ib_f_no" value="${docNo}" readonly></div>
+            <div class="form-group"><label>${this.t('ibd_no')}</label><input id="ib_f_no" value="${docNo}" readonly placeholder="${this.t('ibd_no_auto_hint')}"></div>
             <div class="form-group"><label>${this.t('ibd_date')} *</label><input id="ib_f_date" type="date" value="${date}"></div>
             ${typeField}
             <div class="form-group"><label id="ib_f_supplier_label">${this.t(isMiscReturn ? 'ibd_source_unit' : 'ibd_supplier')}${isMiscReturn ? '' : ' *'}</label><input id="ib_f_supplier" list="ib_sup_list" autocomplete="off" oninput="App.ibSupplierChanged(this)"${isMiscReturn ? ' readonly' : ''}><datalist id="ib_sup_list">${supOptions}</datalist><div class="form-error" id="ib_f_supplier_error"></div><div class="form-note" id="ib_f_supplier_note"></div></div>
             <div class="form-group"><label>${this.t('ibd_handler')}</label><input id="ib_f_handler" value="${this.user?.name || this.user?.username || ''}"></div>
             <div class="form-group" id="ib_f_source_wrap"><label>${this.t('ibd_source')} *</label><select id="ib_f_source" onchange="App.ibOnSourceChange()"><option value="">${this.t('ibd_src_pick')}</option>${sourceOptions}</select></div>
-            <div class="form-group" id="ib_f_source_refs_wrap"><label>${this.t('ibd_source_refs')}</label><input id="ib_f_source_refs" readonly></div>
+            <div class="form-group" id="ib_f_source_refs_wrap"><label>${this.t('ibd_source_refs')}</label><input id="ib_f_source_refs" readonly${this.roPlaceholder()}></div>
             ${returnFields}
             <div class="form-group u-full"><label>${this.t('ibd_remarks')}</label><textarea id="ib_f_remarks" rows="2"></textarea></div>
           </div>
@@ -1172,11 +1172,12 @@ Object.assign(App, {
           <span class="pu-badge">${this.ibdStatusBadge(d.status)}</span>
         </div>
         <div>
+          ${this.docNavHtml()}
           <button type="button" class="btn btn-outline btn-sm" data-ib="wide" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
           <button type="button" class="btn btn-outline btn-sm" data-ib="icl" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}">${this.icon('close', 'icon--tool')}</button>
         </div>
       </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div${m[2] ? ` id="ib_d_${m[2]}" data-ib-field="${m[2]}"` : ''}><dt>${this.docEsc(m[0])}</dt><dd>${this.docEsc(m[1])}</dd></div>`).join('')}</dl>
+      <dl class="pu-insp-meta">${meta.map(m => `<div${m[2] ? ` id="ib_d_${m[2]}" data-ib-field="${m[2]}"` : ''}><dt>${this.docEsc(m[0])}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
       ${this.ibCorrectionBarHtml(d)}
       <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" data-ib="dt" data-id="${k}">${label} ${n}</button>`).join('')}</div>
       <div class="pu-dpanel" id="ib-dpanel"></div>
@@ -1750,9 +1751,9 @@ Object.assign(App, {
           <div class="form-group"><label>${this.t('ibd_type')}</label><input id="ib_e_type" value="${this.docEsc(typeLabel)}" readonly></div>
           <div class="form-group"><label>${this.t('ibd_corr_from')}</label><input value="${this.docEsc(corr.originalDocNo)}" readonly></div>
           <div class="form-group"><label>${(isOther || isMiscReturn) ? this.t('ibd_source_unit') : this.t('ibd_supplier')}</label><input value="${this.docEsc((isMiscReturn ? d.source_unit : d.supplier) || '')}" readonly></div>
-          <div class="form-group"><label>${this.t('ibd_handler')}</label><input value="${this.docEsc(d.handler || '')}" readonly></div>
-          <div class="form-group"><label>${this.t('in_po_no')}</label><input value="${this.docEsc(d.po_no || '')}" readonly></div>
-          <div class="form-group"><label>${this.t('in_contract')}</label><input value="${this.docEsc(d.contract_no || '')}" readonly></div>
+          <div class="form-group"><label>${this.t('ibd_handler')}</label><input value="${this.docEsc(d.handler || '')}" readonly${this.roPlaceholder()}></div>
+          <div class="form-group"><label>${this.t('in_po_no')}</label><input value="${this.docEsc(d.po_no || '')}" readonly${this.roPlaceholder()}></div>
+          <div class="form-group"><label>${this.t('in_contract')}</label><input value="${this.docEsc(d.contract_no || '')}" readonly${this.roPlaceholder()}></div>
           <div class="form-group u-full"><label>${this.t('ibd_remarks')}</label><textarea id="ib_e_remarks" rows="2">${this.docEsc(d.remarks || '')}</textarea></div>
           <div class="form-group u-full"><div class="ui-note ui-note--info u-m-0">${this.t('ibd_corr_prefill_hint')}</div></div>
         </div>`;
@@ -1771,7 +1772,7 @@ Object.assign(App, {
           const curVal = this._ibSource ? `${this._ibSource.kind}:${this._ibSource.no}` : '';
           poFields = `
             <div class="form-group"><label>${this.t('ibd_source')} *</label><select id="ib_e_source" onchange="App.ibOnEditSourceChange(this)"><option value="">${this.t('ibd_src_pick')}</option>${this.ibSourceOptionsHtml(curVal)}</select></div>
-            <div class="form-group"><label>${this.t('ibd_source_refs')}</label><input id="ib_e_source_refs" value="${this.docEsc(this.ibSourceRefsText())}" readonly></div>`;
+            <div class="form-group"><label>${this.t('ibd_source_refs')}</label><input id="ib_e_source_refs" value="${this.docEsc(this.ibSourceRefsText())}" readonly${this.roPlaceholder()}></div>`;
         }
         const lockHint = linked
           ? `<div class="form-group u-full"><div class="ui-note ui-note--info u-m-0">${this.t('ret_line_origin_locked')}</div></div>` : '';

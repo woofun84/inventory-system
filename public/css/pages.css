@@ -64,7 +64,7 @@
   .data-toolbar { position: relative; }
   .pu-toolbar { flex-wrap: wrap; row-gap: var(--space-2); }
   /* head-actions 和 filter-toggle 同行：主操作左、筛选按钮右，视觉对齐页签下方 */
-  .pu-head-actions { order: 1; flex: 0 0 auto; margin-left: 0; }
+  .pu-head-actions { order: 1; flex: 0 0 auto; margin-left: 0; margin-right: 0; }
   .filter-toggle { order: 2; flex: 0 0 auto; margin-left: auto; display: inline-flex; }
   .pu-toolbar > .pu-filter-inner {
     display: flex;
@@ -396,7 +396,7 @@
 /* 排序箭头默认不占视觉：一屏 10 个灰箭头是纯噪点，只在悬停 / 激活列 / 键盘聚焦时出现 */
 .sort-arrow { font-size: var(--fs-xxs); margin-left: 4px; opacity: 0; transition: opacity 0.15s ease; }
 .sort-th:hover .sort-arrow { opacity: 0.55; }
-.sort-th.active { color: var(--primary); }
+.sort-th.active { color: var(--primary); background: var(--primary-light); }
 .sort-th:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .sort-th.active .sort-arrow,
 .sort-th:focus-visible .sort-arrow { opacity: 1; }
@@ -405,6 +405,10 @@
    公共筛选栏 + 分页条（入库/出库/退货/盘点/采购/查询中心共用）
    ========================================== */
 .pu-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2_5); padding: var(--space-2) 0; }
+/* 工具栏左右分区（对齐简道云）：主操作置左紧跟页签下沿，检索/筛选项整体靠右。
+   .pu-filter-inner 是 display:contents，所以它的子项会跟着 margin-right:auto 一起被推到右边。
+   用 order 而不是改 5 个页面模板——所有列表页一次生效，也不会打乱各页 DOM 里的 id 绑定。 */
+.pu-toolbar > .pu-head-actions { order: -1; margin-left: 0; margin-right: auto; }
 /* 通用小号下拉：与 .pu-search / .pu-daterange 同高（34px），不再各页内联写字号与圆角 */
 .pu-select { height: 34px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; cursor: pointer; }
 .pu-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
@@ -719,6 +723,8 @@
 .pu-kpirow { display: flex; align-items: flex-start; gap: var(--space-2); flex-shrink: 0; }
 .pu-col-btn { display: inline-flex; align-items: center; gap: var(--space-1_5); white-space: nowrap; }
 .pu-col-btn svg { width: 14px; height: 14px; flex: 0 0 auto; }
+/* 有隐藏列时亮起，和默认排序表头的浅主色底同一套"生效态"语义 */
+.pu-col-btn.is-active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 .pu-col-menu {
   position: fixed; z-index: 1300; width: 220px;
   display: flex; flex-direction: column; padding: var(--space-2);
@@ -968,6 +974,13 @@ button.pu-kpi { cursor: pointer; }
 .pu-insp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-2_5) var(--space-2) var(--space-4); }
 .pu-insp-head h2 { font-size: var(--fs-lg); font-weight: 700; margin: 0 0 var(--space-1); font-family: inherit; }
 .pu-insp-head small { color: var(--text-muted); font-size: var(--fs-xs); }
+/* 详情上一条/下一条：与右侧两个图标按钮同排，靠 prev/next 的小箭头表达，
+   激活态用主色浅底，禁用态直接灰掉，不占位也不抢标题的视线。 */
+.pu-docnav { display: inline-flex; align-items: center; gap: 1px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.pu-docnav-btn { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.pu-docnav-btn:hover:not(:disabled) { background: var(--primary-light); color: var(--primary); }
+.pu-docnav-btn:disabled { opacity: .35; cursor: default; }
+.pu-docnav-pos { min-width: 38px; text-align: center; font-size: var(--fs-xxs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .pu-insp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-4); margin: 0 var(--space-4) var(--space-3); }
 .pu-insp-meta div { display: flex; flex-direction: column; min-width: 0; }
 .pu-insp-meta dt { color: var(--text-muted); font-size: var(--fs-xs); }
@@ -1156,7 +1169,16 @@ button.pu-kpi { cursor: pointer; }
 /* --- 采购单编辑页（新建 / 整单编辑） --- */
 .pu-edit-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: 14px; }
 .pu-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-4); margin-bottom: 14px; }
-.pu-card-title { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-md); font-weight: 700; margin-bottom: var(--space-3); border-bottom: 1px solid var(--border); padding-bottom: var(--space-2_5); }
+/* 区块标题：全宽浅主色「轨道」+ 标题文字宽度内的 4px 实心「填充」，像进度条一样
+   标出当前是第几节。轨道就是原来的底边线，只是从灰色换成主色的低透明版本；
+   填充画在标题 div 的 ::after 上，宽度天然跟随文字，不需要 JS 测宽。 */
+.pu-card-title { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-md); font-weight: 700; margin-bottom: var(--space-3); border-bottom: 1px solid color-mix(in srgb, var(--primary) 18%, transparent); padding-bottom: var(--space-2_5); }
+.pu-card-title > div { position: relative; }
+.pu-card-title > div::after {
+  content: ''; position: absolute; left: 0; right: 0;
+  bottom: calc(-1 * var(--space-2_5) - 1px); height: 3px;
+  border-radius: 2px 2px 0 0; background: var(--primary); pointer-events: none;
+}
 .pu-card-title span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--primary-light); color: var(--primary); font-size: var(--fs-xs); font-weight: 700; }
 /* 标题后的补充说明：flex 的 gap 作用不到 div 内部的 <small>，会紧贴标题文字，
    这里补一段左边距把「标题」和「说明/计数」分开。 */

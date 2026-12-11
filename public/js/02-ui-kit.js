@@ -103,6 +103,65 @@ Object.assign(App, {
     return `<span class="badge badge-muted">${this.docEsc(key)}</span>`;
   },
 
+  // ========== 只读/联动字段的空值占位 ==========
+  // 空白只读框在用户眼里和「待填写」长得一样。给一个灰字占位，说明这是系统算出来的、
+  // 只是现在还没有值；同时不把它做成可编辑，避免误触。
+  roText(v) {
+    const s = (v == null ? '' : String(v)).trim();
+    return s ? this.docEsc(s) : `<span class="u-ro-empty">${this.docEsc(this.t('pu_no_content'))}</span>`;
+  },
+  roPlaceholder() {
+    return ` placeholder="${this.docEsc(this.t('pu_no_content'))}"`;
+  },
+
+  // ========== 详情上一条 / 下一条 ==========
+  // 复用列表里已经渲染出来的行，不额外请求、不记新状态。
+  // 点击目标行即可：各模块的行点击委托（或 returns 的行内 onclick）会打开对应详情。
+  docNavRows() {
+    const sel = document.querySelector('tr.pu-row.sel[data-ra][data-id]');
+    if (!sel) return { sel: null, rows: [], i: -1 };
+    const box = sel.closest('.pu-list') || sel.closest('.data-scroll') || document;
+    const rows = Array.from(box.querySelectorAll('tr[data-ra][data-id]'));
+    return { sel, rows, i: rows.indexOf(sel) };
+  },
+  docNavHtml() {
+    const { rows, i } = this.docNavRows();
+    if (i < 0 || !rows.length) return '';
+    const btn = (d, key, sym, off) =>
+      `<button type="button" class="pu-docnav-btn" data-docnav="${d}" title="${this.docEsc(this.t(key))}" aria-label="${this.docEsc(this.t(key))}"${off ? ' disabled' : ''}>${sym}</button>`;
+    return `<div class="pu-docnav" role="group" aria-label="${this.docEsc(this.t('pu_doc_nav'))}">` +
+      btn(-1, 'pu_prev_doc', '‹', i === 0) +
+      `<span class="pu-docnav-pos">${i + 1}/${rows.length}</span>` +
+      btn(1, 'pu_next_doc', '›', i === rows.length - 1) + `</div>`;
+  },
+  docNavGo(delta) {
+    const { rows, i } = this.docNavRows();
+    if (i < 0) return;
+    const target = rows[i + delta];
+    if (!target) return;
+    if (target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });
+    target.click();
+  },
+  initDocNav() {
+    if (this._docNavReady) return;
+    this._docNavReady = true;
+    document.addEventListener('click', e => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-docnav]') : null;
+      if (!btn || btn.disabled) return;
+      e.preventDefault(); e.stopPropagation();
+      this.docNavGo(Number(btn.dataset.docnav));
+    });
+    // ←/→ 与列表行导航已有的 ↑/↓ 互补；输入框里不劫持
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (!document.querySelector('.pu-insp:not([hidden])')) return;
+      const t = e.target;
+      if (t && t.matches && t.matches('input,textarea,select,[contenteditable="true"]')) return;
+      e.preventDefault();
+      this.docNavGo(e.key === 'ArrowLeft' ? -1 : 1);
+    });
+  },
+
   // ========== 表格排序 ==========
   // 全站统一每页条数档位（无「全部」选项，避免单次拉全量拖垮页面）
   PAGE_SIZES: [10, 15, 20, 50, 100, 200, 500],
@@ -246,6 +305,13 @@ Object.assign(App, {
     return shown.length ? shown : allowed;
   },
 
+  // 列显隐是非默认状态时给按钮一个浅主色底：和简道云「列/排序图标生效时亮起」一致，
+  // 让用户回头能看出"我改过列"，而不是只靠打开菜单才知道。
+  syncColumnBtn(key) {
+    const btn = document.querySelector(`[data-col-toggle][data-col-key="${CSS.escape(String(key))}"]`);
+    if (btn) btn.classList.toggle('is-active', this.columnPrefHidden(key).length > 0);
+  },
+
   mountColumnPicker(ns, key, cols) {
     const kp = document.getElementById(`${ns}-kpis`);
     if (!kp || !key) return;
@@ -263,6 +329,7 @@ Object.assign(App, {
       btn = box.querySelector(':scope > [data-col-toggle]');
     }
     btn.dataset.colKey = key;
+    this.syncColumnBtn(key);
     this._colPickerDefs = this._colPickerDefs || {};
     this._colPickerDefs[key] = cols || [];
     // 菜单打开时跟随列表刷新（切页签、语言切换、权限变化）
@@ -342,6 +409,7 @@ Object.assign(App, {
       return;
     }
     this.columnPrefWrite(key, Array.from(hidden));
+    this.syncColumnBtn(key);
     this.rerenderColumnTable(key);
     this.renderColumnMenu();
   },
@@ -350,6 +418,7 @@ Object.assign(App, {
     const key = this._colMenu && this._colMenu.dataset.colKey;
     if (!key) return;
     this.columnPrefWrite(key, []);
+    this.syncColumnBtn(key);
     this.closeColumnMenu();
     this.rerenderColumnTable(key);
   },

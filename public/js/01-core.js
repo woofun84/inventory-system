@@ -265,6 +265,8 @@ const App = {
     this.initGlobalShortcuts();
     // 列表行 ↑↓ / Enter 键盘导航（四个单据列表统一）
     this.initRowNav();
+    // 详情栏 ‹/› 上一条下一条（与行导航的 ↑↓ 互补）
+    this.initDocNav();
     // 列表列显隐菜单（四个单据列表统一）
     this.initColumnPicker();
     this._lastHash = location.hash;

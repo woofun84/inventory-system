@@ -392,11 +392,12 @@ Object.assign(App, {
           <span class="pu-badge">${this.stStatusBadge(d.status)}</span>
         </div>
         <div>
+          ${this.docNavHtml()}
           <button type="button" class="btn btn-outline btn-sm" data-st="wide" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
           <button type="button" class="btn btn-outline btn-sm" data-st="icl" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}">${this.icon('close', 'icon--tool')}</button>
         </div>
       </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${this.docEsc(m[0])}</dt><dd>${this.docEsc(m[1])}</dd></div>`).join('')}</dl>
+      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${this.docEsc(m[0])}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
       <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" data-st="dt" data-id="${k}">${label} ${n}</button>`).join('')}</div>
       <div class="pu-dpanel" id="st-dpanel"></div>
       </div>
@@ -819,7 +820,7 @@ Object.assign(App, {
       `<h3>${this.t('st_add')}</h3>`,
       `<div class="ui-note ui-note--info">${this.t('st_create_hint')}</div>
       <div class="form-grid u-max-none">
-        <div class="form-group"><label>${this.t('st_no')}</label><input value="${this.docEsc(no)}" readonly></div>
+        <div class="form-group"><label>${this.t('st_no')}</label><input value="${this.docEsc(no)}" readonly${this.roPlaceholder()}></div>
         <div class="form-group"><label>${this.t('adj_date')} *</label><input id="st_f_date" type="date" value="${date}" oninput="App.clearFieldError('st_f_date')"><div class="form-error" id="st_f_date_error"></div></div>
         <div class="form-group"><label>${this.t('st_handler')}</label><input id="st_f_handler" value="${this.docEsc(this.user?.name || this.user?.username || '')}"></div>
         <div class="form-group u-full"><label>${this.t('st_remark')}</label><input id="st_f_remarks" placeholder="${this.t('st_remark')}"></div>
@@ -1106,9 +1107,9 @@ Object.assign(App, {
           <div class="form-grid u-max-none">
             <div class="form-group"><label>${this.t('st_no')}</label><input value="${this.docEsc(d.stocktake_no)}" readonly></div>
             <div class="form-group"><label>${this.t('adj_date')}</label><input value="${this.fmtDate(d.date)}" readonly></div>
-            <div class="form-group"><label>${this.t('st_handler')}</label><input value="${this.docEsc(d.handler || '')}" readonly></div>
+            <div class="form-group"><label>${this.t('st_handler')}</label><input value="${this.docEsc(d.handler || '')}" readonly${this.roPlaceholder()}></div>
             <div class="form-group"><label>${this.t('st_scope')}</label><input value="${this.docEsc(this.stScopeLabel(d))}" readonly></div>
-            <div class="form-group u-full"><label>${this.t('st_remark')}</label><input value="${this.docEsc(d.remarks || '')}" readonly></div>
+            <div class="form-group u-full"><label>${this.t('st_remark')}</label><input value="${this.docEsc(d.remarks || '')}" readonly${this.roPlaceholder()}></div>
           </div>
         </div>
         <div class="pu-card">

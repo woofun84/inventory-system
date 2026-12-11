@@ -558,11 +558,12 @@ Object.assign(App, {
           ${isPo ? `<span class="pu-badge">${this.puOrderStatusBadge(d.status)}${this.puDeliveryBadge((d.summary || {}).delivery_status)}</span>` : this.puContractStatusBadge(d.status)}
         </div>
         <div>
+          ${this.docNavHtml()}
           <button type="button" class="btn btn-outline btn-sm" data-pu="wide" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
           <button type="button" class="btn btn-outline btn-sm" data-pu="icl" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}">${this.icon('close', 'icon--tool')}</button>
         </div>
       </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${m[0]}</dt><dd>${this.docEsc(m[1])}</dd></div>`).join('')}</dl>
+      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${m[0]}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
       <div class="pu-prog-wrap">
         <div class="pu-rate-row"><strong>${this.t('pu_progress')} ${p}%</strong><span class="pu-mu">${this.fmtQty(r)} / ${this.fmtQty(q)}${lines.length && this.hasField(lines[0], 'order_amount') ? ' · ' + this.fmtMoney(amt) : ''}</span></div>
         <div class="pu-prog" role="progressbar" aria-label="${this.t('pu_progress')}" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>

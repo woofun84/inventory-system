@@ -793,11 +793,12 @@ Object.assign(App, {
           <span class="pu-badge">${this.retStatusBadge(d.status)}</span>
         </div>
         <div>
+          ${this.docNavHtml()}
           <button type="button" class="btn btn-outline btn-sm" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}" onclick="App.retToggleWide()">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
           <button type="button" class="btn btn-outline btn-sm" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}" onclick="App.retBackToList()">${this.icon('close', 'icon--tool')}</button>
         </div>
       </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${this.docEsc(m[0])}</dt><dd>${this.docEsc(m[1])}</dd></div>`).join('')}</dl>
+      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${this.docEsc(m[0])}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
       ${d.status === 'voided' ? this.docVoidBannerHtml(d, d.corrected_by_doc_no ? `<button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrected_by_doc_no)}')">${this.docEsc(d.corrected_by_doc_no)}</button>` : '') : ''}
       ${d.status !== 'voided' && d.corrected_by_doc_no ? `<div class="ui-note ui-note--info">${this.t('ibd_corr_to')} <button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrected_by_doc_no)}')">${this.docEsc(d.corrected_by_doc_no)}</button></div>` : ''}
       ${d.corrects_doc_no ? `<div class="ui-note ui-note--info">${this.icon('edit')} ${this.t('ibd_corr_from')} <button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrects_doc_no)}')">${this.docEsc(d.corrects_doc_no)}</button></div>` : ''}

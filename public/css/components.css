@@ -107,6 +107,9 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allo
 /* 危险色 + 小字号：错误明细单元格 */
 .u-danger-xs       { color: var(--danger); font-size: var(--fs-xs); }
 
+/* 只读 / 联动字段的空值：灰字说明「系统算的，现在还没有」，别让它看起来像待填写 */
+.u-ro-empty        { color: var(--placeholder); font-size: var(--fs-sm); }
+
 /* ========== 卡片 ========== */
 .card {
   background: var(--card-bg);
