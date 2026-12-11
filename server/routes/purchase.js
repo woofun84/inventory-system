@@ -320,8 +320,22 @@ const PO_SORT = {
   expected_date: { sql: 'x.expected_date' },
 };
 
+// 采购单列表的「按合同筛选」必须与 mapPurchaseOrders 的 contract_nos 同源：
+// 明细行的有效合同优先；只有该单所有明细都没有有效合同时，才回退单头 contract_no。
+// 子查询内沿用 ol/po 别名，EFF_CONTRACT 才能直接复用。
+const PO_CONTRACT_FILTER = `(EXISTS (
+    SELECT 1 FROM order_lines ol LEFT JOIN purchase_orders po ON po.po_no = ol.po_no
+    WHERE ol.po_no = x.po_no AND ${EFF_CONTRACT} = ?)
+  OR (COALESCE(x.contract_no,'') = ? AND NOT EXISTS (
+    SELECT 1 FROM order_lines ol LEFT JOIN purchase_orders po ON po.po_no = ol.po_no
+    WHERE ol.po_no = x.po_no AND COALESCE(${EFF_CONTRACT},'') <> '')))`;
+
 function purchaseOrderWhere(q) {
   const where = [], params = [];
+  if (q.contractNo) {
+    const c = String(q.contractNo).trim();
+    where.push(PO_CONTRACT_FILTER); params.push(c, c);
+  }
   if (q.dateFrom) { where.push('x.date >= ?'); params.push(q.dateFrom); }
   if (q.dateTo) { where.push('x.date <= ?'); params.push(q.dateTo + ' 23:59:59'); }
   if (q.keyword) {
@@ -368,14 +382,12 @@ function mapPurchaseOrders(orders) {
 
 // 采购单列表（多条件 + 到货状态；传 pageSize 时改由后端分页）
 router.get('/api/purchase/orders', requirePerm('purchase', 'view'), (req, res) => {
-  const { contractNo } = req.query;
   const pg = paging(req.query);
   const where = purchaseOrderWhere(req.query);
   if (!pg.paged) {
     // 兼容老调用点：不传 pageSize 仍返回全量裸数组
     const sql = `${PO_AGG} SELECT x.* ${PO_FROM} ${where.sql} ORDER BY x.date DESC, x.po_no DESC`;
-    let result = mapPurchaseOrders(db.prepare(sql).all(...where.params));
-    if (contractNo) result = result.filter(o => o.contract_nos.includes(contractNo));
+    const result = mapPurchaseOrders(db.prepare(sql).all(...where.params));
     return res.json(maskRows(req, result, ['order_amount', 'received_amount']));
   }
 
@@ -402,8 +414,7 @@ router.get('/api/purchase/orders', requirePerm('purchase', 'view'), (req, res) =
     .get(...where.params);
   const sum = { docs: Number(meta.n || 0) };
   if (canViewPrice) sum.order_amount = r2(Number(meta.amount || 0));
-  let result = mapPurchaseOrders(rows);
-  if (contractNo) result = result.filter(o => o.contract_nos.includes(contractNo));
+  const result = mapPurchaseOrders(rows);
   res.json(listResponse(maskRows(req, result, ['order_amount', 'received_amount']), total, pg.page, pg.size, sum, kpiCounts));
 });
 

@@ -291,12 +291,6 @@ Object.assign(App, {
 
   puRowStatus(r) { return r.delivery_status || r.line_status || ''; },
 
-  puVisibleRows() {
-    const s = this.puState();
-    const def = this.puKpiDefs().find(d => d[0] === s.kpi);
-    return def ? this._puList.filter(def[2]) : this._puList;
-  },
-
   puRenderList() {
     const s = this.puState();
     this.renderList({
@@ -306,7 +300,8 @@ Object.assign(App, {
       // 采购单 KPI 计数走整个 _puList，而非可见行（与其它三个模块不同，必须保留）
       kpiRows: () => this._puList,
       kpiExtraClass: k => (k === 'od' ? ' warn' : ''),
-      visibleRows: () => this.puVisibleRows(),
+      // KPI 分段、排序、分页均由后端完成，这里直接返回当前页，不再本地二次过滤
+      visibleRows: () => this._puList || [],
       hasFilter: () => this.puHasFilter(),
       listTable: rows => this.puListTable(rows),
       renderPager: rows => this.puRenderPager(rows),
