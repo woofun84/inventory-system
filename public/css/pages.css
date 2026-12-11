@@ -719,6 +719,9 @@
 /* 列显隐：「列」按钮并入筛选行的小按钮组（.pu-filter-actions），与清除筛选/紧凑同高同基线，
    窄屏时跟它们成组换行，不会单独跳到第二行。菜单 fixed 定位避免被 overflow 裁切；
    偏好只存被隐藏的列 key（localStorage.wms_column_pref），权限列不在菜单中出现。 */
+/* 按钮组必须全局是 flex：≤768px 筛选抽屉里 .pu-filter-inner 改成 flex 后，
+   若只在大屏定义 .pu-filter-actions，它会退回 inline，子按钮按基线排会差 2px。 */
+.pu-filter-actions { display: inline-flex; align-items: center; gap: var(--space-2_5); flex: 0 0 auto; }
 .pu-col-btn { display: inline-flex; align-items: center; gap: var(--space-1_5); white-space: nowrap; }
 /* 同组按钮内容不同（有的带图标）会差 1px 高，统一到 30px 视觉基线 */
 .pu-filter-actions > .btn { min-height: 30px; }
@@ -766,12 +769,6 @@
   /* 搜索框不再 flex 拉伸到满宽：留白交给 .pu-head-actions 的 margin-left:auto 吸收，
      形成「左筛选 / 右主操作」而不是一条巨长的空搜索框把按钮顶到最右 */
   :is(#ib-root, #ob-root, #st-root, #ret-root, #pu-root) .pu-filter-inner .pu-search { flex: 0 1 320px; }
-  /* 清除筛选 / 紧凑 / 列：同尺寸小按钮成组，窄屏一起换行，避免单个按钮孤零零跳行 */
-  :is(#ib-root, #ob-root, #st-root, #ret-root, #pu-root) .pu-filter-actions {
-    display: inline-flex; align-items: center; gap: var(--space-2_5); flex: 0 0 auto;
-  }
-  /* 物料档案根 id 不同（#materials-content），按钮组同样收进一组 */
-  #materials-content .pu-filter-actions { display: inline-flex; align-items: center; gap: var(--space-2_5); flex: 0 0 auto; }
 }
 
 /* 采购页（2026-12-09）：页签并入工具栏，筛选条件全部常驻可见（与入库/出库同形态），

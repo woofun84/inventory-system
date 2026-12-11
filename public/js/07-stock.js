@@ -112,9 +112,11 @@ Object.assign(App, {
           <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="q_keyword" placeholder="${this.t('quick_filter_ph')}" oninput="App.qStockFilter()"></div>
           <div class="pu-daterange"><label class="u-nowrap">${this.t('stock_category')}</label><select id="q_category" onchange="App.qStockFilter()" class="u-select-transparent" style="min-width:132px"><option value="">${this.t('stock_all')}</option>${this.params.categories.map(c => `<option value="${this.docEsc(c.name)}">${this.docEsc(c.name)}</option>`).join('')}</select></div>
           <div class="pu-daterange"><label class="u-nowrap">${this.t('stock_status')}</label><select id="q_status" onchange="App.qStockFilter()" class="u-select-transparent" style="min-width:96px"><option value="">${this.t('stock_all')}</option><option value="正常">${this.t('st_normal')}</option><option value="补货">${this.t('st_restock')}</option><option value="缺货">${this.t('st_out')}</option></select></div>
+          <span class="pu-filter-actions">
+            <button type="button" class="btn btn-outline btn-sm" onclick="App.qStockReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+          </span>
         </div>
         <div class="pu-head-actions">
-          <button class="btn btn-outline btn-sm" onclick="App.qStockReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
           <button class="btn btn-outline" onclick="App.qStockExport()">${this.t('doc_export')}</button>
           <button class="btn btn-outline" onclick="App.qStockPrint()">${this.t('doc_print')}</button>
         </div>
@@ -1127,9 +1129,11 @@ Object.assign(App, {
           <div class="pu-daterange"><label class="u-nowrap">${this.t('q_doc_type')}</label><select class="u-plain-control" id="q_d_type" onchange="App.qDocsReload()">${types}</select></div>
           <div class="pu-daterange"><label class="u-nowrap">${this.t('q_doc_status')}</label><select id="q_d_status" onchange="App.qDocsReload()" class="u-select-transparent" style="min-width:84px"><option value="">${this.t('stock_all')}</option><option value="draft">${this.t('q_status_draft')}</option><option value="posted">${this.t('q_status_posted')}</option><option value="voided">${this.t('q_status_voided')}</option></select></div>
           ${this.dateRangeHtml({ fromId: 'q_d_start', toId: 'q_d_end', onChange: 'App.qDocsReload()', label: this.t('ledger_date') })}
+          <span class="pu-filter-actions">
+            <button type="button" class="btn btn-outline btn-sm" onclick="App.qDocsReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+          </span>
         </div>
         <div class="pu-head-actions">
-          <button class="btn btn-outline btn-sm" onclick="App.qDocsReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
           <button class="btn btn-outline" onclick="App.qDocsExport()">${this.t('doc_export')}</button>
           <button class="btn btn-outline" onclick="App.qDocsPrint()">${this.t('doc_print')}</button>
         </div>
@@ -1509,9 +1513,11 @@ Object.assign(App, {
             <input id="q_r_kw" autocomplete="off" placeholder="${this.t('q_rcv_search_ph')}" oninput="App.qReceiversFilter()">
           </div>
           ${this.dateRangeHtml({ fromId: 'q_r_start', toId: 'q_r_end', onChange: 'App.qReceiversFilter()', label: this.t('ledger_date') })}
+          <span class="pu-filter-actions">
+            <button type="button" class="btn btn-outline btn-sm" onclick="App.qReceiversReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+          </span>
         </div>
         <div class="pu-head-actions">
-          <button class="btn btn-outline btn-sm" onclick="App.qReceiversReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
           <button class="btn btn-outline" onclick="App.qReceiversExport()">${this.t('doc_export')}</button>
           <button class="btn btn-outline" onclick="App.qReceiversPrint()">${this.t('doc_print')}</button>
         </div>

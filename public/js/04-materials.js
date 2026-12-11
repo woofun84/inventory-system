@@ -19,7 +19,7 @@ Object.assign(App, {
         <div class="pu-daterange"><label>${this.t('mat_status')}</label><select id="mat_status_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="active"${f.status === 'active' ? ' selected' : ''}>${this.t('mat_in_use')}</option><option value="停用"${f.status === '停用' ? ' selected' : ''}>${this.t('mat_stopped')}</option></select></div>
         <div class="pu-daterange"><label>${this.t('stock_status')}</label><select id="mat_stock_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="正常"${f.stock === '正常' ? ' selected' : ''}>${this.t('st_normal')}</option><option value="补货"${f.stock === '补货' ? ' selected' : ''}>${this.t('st_restock')}</option><option value="缺货"${f.stock === '缺货' ? ' selected' : ''}>${this.t('st_out')}</option></select></div>
         <span class="pu-filter-actions">
-          <button type="button" class="btn btn-outline btn-sm" onclick="App.clearMaterialsFilter()" title="${this.t('pu_clear_filter')}">${this.icon('close', 'icon--tool')} ${this.t('pu_clear_filter')}</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.clearMaterialsFilter()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
         </span>
       </div>
       <div class="pu-head-actions">${addBtn}</div>

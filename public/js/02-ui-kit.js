@@ -1298,7 +1298,7 @@ Object.assign(App, {
       <div class="form-group" style="flex:1;max-width:400px;margin:0;margin-right:auto">
         <input id="${filterId}" type="text" placeholder="${this.t('quick_filter_ph')}" oninput="${filterOnInput}" style="width:100%">
       </div>
-      <button type="button" class="btn btn-outline btn-sm" onclick="App.clearTableFilter('${filterId}')" title="${this.t('pu_clear_filter')}">${this.icon('close', 'icon--tool')} ${this.t('pu_clear_filter')}</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="App.clearTableFilter('${filterId}')" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
       ${dateHtml}
     </div>`;
   },
