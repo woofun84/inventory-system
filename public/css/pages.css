@@ -975,13 +975,26 @@ button.pu-kpi { cursor: pointer; }
 .pu-insp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-2_5) var(--space-2) var(--space-4); }
 .pu-insp-head h2 { font-size: var(--fs-lg); font-weight: 700; margin: 0 0 var(--space-1); font-family: inherit; }
 .pu-insp-head small { color: var(--text-muted); font-size: var(--fs-xs); }
-/* 详情上一条/下一条：与右侧两个图标按钮同排，靠 prev/next 的小箭头表达，
+/* 详情上一条/下一条：与右侧两个图标按钮同排同一高度，靠 prev/next 的小箭头表达，
    激活态用主色浅底，禁用态直接灰掉，不占位也不抢标题的视线。 */
-.pu-docnav { display: inline-flex; align-items: center; gap: 1px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.pu-docnav-btn { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.pu-insp-head > div:last-child { display: flex; align-items: center; gap: var(--space-1_5); }
+/* 图标按钮用 8px 左右内边距（36px 宽）即可，给标题多留 16px，避免单据号被挤到折行；
+   手机端恢复 44px 触控热区。 */
+.pu-insp-head > div:last-child > .btn { padding-inline: var(--space-2); }
+.pu-docnav { display: inline-flex; align-items: stretch; height: 30px; gap: 1px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.pu-docnav-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
 .pu-docnav-btn:hover:not(:disabled) { background: var(--primary-light); color: var(--primary); }
 .pu-docnav-btn:disabled { opacity: .35; cursor: default; }
-.pu-docnav-pos { min-width: 38px; text-align: center; font-size: var(--fs-xxs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pu-docnav-pos { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; font-size: var(--fs-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 768px) {
+  .pu-insp-head > div:last-child > .btn { padding-inline: var(--space-3); }
+}
+/* ≤640 全局把 .btn 命中区抬到 44px，翻页组同步放大，避免一组按钮两种高度 */
+@media (max-width: 640px) {
+  .pu-docnav { height: 44px; }
+  .pu-docnav-btn { width: 34px; font-size: 18px; }
+  .pu-docnav-pos { min-width: 44px; }
+}
 .pu-insp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-4); margin: 0 var(--space-4) var(--space-3); }
 .pu-insp-meta div { display: flex; flex-direction: column; min-width: 0; }
 .pu-insp-meta dt { color: var(--text-muted); font-size: var(--fs-xs); }

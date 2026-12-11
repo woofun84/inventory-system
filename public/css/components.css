@@ -288,6 +288,19 @@ tbody tr:last-child td { border-bottom: none; }
   background-color: var(--table-row-selected);
   box-shadow: inset 3px 0 0 var(--primary);
 }
+/* ≤768px 手机端不冻结首列：窄屏只能靠横滚看后面的列，首列钉住会占掉大半屏，
+   用户滑到底也看不到右侧数据。表头仍保留纵向 sticky（top:0），只取消横向固定。 */
+@media (max-width: 768px) {
+  .table-wrap:has(> table > thead) > table:not(.pu-edit-lines) thead th:first-child {
+    left: auto;
+    z-index: 2;
+  }
+  .table-wrap:has(> table > thead) > table:not(.pu-edit-lines) tbody td:first-child {
+    position: static;
+    left: auto;
+    z-index: auto;
+  }
+}
 
 /* 长文本单元格：限制最大宽度并截断，title 悬停查看全文 */
 .cell-clip { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
