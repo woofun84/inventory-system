@@ -155,7 +155,8 @@ function list(q = {}, opts = {}) {
   const w = where.length ? ' WHERE ' + where.join(' AND ') : '';
   const total = db.prepare('SELECT COUNT(*) c FROM audit_logs' + w).get(args).c;
   const page = Math.max(1, parseInt(q.page) || 1);
-  const pageSize = Math.min(200, Math.max(1, parseInt(q.pageSize) || 50));
+  // 上限对齐前端每页档位最大值 500（audit.js 导出也可传入更大值做批处理，保持 500 上限）
+  const pageSize = Math.min(500, Math.max(1, parseInt(q.pageSize) || 50));
   const rows = db.prepare(
     `SELECT * FROM audit_logs${w} ORDER BY id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`
   ).all(args).map(r => maskRowDetail(r, !!opts.canViewPrice));

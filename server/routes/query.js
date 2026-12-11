@@ -21,14 +21,14 @@ const { requirePerm } = require('../middleware/auth');
 
 const router = express.Router();
 
-const MAX_PAGE_SIZE = 200;
+const MAX_PAGE_SIZE = 500;
 const DEFAULT_PAGE_SIZE = 15;
 
 function paging(q) {
   const page = Math.max(1, parseInt(q.page, 10) || 1);
   let size = parseInt(q.pageSize, 10);
   if (!Number.isFinite(size) || size < 0) size = DEFAULT_PAGE_SIZE;
-  if (size === 0) size = MAX_PAGE_SIZE; // 「全部」在服务端仍保留上限
+  if (size === 0) size = MAX_PAGE_SIZE; // 兼容历史请求里残留的「全部」，前端已无该选项
   size = Math.min(size, MAX_PAGE_SIZE);
   return { page, size, offset: (page - 1) * size };
 }

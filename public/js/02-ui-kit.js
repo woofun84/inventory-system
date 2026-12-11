@@ -104,6 +104,9 @@ Object.assign(App, {
   },
 
   // ========== 表格排序 ==========
+  // 全站统一每页条数档位（无「全部」选项，避免单次拉全量拖垮页面）
+  PAGE_SIZES: [10, 15, 20, 50, 100, 200, 500],
+
   // tableState 存储各页面的排序/分页状态: { key: { sortKey, sortDir, page, pageSize } }
   tableStates: {},
 
@@ -111,8 +114,8 @@ Object.assign(App, {
     if (!this.tableStates[tableId]) {
       this.tableStates[tableId] = { sortKey: '', sortDir: 'asc', page: 1, pageSize: 15 };
     }
-    // 统一每页条数白名单：历史数据里若有旧的 10/50 以外的非法值，回落到 15
-    if (![10, 15, 20, 50, 0].includes(this.tableStates[tableId].pageSize)) {
+    // 统一每页条数白名单：非法值或历史残留的 0（旧的「全部」）回落到 15
+    if (!this.PAGE_SIZES.includes(this.tableStates[tableId].pageSize)) {
       this.tableStates[tableId].pageSize = 15;
     }
     return this.tableStates[tableId];
@@ -285,7 +288,6 @@ Object.assign(App, {
 
   // ========== 分页 ==========
   paginate(data, page, pageSize) {
-    if (pageSize <= 0) return data;
     const start = (page - 1) * pageSize;
     return data.slice(start, start + pageSize);
   },
@@ -294,11 +296,11 @@ Object.assign(App, {
   // renderPager 仅负责把「起止条数」格式化成 totText，实际标记全部由 puPagerHtml 产出
   renderPager(tableId, total) {
     const st = this.getTableState(tableId);
-    const pages = st.pageSize === 0 ? 1 : Math.max(1, Math.ceil(total / st.pageSize));
+    const pages = Math.max(1, Math.ceil(total / st.pageSize));
     if (st.page > pages) st.page = pages;
     if (st.page < 1) st.page = 1;
     const start = total === 0 ? 0 : (st.page - 1) * st.pageSize + 1;
-    const end = st.pageSize === 0 ? total : Math.min(st.page * st.pageSize, total);
+    const end = Math.min(st.page * st.pageSize, total);
     return this.puPagerHtml(tableId, total, `${start}-${end} / ${total} ${this.t('records')}`);
   },
 
@@ -308,9 +310,8 @@ Object.assign(App, {
   // opts.hideEmpty 总数为 0 时不输出分页条
   puPagerHtml(tableId, total, totText, opts) {
     const st = this.getTableState(tableId);
-    const sizes = [10, 15, 20, 50, 0];
-    const all = st.pageSize === 0;
-    const tp = all ? 1 : Math.max(1, Math.ceil(total / st.pageSize));
+    const sizes = this.PAGE_SIZES;
+    const tp = Math.max(1, Math.ceil(total / st.pageSize));
     if (st.page > tp) st.page = tp;
     if (st.page < 1) st.page = 1;
     // 记录总数：翻页时据此夹住越界页码，避免连点/键盘触发到空页
@@ -349,10 +350,10 @@ Object.assign(App, {
       ? `<span class="pu-pager-jump">${this.t('jump_page')}<input type="number" min="1" max="${tp}" value="${page}" inputmode="numeric" aria-label="${this.t('jump_page')}" onkeydown="App.onPageJumpKey(event,'${tableId}')" onchange="App.onPage('${tableId}',this.value)">${this.t('page')}</span>`
       : '';
     return `<span>${page} / ${tp} ${this.t('page')}</span>
-      <label>${this.t('pageSize')} <select${selAttr}>${sizes.map(n => `<option value="${n}"${n === st.pageSize ? ' selected' : ''}>${n === 0 ? this.t('all') : n}</option>`).join('')}</select></label>
-      ${pgBtn(page - 1, '‹', false, all || page <= 1)}
+      <label>${this.t('pageSize')} <select${selAttr}>${sizes.map(n => `<option value="${n}"${n === st.pageSize ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${pgBtn(page - 1, '‹', false, page <= 1)}
       <span class="pu-pager-nums">${nums}</span>
-      ${pgBtn(page + 1, '›', false, all || page >= tp)}${jump}`;
+      ${pgBtn(page + 1, '›', false, page >= tp)}${jump}`;
   },
 
   // 只有内容超出视口时才把分页条吸附到底部；内容不足一屏时随内容排在末尾
@@ -363,10 +364,10 @@ Object.assign(App, {
     pager.classList.toggle('pin', pb.scrollHeight > pb.clientHeight + 2);
   },
 
-  // 每页条数统一解析：0 表示「全部」，非法值回落 15
+  // 每页条数统一解析：非法值（含历史残留的 0）回落 15
   normalizePageSize(v) {
     const n = parseInt(v, 10);
-    return Number.isFinite(n) && n >= 0 && [10, 15, 20, 50, 0].includes(n) ? n : 15;
+    return this.PAGE_SIZES.includes(n) ? n : 15;
   },
 
   onPage(tableId, page) {
@@ -374,12 +375,9 @@ Object.assign(App, {
     // 跳页输入框可能给出空串/小数/越界值：先归一成整数再夹住范围
     const want = parseInt(page, 10);
     if (!Number.isFinite(want)) return;
-    if (st.pageSize === 0) { st.page = 1; }
-    else {
-      const total = this._tableTotals ? this._tableTotals[tableId] : null;
-      const tp = total == null ? null : Math.max(1, Math.ceil(total / st.pageSize));
-      st.page = tp == null ? Math.max(1, want) : Math.min(Math.max(1, want), tp);
-    }
+    const total = this._tableTotals ? this._tableTotals[tableId] : null;
+    const tp = total == null ? null : Math.max(1, Math.ceil(total / st.pageSize));
+    st.page = tp == null ? Math.max(1, want) : Math.min(Math.max(1, want), tp);
     if (this._tableRenderers && this._tableRenderers[tableId]) this._tableRenderers[tableId]();
   },
 

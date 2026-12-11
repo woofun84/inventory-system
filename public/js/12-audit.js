@@ -407,7 +407,7 @@
       const st = this.getTableState('audit');
       const f = this._auditFilter || {};
       const q = new URLSearchParams();
-      q.set('page', st.page); q.set('pageSize', st.pageSize > 0 ? st.pageSize : 200);
+      q.set('page', st.page); q.set('pageSize', String(st.pageSize));
       if (f.module) q.set('module', f.module);
       if (f.action) q.set('action', f.action);
       if (f.keyword) q.set('keyword', f.keyword);

@@ -66,7 +66,7 @@ Object.assign(App, {
       data = Array.isArray(res) ? res : (res.rows || []);
       total = Array.isArray(res) ? res.length : Number(res.total || 0);
       // 当前页越界（如删行后末页空了）：夹回最后一页并重查一次
-      const pages = st.pageSize > 0 ? Math.max(1, Math.ceil(total / st.pageSize)) : 1;
+      const pages = Math.max(1, Math.ceil(total / st.pageSize));
       if (st.page > pages) {
         st.page = pages;
         const res2 = await this.api('/api/materials?' + this.matListQuery());
