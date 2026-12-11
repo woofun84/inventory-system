@@ -13,12 +13,14 @@ Object.assign(App, {
     const catOpts = this.params.categories.map(c => `<option value="${this.matEsc(c.name)}"${c.name === f.category ? ' selected' : ''}>${this.matEsc(c.name)}</option>`).join('');
     // 筛选栏与查询中心同一套结构与口径（类别 / 状态 / 库存状态）
     const toolbar = `<div class="pu-toolbar">
-      <div class="pu-filter-inner">
+      <div class="pu-filter-inner" id="materials-filters">
         <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="mat_filter" value="${this.matEsc(f.keyword)}" placeholder="${this.t('quick_filter_ph')}" oninput="App.onMaterialsFilter()"></div>
         <div class="pu-daterange"><label>${this.t('mat_category')}</label><select id="mat_category_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option>${catOpts}</select></div>
         <div class="pu-daterange"><label>${this.t('mat_status')}</label><select id="mat_status_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="active"${f.status === 'active' ? ' selected' : ''}>${this.t('mat_in_use')}</option><option value="停用"${f.status === '停用' ? ' selected' : ''}>${this.t('mat_stopped')}</option></select></div>
         <div class="pu-daterange"><label>${this.t('stock_status')}</label><select id="mat_stock_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="正常"${f.stock === '正常' ? ' selected' : ''}>${this.t('st_normal')}</option><option value="补货"${f.stock === '补货' ? ' selected' : ''}>${this.t('st_restock')}</option><option value="缺货"${f.stock === '缺货' ? ' selected' : ''}>${this.t('st_out')}</option></select></div>
-        <button type="button" class="btn btn-outline btn-sm" onclick="App.clearMaterialsFilter()" title="${this.t('pu_clear_filter')}">${this.icon('close', 'icon--tool')} ${this.t('pu_clear_filter')}</button>
+        <span class="pu-filter-actions">
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.clearMaterialsFilter()" title="${this.t('pu_clear_filter')}">${this.icon('close', 'icon--tool')} ${this.t('pu_clear_filter')}</button>
+        </span>
       </div>
       <div class="pu-head-actions">${addBtn}</div>
     </div>`;
@@ -55,8 +57,7 @@ Object.assign(App, {
   async renderMaterialsTable() {
     const tid = 'materials';
     const st = this.getTableState(tid);
-    // 价格列以角色为准（与后端 req.canViewPrice 同源），不再靠首行字段推断（分页空页会误判）
-    const vp = this.canViewPrice();
+    // 价格列权限由 matListCols() 统一判定（与后端 req.canViewPrice 同源）
     const seq = (this._matListSeq || 0) + 1;
     this._matListSeq = seq;
     let data = [], total = 0;
@@ -82,26 +83,22 @@ Object.assign(App, {
     }
     this._materialsData = data;
     const pageData = data;
-    const headers = [
-      ['code', this.t('mat_code')], ['name', this.t('mat_name')], ['spec', this.t('mat_spec')],
-      ['category', this.t('mat_category')], ['unit', this.t('mat_unit')],
-      ['on_hand', this.t('stock_on_hand'), true], ['opening_qty', this.t('mat_opening_qty'), true],
-      ...vp ? [['opening_price', this.t('mat_opening_price'), true]] : [],
-      ['min_stock', this.t('mat_min_stock'), true],
-      ['brand', this.t('mat_brand')]
-    ];
-    let thHtml = headers.map(h => this.sortTh(h[1], h[0], tid, h[2])).join('');
-    thHtml += `<th class="text-center no-clip">${this.t('mat_status')}</th><th class="text-center no-clip"></th>`;
+    const cols = this.matListCols();
+    const shown = this.visibleCols('materials', cols);
+    const thHtml = shown.map(h => this.sortTh(h[1], h[0], tid, h[3])).join('')
+      + `<th class="text-center no-clip">${this.t('mat_status')}</th><th class="text-center no-clip"></th>`;
     // 列宽用像素固定 + 表格 min-width：窄屏由 #materials-scroll 横向滚动，
     // 不再用百分比列把「编码/名称/规格」压扁串列（与查询中心库存表同一套做法）
-    const colW = vp
-      ? [96, 160, 110, 96, 56, 84, 80, 88, 80, 130, 72, 88]
-      : [96, 160, 110, 96, 56, 84, 80, 80, 130, 72, 88];
+    const widthOf = {
+      code: 96, name: 160, spec: 110, category: 96, unit: 56,
+      on_hand: 84, opening_qty: 80, opening_price: 88, min_stock: 80, brand: 130
+    };
+    const colW = shown.map(c => widthOf[c[0]] || 96).concat([72, 88]);
     const minW = colW.reduce((s, w) => s + w, 0);
     const colgroup = `<colgroup>${colW.map(w => `<col style="width:${w}px">`).join('')}</colgroup>`;
     let tbody = '';
     if (pageData.length === 0) {
-      tbody = this.emptyRow(vp ? 12 : 11, null, this.can('materials', 'create')
+      tbody = this.emptyRow(shown.length + 2, null, this.can('materials', 'create')
         ? { actionLabel: this.t('mat_add'), action: 'App.editMaterial()' }
         : {});
     }
@@ -111,11 +108,35 @@ Object.assign(App, {
         const codeArg = this.docEsc(JSON.stringify(String(m.code == null ? '' : m.code)));
         const st2 = this.matStockStatus(m);
         const onHandCls = st2 === '缺货' ? ' is-out' : (st2 === '补货' ? ' is-warn' : '');
-        return `<tr><td class="cell-code">${this.docEsc(m.code)}</td><td>${this.docEsc(m.name)}</td><td>${this.docEsc(m.spec || '')}</td><td>${this.docEsc(m.category)}</td><td>${this.docEsc(m.unit)}</td><td class="text-right mat-onhand${onHandCls}">${this.docEsc(this.fmtQty(m.on_hand))}</td><td class="text-right">${this.docEsc(m.opening_qty)}</td>${vp ? `<td class="text-right">${this.docEsc(this.fmtMoney(m.opening_price))}</td>` : ''}<td class="text-right">${this.docEsc(m.min_stock)}</td><td title="${this.docEsc(m.brand || '')}">${this.docEsc(m.brand || '')}</td><td class="text-center no-clip">${m.status === '停用' ? this.statusBadge('停用') : `<span class="badge badge-success">${this.t('mat_in_use')}</span>`}</td><td class="text-center no-clip">${this.rowActions('materials', `App.editMaterial(${codeArg})`, `App.deleteMaterial(${codeArg})`)}</td></tr>`;
+        const tds = shown.map(c => {
+          let cls = this.colAlignClass(c[3]);
+          let attrs = '';
+          if (c[0] === 'on_hand') cls += ' mat-onhand' + onHandCls;
+          if (c[0] === 'brand') attrs = ` title="${this.docEsc(m.brand || '')}"`;
+          return `<td class="${cls}"${attrs}>${c[2](m)}</td>`;
+        }).join('');
+        return `<tr>${tds}<td class="text-center no-clip">${m.status === '停用' ? this.statusBadge('停用') : `<span class="badge badge-success">${this.t('mat_in_use')}</span>`}</td><td class="text-center no-clip">${this.rowActions('materials', `App.editMaterial(${codeArg})`, `App.deleteMaterial(${codeArg})`)}</td></tr>`;
       }).join('');
     }
     document.getElementById('materials-scroll').innerHTML = `<div class="table-wrap"><table class="clip-table" style="table-layout:fixed;min-width:${minW}px">${colgroup}<thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
+    this.mountColumnPicker('materials', 'materials', cols);
     document.getElementById('materials-pager').innerHTML = this.renderPager(tid, total);
+  },
+
+  matListCols() {
+    const vp = this.canViewPrice();
+    return [
+      ['code', this.t('mat_code'), m => this.docEsc(m.code)],
+      ['name', this.t('mat_name'), m => this.docEsc(m.name)],
+      ['spec', this.t('mat_spec'), m => this.docEsc(m.spec || '')],
+      ['category', this.t('mat_category'), m => this.docEsc(m.category)],
+      ['unit', this.t('mat_unit'), m => this.docEsc(m.unit)],
+      ['on_hand', this.t('stock_on_hand'), m => this.docEsc(this.fmtQty(m.on_hand)), true],
+      ['opening_qty', this.t('mat_opening_qty'), m => this.docEsc(m.opening_qty), true],
+      ...vp ? [['opening_price', this.t('mat_opening_price'), m => this.docEsc(this.fmtMoney(m.opening_price)), true]] : [],
+      ['min_stock', this.t('mat_min_stock'), m => this.docEsc(m.min_stock), true],
+      ['brand', this.t('mat_brand'), m => this.docEsc(m.brand || '')]
+    ];
   },
 
   async editMaterial(code) {

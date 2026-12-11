@@ -117,6 +117,7 @@ Object.assign(App, {
         <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" onclick="App.retToggleDense(this)">${this.t('pu_dense')}</button>
       </span>
       <select id="ret_f_type" class="pu-select" aria-label="${this.t('ret_type')}" onchange="App.retSetType(this.value)">${typeOpts}</select>`;
+    this.remountColumnPicker('ret');
   },
 
   retRenderHeadActions() {
@@ -582,16 +583,16 @@ Object.assign(App, {
         ? this.retListTable(rows)
         : `<div class="pu-empty">${this.t('pu_no_result')}<br><span class="pu-mu">${this.retHasFilter() ? this.t('pu_no_result_hint') : this.t('ret_empty')}</span></div>`;
     }
+    this.mountColumnPicker('ret', 'returns', this.retListCols(rows));
     this.retRenderPager(rows);
     this.pinPager('ret-pager');
   },
 
-  retListTable(pageData) {
+  retListCols(pageData) {
     // 金额列：以接口是否下发 total_amount 为准
     const vp = pageData.length > 0 ? this.hasField(pageData[0], 'total_amount') : this.canViewPrice();
     const s = this.retState();
-    const tid = 'returns';
-    const cols = [
+    return [
       ['doc_no', this.t('ret_no'), r => this.docNoCellHtml(r, `onclick="event.stopPropagation();App.retSelectDoc(this.dataset.id)"`)],
       ['date', this.t('ret_date'), r => this.fmtDocDate(r.date, r.created_at, r.confirmed_at)],
       ['sub_type', this.t('ret_subtype'), r => this.retSubTypeBadge(r.sub_type)
@@ -603,7 +604,13 @@ Object.assign(App, {
       ['status', this.t('ret_status'), r => this.retStatusBadge(r.status), 'center'],
       ['remarks', this.t('ibd_remarks'), r => this.cellClip(r.remarks)],
     ];
-    const shown = cols.filter(c => c[4] !== false);
+  },
+
+  retListTable(pageData) {
+    const s = this.retState();
+    const tid = 'returns';
+    const cols = this.retListCols(pageData);
+    const shown = this.visibleCols('returns', cols);
     const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = s.sel === r.doc_no;

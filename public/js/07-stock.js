@@ -523,6 +523,7 @@ Object.assign(App, {
     return `<div class="pu-insp-head">
         <div><h2>${o.title}${o.badge ? ' ' + o.badge : ''}</h2>${o.sub ? `<small>${o.sub}</small>` : ''}</div>
         <div class="u-row-gap-1">
+          ${o.headExtra || ''}
           <button type="button" class="btn btn-outline btn-sm" title="${this.t(o.expanded ? 'pu_collapse' : 'pu_expand')}" onclick="App.qInsExpand('${board}')">${this.icon(o.expanded ? 'restore' : 'maximize', 'icon--tool')}</button>
           <button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qInsClose('${board}')">${this.icon('close', 'icon--tool')}</button>
         </div>
@@ -1397,6 +1398,7 @@ Object.assign(App, {
       ],
       active: st.tab,
       expanded: st.expanded,
+      headExtra: this.docNavHtml(),
     });
     if (!d) {
       box.innerHTML = '<div class="pu-insp-body">' + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;

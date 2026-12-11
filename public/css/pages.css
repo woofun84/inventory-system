@@ -720,6 +720,8 @@
    窄屏时跟它们成组换行，不会单独跳到第二行。菜单 fixed 定位避免被 overflow 裁切；
    偏好只存被隐藏的列 key（localStorage.wms_column_pref），权限列不在菜单中出现。 */
 .pu-col-btn { display: inline-flex; align-items: center; gap: var(--space-1_5); white-space: nowrap; }
+/* 同组按钮内容不同（有的带图标）会差 1px 高，统一到 30px 视觉基线 */
+.pu-filter-actions > .btn { min-height: 30px; }
 .pu-col-btn svg { width: 14px; height: 14px; flex: 0 0 auto; }
 /* 有隐藏列时亮起，和默认排序表头的浅主色底同一套"生效态"语义 */
 .pu-col-btn.is-active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
@@ -768,6 +770,8 @@
   :is(#ib-root, #ob-root, #st-root, #ret-root, #pu-root) .pu-filter-actions {
     display: inline-flex; align-items: center; gap: var(--space-2_5); flex: 0 0 auto;
   }
+  /* 物料档案根 id 不同（#materials-content），按钮组同样收进一组 */
+  #materials-content .pu-filter-actions { display: inline-flex; align-items: center; gap: var(--space-2_5); flex: 0 0 auto; }
 }
 
 /* 采购页（2026-12-09）：页签并入工具栏，筛选条件全部常驻可见（与入库/出库同形态），

@@ -118,10 +118,17 @@ Object.assign(App, {
   // 复用列表里已经渲染出来的行，不额外请求、不记新状态。
   // 点击目标行即可：各模块的行点击委托（或 returns 的行内 onclick）会打开对应详情。
   docNavRows() {
-    const sel = document.querySelector('tr.pu-row.sel[data-ra][data-id]');
+    let sel = document.querySelector('tr.pu-row.sel[data-ra][data-id]');
+    let rowSel = 'tr[data-ra][data-id]';
+    // 查询中心单据卡：行是 .q-row[data-key] 且不带 sel 类，用当前卡片 key 定位
+    if (!sel && this._qDocsCard && this._qDocsCard.key) {
+      const key = String(this._qDocsCard.key);
+      sel = document.querySelector(`#q_docs_scroll tr.q-row[data-key="${CSS.escape(key)}"]`);
+      rowSel = 'tr.q-row[data-key]';
+    }
     if (!sel) return { sel: null, rows: [], i: -1 };
     const box = sel.closest('.pu-list') || sel.closest('.data-scroll') || document;
-    const rows = Array.from(box.querySelectorAll('tr[data-ra][data-id]'));
+    const rows = Array.from(box.querySelectorAll(rowSel));
     return { sel, rows, i: rows.indexOf(sel) };
   },
   docNavHtml() {
