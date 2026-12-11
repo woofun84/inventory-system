@@ -260,18 +260,22 @@ Object.assign(App, {
   // 流水线本身不再复制四份；kpiRows 必须保留各模块原来的调用顺序与数据源。
   renderList(cfg) {
     const { ns, tableId, state, kpiDefs, kpiRows, visibleRows, hasFilter,
-      listTable, renderPager, kpiExtraClass, pagerId } = cfg;
+      listTable, renderPager, kpiExtraClass, pagerId, serverPaged, kpiCounts } = cfg;
     const s = state();
     const kp = document.getElementById(`${ns}-kpis`);
     if (kp) {
-      kp.innerHTML = kpiDefs().map(([k, label, fn]) =>
-        `<button type="button" class="pu-kpi${kpiExtraClass ? kpiExtraClass(k) : ''}" aria-pressed="${s.kpi === k}" data-${ns}="kpi" data-id="${k}"><small>${label}</small><strong>${kpiRows().filter(fn).length}</strong></button>`
-      ).join('');
+      // 后端分页时 KPI 计数来自接口（按业务类型范围统计），不能拿当前页的行去数
+      const counts = kpiCounts ? kpiCounts() : null;
+      kp.innerHTML = kpiDefs().map(([k, label, fn]) => {
+        const n = counts && counts[k] != null ? counts[k] : kpiRows().filter(fn).length;
+        return `<button type="button" class="pu-kpi${kpiExtraClass ? kpiExtraClass(k) : ''}" aria-pressed="${s.kpi === k}" data-${ns}="kpi" data-id="${k}"><small>${label}</small><strong>${n}</strong></button>`;
+      }).join('');
     }
     const rows = visibleRows();
     const st = this.getTableState(tableId);
-    const sorted = this.sortData(rows, st.sortKey, st.sortDir);
-    const pageData = this.paginate(sorted, st.page, st.pageSize);
+    // serverPaged：接口已按筛选/排序返回当前页，前端不再二次排序和切片
+    const sorted = serverPaged ? rows : this.sortData(rows, st.sortKey, st.sortDir);
+    const pageData = serverPaged ? rows : this.paginate(sorted, st.page, st.pageSize);
     const scroll = document.getElementById(`${ns}-scroll`);
     if (scroll) {
       // 空结果给一键还原：文案已经说了「试试调整筛选条件」，那就把按钮放在旁边

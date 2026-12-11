@@ -9,6 +9,7 @@ const { createDocPermissions } = require('../middleware/doc-permission');
 const { hasGrant } = require('../permissions');
 const { grantsForUser } = require('../services/user-permissions');
 const { kwClause } = require('../utils/search');
+const { paging, orderBy, summary, listResponse } = require('../utils/doc-list');
 const { clientIp } = require('../utils/client-ip');
 const {
   getAvailableStock,
@@ -604,37 +605,82 @@ function hiddenLinePrice(docLike, l, resolved, pool) {
   return sign.normalizePrice(l.price);
 }
 
-// 获取入库单据列表（支持按状态/关键字/日期筛选）
-router.get('/api/inbound-docs', requirePerm('inbound', 'view'), (req, res) => {
-  const { status, keyword, dateFrom, dateTo, txnType, excludeType, includeHistory } = req.query;
-  let sql = `SELECT d.*,
-    (SELECT COUNT(*) FROM inbound i WHERE i.doc_no = d.doc_no) as line_count,
-    (SELECT COALESCE(SUM(qty),0) FROM inbound i WHERE i.doc_no = d.doc_no) as total_qty,
-    (SELECT COALESCE(SUM(amount),0) FROM inbound i WHERE i.doc_no = d.doc_no) as total_amount
-    FROM inbound_docs d WHERE 1=1`;
-  const params = [];
-  if (status) { sql += " AND d.status=?"; params.push(status); }
-  if (txnType) { sql += " AND d.txn_type=?"; params.push(txnType); }
-  // 排除指定类型（入库列表“全部”不展示已迁出到退货模块的采购退货）
-  if (excludeType) {
-    const types = String(excludeType).split(',').map(s => s.trim()).filter(Boolean);
-    if (types.length) {
-      sql += ' AND d.txn_type NOT IN (' + types.map(() => '?').join(',') + ')';
-      params.push(...types);
-    }
+// 入库单据列表的筛选分两层：
+//   scope  = 业务类型下拉等固定范围，KPI 四个数字只按它统计（不受关键字/日期/状态卡片影响）；
+//   filter = scope + 关键字 + 日期 + 状态卡片，决定列表总数、合计与当前页。
+// 关键字字段与前端 ibVisibleRows() 的字段清单保持一致，避免「前端能搜到、后端搜不到」。
+const IN_KW_FIELDS = ['d.doc_no', 'd.date', 'd.txn_type', 'd.supplier', 'd.handler',
+  'd.po_no', 'd.contract_no', 'd.remarks', 'd.corrects_doc_no', 'd.corrected_by_doc_no'];
+
+function inboundDocWhere(q) {
+  const scope = [], filter = [], pScope = [], pFilter = [];
+  const addBoth = (cond, ...vals) => { scope.push(cond); filter.push(cond); pScope.push(...vals); pFilter.push(...vals); };
+  const addFilter = (cond, ...vals) => { filter.push(cond); pFilter.push(...vals); };
+  if (q.txnType) addBoth('d.txn_type=?', q.txnType);
+  // 入库列表不展示已迁出到退货模块的采购退货 / 零星退货
+  if (q.excludeType) {
+    const types = String(q.excludeType).split(',').map(s => s.trim()).filter(Boolean);
+    if (types.length) addBoth('d.txn_type NOT IN (' + types.map(() => '?').join(',') + ')', ...types);
   }
-  if (dateFrom) { sql += " AND d.date>=?"; params.push(dateFrom); }
-  if (dateTo) { sql += " AND d.date<?"; params.push(dateTo + ' 23:59:59'); }
   // 默认不显示作废单；includeHistory=1（历史版本开关 / 关键字搜索）时才返回
-  if (String(includeHistory) !== '1') {
-    sql += " AND d.status <> 'voided'";
+  if (String(q.includeHistory) !== '1') addBoth("d.status <> 'voided'");
+  if (q.status) addFilter('d.status=?', q.status);
+  if (q.dateFrom) addFilter('d.date>=?', q.dateFrom);
+  if (q.dateTo) addFilter('d.date<?', q.dateTo + ' 23:59:59');
+  if (q.keyword) {
+    const k = kwClause(IN_KW_FIELDS, q.keyword, { escape: true });
+    if (k.sql) addFilter('(' + k.sql + ')', ...k.params);
   }
-  if (keyword) {
-    const k = kwClause(['d.doc_no', 'd.supplier', 'd.handler', 'd.po_no', 'd.contract_no', 'd.remarks'], keyword);
-    if (k.sql) { sql += ' AND ' + k.sql; params.push(...k.params); }
+  const join = (parts, ps) => ({ sql: parts.length ? ' WHERE ' + parts.join(' AND ') : '', params: ps });
+  return { scope: join(scope, pScope), filter: join(filter, pFilter) };
+}
+
+// 与前端表格列 sortTh 的 key 对齐；金额列只有有权查看价格时才允许排序
+const IN_DOC_SORT = {
+  doc_no: { sql: 'd.doc_no', type: 'docno' },
+  date: { sql: 'd.date', tie: 'd.created_at DESC' },
+  txn_type: { sql: 'd.txn_type', type: 'zh' },
+  supplier: { sql: 'd.supplier', type: 'zh' },
+  line_count: { sql: 'line_count' },
+  total_qty: { sql: 'total_qty' },
+  total_amount: { sql: 'total_amount' },
+  handler: { sql: 'd.handler', type: 'zh' },
+  status: { sql: 'd.status' },
+  remarks: { sql: 'd.remarks', type: 'zh' },
+};
+const IN_AMOUNT_EXPR = '(SELECT COALESCE(SUM(amount),0) FROM inbound i WHERE i.doc_no=d.doc_no)';
+const IN_DOC_FROM = `FROM inbound_docs d WHERE 1=1`;
+const IN_DOC_SELECT = `SELECT d.*,
+  (SELECT COUNT(*) FROM inbound i WHERE i.doc_no = d.doc_no) as line_count,
+  (SELECT COALESCE(SUM(qty),0) FROM inbound i WHERE i.doc_no = d.doc_no) as total_qty,
+  ${IN_AMOUNT_EXPR} as total_amount`;
+const IN_DOC_ORDER = 'd.date DESC, d.created_at DESC';
+
+// 获取入库单据列表（支持按状态/关键字/日期筛选；传 pageSize 时改由后端分页）
+router.get('/api/inbound-docs', requirePerm('inbound', 'view'), (req, res) => {
+  const pg = paging(req.query);
+  const where = inboundDocWhere(req.query);
+  if (!pg.paged) {
+    // 兼容老调用点：不传 pageSize 时返回全量裸数组（编辑页、候选下拉等直接消费数组）
+    const sql = `${IN_DOC_SELECT} ${IN_DOC_FROM} ${where.filter.sql.replace(' WHERE ', ' AND ')} ORDER BY ${IN_DOC_ORDER}`;
+    return res.json(maskRows(req, db.prepare(sql).all(...where.filter.params), ['total_amount']));
   }
-  sql += " ORDER BY d.date DESC, d.created_at DESC";
-  res.json(maskRows(req, db.prepare(sql).all(...params), ['total_amount']));
+
+  const canViewPrice = !!req.canViewPrice;
+  const sortMap = canViewPrice ? IN_DOC_SORT : Object.fromEntries(
+    Object.entries(IN_DOC_SORT).filter(([k]) => k !== 'total_amount'));
+  const scope = where.scope.sql.replace(' WHERE ', ' AND ');
+  const filter = where.filter.sql.replace(' WHERE ', ' AND ');
+  const order = orderBy(req.query, sortMap, IN_DOC_FROM, filter, where.filter.params, IN_DOC_ORDER);
+  const listParams = where.filter.params.concat(order.params, pg.size, pg.offset);
+  const rows = db.prepare(`${IN_DOC_SELECT} ${IN_DOC_FROM} ${filter} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
+    .all(...listParams);
+  const total = Number(db.prepare(`SELECT COUNT(*) AS n ${IN_DOC_FROM} ${filter}`).get(...where.filter.params).n);
+  // KPI 计数按 scope（业务类型），合计按 filter（当前筛选的全集，不只是本页）
+  const kpi = summary(`${IN_DOC_FROM} ${scope}`, '', where.scope.params, '', false);
+  const kpiCounts = { '': kpi.docs, draft: kpi.draft, posted: kpi.posted, voided: kpi.voided };
+  const sum = summary(`${IN_DOC_FROM} ${filter}`, '', where.filter.params, IN_AMOUNT_EXPR, canViewPrice);
+  res.json(listResponse(maskRows(req, rows, ['total_amount']), total, pg.page, pg.size, sum, kpiCounts));
 });
 
 // 获取下一个入库单据号

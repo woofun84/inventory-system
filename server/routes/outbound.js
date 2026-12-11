@@ -11,6 +11,7 @@ const { requirePerm } = require('../middleware/auth');
 const { createDocPermissions } = require('../middleware/doc-permission');
 const { hasGrant } = require('../permissions');
 const { kwClause } = require('../utils/search');
+const { paging, orderBy, summary, listResponse } = require('../utils/doc-list');
 const { clientIp } = require('../utils/client-ip');
 const {
   validateOutboundStock,
@@ -187,40 +188,80 @@ function inPlaceholders(arr) {
   return arr.map(() => '?').join(',');
 }
 
-// 出库单据列表（支持按状态/关键字/日期/类型筛选；excludeType 用于列表排除某类单据）
+// 出库单据列表：筛选分 scope（业务类型固定范围，KPI 用）与 filter（再叠加关键字/日期/状态卡片）两层。
+// 关键字字段与前端 obVisibleRows() 对齐。
+const OB_KW_FIELDS = ['d.doc_no', 'd.date', 'd.txn_type', 'd.destination', 'd.receiver',
+  'd.handler', 'd.remarks', 'd.corrects_doc_no', 'd.corrected_by_doc_no'];
+
+function outboundDocWhere(q) {
+  const scope = [], filter = [], pScope = [], pFilter = [];
+  const addBoth = (cond, ...vals) => { scope.push(cond); filter.push(cond); pScope.push(...vals); pFilter.push(...vals); };
+  const addFilter = (cond, ...vals) => { filter.push(cond); pFilter.push(...vals); };
+  if (String(q.noOrigin || '') === '1') {
+    addBoth("d.txn_type = '领料退库' AND TRIM(COALESCE(d.origin_doc_no,'')) = ''");
+  }
+  // 作废单默认不进列表；历史版本或关键字搜索时出现（口径与原路由一致）
+  if (!q.status && !q.keyword && !q.includeHistory) addBoth("d.status <> 'voided'");
+  if (q.txnType) addBoth('d.txn_type=?', q.txnType);
+  if (q.excludeType) {
+    const types = String(q.excludeType).split(',').map(s => s.trim()).filter(Boolean);
+    if (types.length) addBoth('d.txn_type NOT IN (' + types.map(() => '?').join(',') + ')', ...types);
+  }
+  if (q.status) addFilter('d.status=?', q.status);
+  if (q.dateFrom) addFilter('d.date>=?', q.dateFrom);
+  if (q.dateTo) addFilter('d.date<?', q.dateTo + ' 23:59:59');
+  if (q.keyword) {
+    const k = kwClause(OB_KW_FIELDS, q.keyword, { escape: true });
+    if (k.sql) addFilter('(' + k.sql + ')', ...k.params);
+  }
+  const join = (parts, ps) => ({ sql: parts.length ? ' WHERE ' + parts.join(' AND ') : '', params: ps });
+  return { scope: join(scope, pScope), filter: join(filter, pFilter) };
+}
+
+const OB_DOC_SORT = {
+  doc_no: { sql: 'd.doc_no', type: 'docno' },
+  date: { sql: 'd.date', tie: 'd.created_at DESC' },
+  txn_type: { sql: 'd.txn_type', type: 'zh' },
+  destination: { sql: 'd.destination', type: 'zh' },
+  line_count: { sql: 'line_count' },
+  total_qty: { sql: 'total_qty' },
+  total_amount: { sql: 'total_amount' },
+  handler: { sql: 'd.handler', type: 'zh' },
+  status: { sql: 'd.status' },
+  remarks: { sql: 'd.remarks', type: 'zh' },
+};
+const OB_AMOUNT_EXPR = '(SELECT COALESCE(SUM(cost_amount),0) FROM outbound o WHERE o.doc_no=d.doc_no)';
+const OB_DOC_FROM = `FROM outbound_docs d WHERE 1=1`;
+const OB_DOC_SELECT = `SELECT d.*,
+  (CASE WHEN d.txn_type = '领料退库' AND TRIM(COALESCE(d.origin_doc_no,'')) = '' THEN 1 ELSE 0 END) as no_origin,
+  (SELECT COUNT(*) FROM outbound o WHERE o.doc_no = d.doc_no) as line_count,
+  (SELECT COALESCE(SUM(qty),0) FROM outbound o WHERE o.doc_no = d.doc_no) as total_qty,
+  ${OB_AMOUNT_EXPR} as total_amount`;
+const OB_DOC_ORDER = 'd.date DESC, d.created_at DESC';
+
+// 出库单据列表（支持按状态/关键字/日期/类型筛选；传 pageSize 时改由后端分页）
 router.get('/api/outbound-docs', requirePerm('outbound', 'view'), (req, res) => {
-  const { status, keyword, dateFrom, dateTo, txnType, excludeType, includeHistory, noOrigin } = req.query;
-  let sql = `SELECT d.*,
-    (CASE WHEN d.txn_type = '领料退库' AND TRIM(COALESCE(d.origin_doc_no,'')) = '' THEN 1 ELSE 0 END) as no_origin,
-    (SELECT COUNT(*) FROM outbound o WHERE o.doc_no = d.doc_no) as line_count,
-    (SELECT COALESCE(SUM(qty),0) FROM outbound o WHERE o.doc_no = d.doc_no) as total_qty,
-    (SELECT COALESCE(SUM(cost_amount),0) FROM outbound o WHERE o.doc_no = d.doc_no) as total_amount
-    FROM outbound_docs d WHERE 1=1`;
-  const params = [];
-  if (String(noOrigin || '') === '1') {
-    sql += " AND d.txn_type = '领料退库' AND TRIM(COALESCE(d.origin_doc_no,'')) = ''";
+  const pg = paging(req.query);
+  const where = outboundDocWhere(req.query);
+  if (!pg.paged) {
+    // 兼容老调用点：不传 pageSize 时返回全量裸数组（出库/退库编辑页的原单、去向候选等）
+    const sql = `${OB_DOC_SELECT} ${OB_DOC_FROM} ${where.filter.sql.replace(' WHERE ', ' AND ')} ORDER BY ${OB_DOC_ORDER}`;
+    return res.json(maskRows(req, db.prepare(sql).all(...where.filter.params), ['total_amount']));
   }
-  // 作废单默认不进列表；历史版本或关键字搜索时出现
-  if (!status && !keyword && !includeHistory) {
-    sql += " AND d.status <> 'voided'";
-  }
-  if (status) { sql += " AND d.status=?"; params.push(status); }
-  if (txnType) { sql += " AND d.txn_type=?"; params.push(txnType); }
-  if (excludeType) {
-    const types = String(excludeType).split(',').map(s => s.trim()).filter(Boolean);
-    if (types.length) {
-      sql += ' AND d.txn_type NOT IN (' + types.map(() => '?').join(',') + ')';
-      params.push(...types);
-    }
-  }
-  if (dateFrom) { sql += " AND d.date>=?"; params.push(dateFrom); }
-  if (dateTo) { sql += " AND d.date<?"; params.push(dateTo + ' 23:59:59'); }
-  if (keyword) {
-    const k = kwClause(['d.doc_no', 'd.destination', 'd.receiver', 'd.handler', 'd.remarks'], keyword);
-    if (k.sql) { sql += ' AND ' + k.sql; params.push(...k.params); }
-  }
-  sql += " ORDER BY d.date DESC, d.created_at DESC";
-  res.json(maskRows(req, db.prepare(sql).all(...params), ['total_amount']));
+
+  const canViewPrice = !!req.canViewPrice;
+  const sortMap = canViewPrice ? OB_DOC_SORT : Object.fromEntries(
+    Object.entries(OB_DOC_SORT).filter(([k]) => k !== 'total_amount'));
+  const scope = where.scope.sql.replace(' WHERE ', ' AND ');
+  const filter = where.filter.sql.replace(' WHERE ', ' AND ');
+  const order = orderBy(req.query, sortMap, OB_DOC_FROM, filter, where.filter.params, OB_DOC_ORDER);
+  const rows = db.prepare(`${OB_DOC_SELECT} ${OB_DOC_FROM} ${filter} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
+    .all(...where.filter.params.concat(order.params, pg.size, pg.offset));
+  const total = Number(db.prepare(`SELECT COUNT(*) AS n ${OB_DOC_FROM} ${filter}`).get(...where.filter.params).n);
+  const kpi = summary(`${OB_DOC_FROM} ${scope}`, '', where.scope.params, '', false);
+  const kpiCounts = { '': kpi.docs, draft: kpi.draft, posted: kpi.posted, voided: kpi.voided };
+  const sum = summary(`${OB_DOC_FROM} ${filter}`, '', where.filter.params, OB_AMOUNT_EXPR, canViewPrice);
+  res.json(listResponse(maskRows(req, rows, ['total_amount']), total, pg.page, pg.size, sum, kpiCounts));
 });
 
 // 获取下一个出库单据号

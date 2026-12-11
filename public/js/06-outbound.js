@@ -46,7 +46,7 @@ Object.assign(App, {
     const reveal = this._obRevealDoc;
     if (reveal) {
       this._obRevealDoc = null;
-      this.obRevealDoc(reveal);
+      await this.obRevealDoc(reveal);
     }
     // 进入页面时若有选中的单据，强制重取详情，避免复用上次的快照
     if (s.sel) await this.obOpen(s.sel); else this.obRenderInspector();
@@ -96,20 +96,59 @@ Object.assign(App, {
       <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" data-ob="dense">${this.t('pu_dense')}</button>`;
   },
 
-  async loadOutboundList() {
+  // 列表查询串：筛选 / 排序 / 分页全部下推后端
+  obListQuery() {
+    const s = this.obState();
+    const st = this.getTableState('outbound');
+    const p = new URLSearchParams();
+    p.set('page', String(st.page));
+    p.set('pageSize', String(st.pageSize));
+    // 领料退库已迁入「退货与退库」模块，出库列表默认排除，避免重复展示
+    p.set('excludeType', '领料退库');
+    p.set('includeHistory', '1');
+    if (s.f.kw) p.set('keyword', s.f.kw);
+    if (s.f.from) p.set('dateFrom', s.f.from);
+    if (s.f.to) p.set('dateTo', s.f.to);
+    if (s.kpi) p.set('status', s.kpi);
+    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
+    return p.toString();
+  },
+
+  async obFetchList() {
+    const st = this.getTableState('outbound');
+    const seq = (this._obListSeq || 0) + 1;
+    this._obListSeq = seq;
+    let res;
     try {
-      // 领料退库已迁入「退货与退库」模块，出库列表默认排除，避免重复展示
-      this._obList = await this.api('/api/outbound-docs?excludeType=' + encodeURIComponent('领料退库') + '&includeHistory=1');
+      res = await this.api('/api/outbound-docs?' + this.obListQuery());
     } catch (e) {
+      if (seq !== this._obListSeq) return;
       this._obList = [];
+      this._obListMeta = { total: 0, summary: null, kpiCounts: null };
       const scroll = document.getElementById('ob-scroll');
       if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(e.message)}</div>`;
       const pg = document.getElementById('ob-pager'); if (pg) pg.innerHTML = '';
       const kp = document.getElementById('ob-kpis'); if (kp) kp.innerHTML = '';
       return;
     }
+    if (seq !== this._obListSeq) return;
+    const total = Number(res.total || 0);
+    const pages = Math.max(1, Math.ceil(total / st.pageSize));
+    if (st.page > pages) { st.page = pages; return this.obFetchList(); }
+    this._obList = res.rows || [];
+    this._obListMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
+  },
+
+  async obRefreshList() {
+    await this.obFetchList();
+    this.obRenderList();
+  },
+
+  async loadOutboundList() {
+    this._obAllDocs = null; // 候选 / 跨模块定位用的全量缓存随列表刷新失效
+    await this.obFetchList();
     this._tableRenderers = this._tableRenderers || {};
-    this._tableRenderers['outbound'] = () => this.obRenderList();
+    this._tableRenderers['outbound'] = () => this.obRefreshList();
     this.obRenderList();
     this.markFresh('outbound');
   },
@@ -135,14 +174,16 @@ Object.assign(App, {
     return this._obList || [];
   },
 
-  // 过滤顺序：关键字 → 日期区间 → 状态卡片
-  obVisibleRows() {
+  // 不传 rows 时后端已按筛选条件返回当前页，直接交给表格；
+  // 传 rows（候选 / 跨模块定位用的全量快照）时按旧口径本地过滤，用于判断是否需要清筛选。
+  obVisibleRows(rows) {
+    if (rows == null) return this._obList || [];
     const s = this.obState();
-    let rows = this.obScopeRows();
-    if (s.f.kw) rows = this.filterByKeywords(rows, s.f.kw, ['doc_no', 'date', 'txn_type', 'destination', 'receiver', 'handler', 'remarks', 'corrects_doc_no', 'corrected_by_doc_no']);
-    rows = this.filterByDateRange(rows, 'date', s.f.from, s.f.to);
+    let out = rows;
+    if (s.f.kw) out = this.filterByKeywords(out, s.f.kw, ['doc_no', 'date', 'txn_type', 'destination', 'receiver', 'handler', 'remarks', 'corrects_doc_no', 'corrected_by_doc_no']);
+    out = this.filterByDateRange(out, 'date', s.f.from, s.f.to);
     const def = this.obKpiDefs().find(d => d[0] === s.kpi);
-    return def ? rows.filter(def[2]) : rows;
+    return def ? out.filter(def[2]) : out;
   },
 
   obRenderList() {
@@ -155,6 +196,8 @@ Object.assign(App, {
       hasFilter: () => this.obHasFilter(),
       listTable: rows => this.obListTable(rows),
       renderPager: rows => this.obRenderPager(rows),
+      serverPaged: true,
+      kpiCounts: () => (this._obListMeta && this._obListMeta.kpiCounts) || null,
     });
   },
 
@@ -198,16 +241,18 @@ Object.assign(App, {
     return t || '-';
   },
 
-  obRenderPager(rows) {
+  obRenderPager() {
     const box = document.getElementById('ob-pager');
     if (!box) return;
-    // 各物料单位不统一时数量求和意义有限，底部只统计单据数与金额
-    const sum = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
-    let tot = `${this.t('pu_sum_orders', { n: rows.length })}`
-      + ` · ${this.t('obd_status_draft')} ${rows.filter(r => r.status === 'draft').length}`
-      + ` · ${this.t('obd_status_posted')} ${rows.filter(r => r.status === 'posted').length}`;
-    if (rows.length && this.hasField(rows[0], 'total_amount')) tot += ` · ${this.t('obd_amount')} ${this.fmtMoney(sum('total_amount'))}`;
-    box.innerHTML = this.puPagerHtml('outbound', rows.length, tot, { ns: 'ob', hideEmpty: true });
+    // 计数与金额由后端按「当前筛选全集」汇总；前端只有当前页，不能再拿页内行去求和
+    const meta = this._obListMeta || {};
+    const total = Number(meta.total || 0);
+    const sum = meta.summary || {};
+    let tot = `${this.t('pu_sum_orders', { n: sum.docs != null ? sum.docs : total })}`
+      + ` · ${this.t('obd_status_draft')} ${sum.draft || 0}`
+      + ` · ${this.t('obd_status_posted')} ${sum.posted || 0}`;
+    if (sum.amount != null) tot += ` · ${this.t('obd_amount')} ${this.fmtMoney(sum.amount)}`;
+    box.innerHTML = this.puPagerHtml('outbound', total, tot, { ns: 'ob', hideEmpty: true });
   },
 
   // ========== 事件委托 ==========
@@ -240,7 +285,7 @@ Object.assign(App, {
       if (e.target.id === 'ob_f_kw') {
         s.f.kw = e.target.value;
         clearTimeout(this._obFilterTimer);
-        this._obFilterTimer = setTimeout(() => { this.getTableState('outbound').page = 1; this.obRenderList(); }, 250);
+        this._obFilterTimer = setTimeout(() => { this.getTableState('outbound').page = 1; this.obRefreshList(); }, 250);
       } else if (e.target.id === 'ob_lqi') {
         s.lq = e.target.value;
         // 组词过程中不重绘：重绘会重建输入框，打断中文输入法
@@ -264,9 +309,9 @@ Object.assign(App, {
       if (this.currentPage !== 'outbound') return;
       const s = this.obState();
       const st = this.getTableState('outbound');
-      if (e.target.id === 'ob_f_from') { s.f.from = e.target.value; st.page = 1; this.obRenderList(); }
-      else if (e.target.id === 'ob_f_to') { s.f.to = e.target.value; st.page = 1; this.obRenderList(); }
-      else if (e.target.id === 'ob-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.obRenderList(); }
+      if (e.target.id === 'ob_f_from') { s.f.from = e.target.value; st.page = 1; this.obRefreshList(); }
+      else if (e.target.id === 'ob_f_to') { s.f.to = e.target.value; st.page = 1; this.obRefreshList(); }
+      else if (e.target.id === 'ob-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.obRefreshList(); }
     });
 
     document.addEventListener('keydown', e => {
@@ -314,10 +359,10 @@ Object.assign(App, {
       case 'icl': return this.obCloseInspector();
       case 'wide': s.wide = !s.wide; this.obRenderInspector(); return;
       case 'dt': s.dt = id; this.obRenderInspector(); return;
-      case 'kpi': s.kpi = s.kpi === id ? '' : id; st.page = 1; this.obRenderList(); return;
-      case 'clr': s.f = { kw: '', from: '', to: '' }; s.kpi = ''; st.page = 1; this.obRenderFilters(); this.obRenderList(); return;
+      case 'kpi': s.kpi = s.kpi === id ? '' : id; st.page = 1; this.obRefreshList(); return;
+      case 'clr': s.f = { kw: '', from: '', to: '' }; s.kpi = ''; st.page = 1; this.obRenderFilters(); this.obRefreshList(); return;
       case 'dense': s.dense = !s.dense; document.getElementById('ob-root').classList.toggle('ob-dense', s.dense); if (el) el.setAttribute('aria-pressed', String(s.dense)); return;
-      case 'pg': st.page += Number(id); this.obRenderList(); return;
+      case 'pg': st.page += Number(id); this.obRefreshList(); return;
       case 'ex': { const k = String(id); if (s.ex.has(k)) s.ex.delete(k); else s.ex.add(k); this.obRenderLinesPanel(); return; }
       case 'new': return this.newOutboundDoc();
       case 'edit': return this.editOutboundDoc(s.sel);
@@ -364,7 +409,7 @@ Object.assign(App, {
       const v = String(d.name || '').trim();
       if (v) set.add(v);
     });
-    (this._obList || []).forEach(d => {
+    (this._obAllDocs || []).forEach(d => {
       const v = String(d.destination || '').trim();
       if (v) set.add(v);
     });
@@ -382,11 +427,13 @@ Object.assign(App, {
     return `<input id="${id}" list="ob-dest-list" value="${this.docEsc(value || '')}" autocomplete="off" oninput="this.dataset.auto='0'" placeholder="${this.t('obd_destination_ph')}"><datalist id="ob-dest-list">${opts}</datalist>`;
   },
 
-  // 去向候选需要的最近出库单：列表未加载时补拉一次（失败不阻断）
+  // 去向候选需要最近出库单：不传 pageSize 拉全量裸数组，与主列表的当前页缓存分开存放
+  // （主列表改后端分页后只剩一页，不能再拿它当候选全集）
   async obEnsureDestDocs() {
-    if (this._obList && this._obList.length) return;
-    try { this._obList = await this.api('/api/outbound-docs?includeHistory=1'); }
-    catch (e) { /* 候选缺失不阻断 */ }
+    if (this._obAllDocs) return this._obAllDocs;
+    try { this._obAllDocs = await this.api('/api/outbound-docs?includeHistory=1'); }
+    catch (e) { this._obAllDocs = []; }
+    return this._obAllDocs;
   },
 
   // ========== 新建出库单据：独立页面 ==========
@@ -638,27 +685,28 @@ Object.assign(App, {
     }
     // 跨模块跳转/确认更正后，列表状态可能已变化，先刷新数据再展开详情栏
     await this.loadOutboundList();
-    this.obRevealDoc(docNo);
+    await this.obRevealDoc(docNo);
     await this.obOpen(docNo);
     this.docRowFlash('ob-scroll', 'tr[data-ra="outbound"][data-id="' + CSS.escape(String(docNo)) + '"]');
   },
 
   // 按单据真实状态把行定位到列表：必要时清掉挡住该行的筛选 → 翻到该行所在页
-  obRevealDoc(docNo) {
-    const row = (this._obList || []).find(r => r.doc_no === docNo);
+  async obRevealDoc(docNo) {
+    const all = await this.obEnsureDestDocs();
+    const row = all.find(r => r.doc_no === docNo);
     if (!row) return false;
     const s = this.obState();
-    if (!this.obVisibleRows().some(r => r.doc_no === docNo)) {
+    if (!this.obVisibleRows(all).some(r => r.doc_no === docNo)) {
       s.f = { kw: '', from: '', to: '' };
       s.kpi = '';
       this.obRenderFilters();
     }
     const st = this.getTableState('outbound');
     st.page = 1;
-    const rows = this.sortData(this.obVisibleRows(), st.sortKey, st.sortDir);
+    const rows = this.sortData(this.obVisibleRows(all), st.sortKey, st.sortDir);
     const idx = rows.findIndex(r => r.doc_no === docNo);
     if (idx >= 0) st.page = Math.floor(idx / st.pageSize) + 1;
-    this.obRenderList();
+    await this.obRefreshList();
     return true;
   },
 

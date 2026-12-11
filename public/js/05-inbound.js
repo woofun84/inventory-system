@@ -53,7 +53,7 @@ Object.assign(App, {
     const reveal = this._ibRevealDoc;
     if (reveal) {
       this._ibRevealDoc = null;
-      this.ibRevealDoc(reveal);
+      await this.ibRevealDoc(reveal);
     }
     // 进入页面时若有选中的单据，强制重取详情，避免复用上次的快照
     if (s.sel) await this.ibOpen(s.sel); else this.ibRenderInspector();
@@ -115,20 +115,61 @@ Object.assign(App, {
       <select id="ib_f_type" class="pu-select" aria-label="${this.t('ibd_type')}">${typeOpts}</select>`;
   },
 
-  async loadInboundList() {
+  // 列表查询串：筛选 / 排序 / 分页全部下推后端（不传 pageSize 的接口仍返回全量，供各编辑页复用）
+  ibListQuery() {
+    const s = this.ibState();
+    const st = this.getTableState('inbound');
+    const p = new URLSearchParams();
+    p.set('page', String(st.page));
+    p.set('pageSize', String(st.pageSize));
+    // 列表始终带历史版本，默认只展示链条末端；开关 / 关键字搜索时放开
+    p.set('excludeType', '采购退货,零星退货');
+    p.set('includeHistory', '1');
+    if (s.type) p.set('txnType', s.type);
+    if (s.f.kw) p.set('keyword', s.f.kw);
+    if (s.f.from) p.set('dateFrom', s.f.from);
+    if (s.f.to) p.set('dateTo', s.f.to);
+    if (s.kpi) p.set('status', s.kpi);
+    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
+    return p.toString();
+  },
+
+  async ibFetchList() {
+    const st = this.getTableState('inbound');
+    const seq = (this._ibListSeq || 0) + 1;
+    this._ibListSeq = seq;
+    let res;
     try {
-      // 列表始终带历史版本，默认只展示链条末端；开关 / 关键字搜索时放开
-      this._ibList = await this.api('/api/inbound-docs?excludeType=' + encodeURIComponent('采购退货,零星退货') + '&includeHistory=1');
+      res = await this.api('/api/inbound-docs?' + this.ibListQuery());
     } catch (e) {
+      if (seq !== this._ibListSeq) return;
       this._ibList = [];
+      this._ibListMeta = { total: 0, summary: null, kpiCounts: null };
       const scroll = document.getElementById('ib-scroll');
       if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(e.message)}</div>`;
       const pg = document.getElementById('ib-pager'); if (pg) pg.innerHTML = '';
       const kp = document.getElementById('ib-kpis'); if (kp) kp.innerHTML = '';
       return;
     }
+    if (seq !== this._ibListSeq) return; // 丢弃过期响应（快速翻页 / 连续输入）
+    const total = Number(res.total || 0);
+    const pages = Math.max(1, Math.ceil(total / st.pageSize));
+    // 当前页越界（如末页删空）：夹回最后一页并重查
+    if (st.page > pages) { st.page = pages; return this.ibFetchList(); }
+    this._ibList = res.rows || [];
+    this._ibListMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
+  },
+
+  async ibRefreshList() {
+    await this.ibFetchList();
+    this.ibRenderList();
+  },
+
+  async loadInboundList() {
+    this._ibAllDocs = null; // 跨模块定位用的全量缓存随列表刷新失效
+    await this.ibFetchList();
     this._tableRenderers = this._tableRenderers || {};
-    this._tableRenderers['inbound'] = () => this.ibRenderList();
+    this._tableRenderers['inbound'] = () => this.ibRefreshList();
     this.ibRenderList();
     this.markFresh('inbound');
   },
@@ -153,25 +194,27 @@ Object.assign(App, {
   // 作废单不再默认隐藏：隐藏会让「已作废」计数恒为 0、点进去是空列表
   // （旧的「作废记录」页签正是为了绕开这个过滤才存在的）。
   // 作废行由 .ib-voided-row 弱化（灰底 + 单号删除线），常显不会误读。
-  ibScopeRows() {
+  ibScopeRows(rows) {
     const s = this.ibState();
-    let rows = this._ibList || [];
+    let out = rows == null ? (this._ibList || []) : rows;
     if (s.type) {
-      rows = rows.filter(r => r.txn_type === s.type);
+      out = out.filter(r => r.txn_type === s.type);
     } else {
-      rows = rows.filter(r => r.txn_type !== '采购退货' && r.txn_type !== '零星退货');
+      out = out.filter(r => r.txn_type !== '采购退货' && r.txn_type !== '零星退货');
     }
-    return rows;
+    return out;
   },
 
-  // 过滤顺序：业务类型下拉 → 关键字（空格 AND）→ 日期区间 → 状态分段
-  ibVisibleRows() {
+  // 不传 rows 时后端已按筛选条件返回当前页，直接交给表格；
+  // 传 rows（跨模块定位时的全量快照）时仍按旧口径本地过滤，用于判断是否需要清筛选。
+  ibVisibleRows(rows) {
+    if (rows == null) return this._ibList || [];
     const s = this.ibState();
-    let rows = this.ibScopeRows();
-    if (s.f.kw) rows = this.filterByKeywords(rows, s.f.kw, ['doc_no', 'date', 'txn_type', 'supplier', 'handler', 'po_no', 'contract_no', 'remarks', 'corrects_doc_no', 'corrected_by_doc_no']);
-    rows = this.filterByDateRange(rows, 'date', s.f.from, s.f.to);
+    let out = this.ibScopeRows(rows);
+    if (s.f.kw) out = this.filterByKeywords(out, s.f.kw, ['doc_no', 'date', 'txn_type', 'supplier', 'handler', 'po_no', 'contract_no', 'remarks', 'corrects_doc_no', 'corrected_by_doc_no']);
+    out = this.filterByDateRange(out, 'date', s.f.from, s.f.to);
     const def = this.ibKpiDefs().find(d => d[0] === s.kpi);
-    return def ? rows.filter(def[2]) : rows;
+    return def ? out.filter(def[2]) : out;
   },
 
   ibRenderList() {
@@ -184,6 +227,8 @@ Object.assign(App, {
       hasFilter: () => this.ibHasFilter(),
       listTable: rows => this.ibListTable(rows),
       renderPager: rows => this.ibRenderPager(rows),
+      serverPaged: true,
+      kpiCounts: () => (this._ibListMeta && this._ibListMeta.kpiCounts) || null,
     });
   },
 
@@ -227,16 +272,18 @@ Object.assign(App, {
     return t || this.t('ibd_unknown_type');
   },
 
-  ibRenderPager(rows) {
+  ibRenderPager() {
     const box = document.getElementById('ib-pager');
     if (!box) return;
-    // 各明细单位不统一，跨单数量求和无意义 → 底部只统计单据计数；金额仅在有权查看时汇总
-    const sum = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
-    let tot = `${this.t('pu_sum_orders', { n: rows.length })}`
-      + ` · ${this.t('ibd_status_draft')} ${rows.filter(r => r.status === 'draft').length}`
-      + ` · ${this.t('ibd_status_posted')} ${rows.filter(r => r.status === 'posted').length}`;
-    if (rows.length && this.hasField(rows[0], 'total_amount')) tot += ` · ${this.t('ibd_amount')} ${this.fmtMoney(sum('total_amount'))}`;
-    box.innerHTML = this.puPagerHtml('inbound', rows.length, tot, { ns: 'ib', hideEmpty: true });
+    // 计数与金额由后端按「当前筛选全集」汇总；前端只有当前页，不能再拿页内行去求和
+    const meta = this._ibListMeta || {};
+    const total = Number(meta.total || 0);
+    const sum = meta.summary || {};
+    let tot = `${this.t('pu_sum_orders', { n: sum.docs != null ? sum.docs : total })}`
+      + ` · ${this.t('ibd_status_draft')} ${sum.draft || 0}`
+      + ` · ${this.t('ibd_status_posted')} ${sum.posted || 0}`;
+    if (sum.amount != null) tot += ` · ${this.t('ibd_amount')} ${this.fmtMoney(sum.amount)}`;
+    box.innerHTML = this.puPagerHtml('inbound', total, tot, { ns: 'ib', hideEmpty: true });
   },
 
   // 状态徽标
@@ -906,20 +953,29 @@ Object.assign(App, {
     }
     // 同页内操作后打开单据：先刷新列表，避免列表/详情状态不一致
     await this.loadInboundList();
-    this.ibRevealDoc(docNo);
+    await this.ibRevealDoc(docNo);
     await this.ibOpen(docNo);
     this.docRowFlash('ib-scroll', 'tr[data-ra="inbound"][data-id="' + CSS.escape(String(docNo)) + '"]');
   },
 
-  // 按单据真实状态把行定位到列表：切对应页签 → 必要时清掉挡住该行的筛选 → 翻到该行所在页
-  ibRevealDoc(docNo) {
-    const row = (this._ibList || []).find(r => r.doc_no === docNo);
+  // 跨模块定位时才需要全量快照（只在当前页里找不到目标单据的极小概率场景拉一次）
+  async ibEnsureAllDocs() {
+    if (this._ibAllDocs) return this._ibAllDocs;
+    try { this._ibAllDocs = await this.api('/api/inbound-docs?includeHistory=1'); }
+    catch (e) { this._ibAllDocs = []; }
+    return this._ibAllDocs;
+  },
+
+  // 按单据真实状态把行定位到列表：对齐业务类型 → 必要时清掉挡住该行的筛选 → 翻到该行所在页
+  async ibRevealDoc(docNo) {
+    const all = await this.ibEnsureAllDocs();
+    const row = all.find(r => r.doc_no === docNo);
     if (!row) return false;
     const s = this.ibState();
     // 业务类型下拉对齐到该行；作废单已常显，不需要再切「作废记录」
     const want = row.txn_type || '';
     s.type = this.ibTypeDefs().some(d => d[0] === want) ? want : '';
-    if (!this.ibVisibleRows().some(r => r.doc_no === docNo)) {
+    if (!this.ibVisibleRows(all).some(r => r.doc_no === docNo)) {
       s.f = { kw: '', from: '', to: '' };
       s.kpi = '';
     }
@@ -927,10 +983,10 @@ Object.assign(App, {
     this.ibRenderFilters();
     const st = this.getTableState('inbound');
     st.page = 1;
-    const rows = this.sortData(this.ibVisibleRows(), st.sortKey, st.sortDir);
+    const rows = this.sortData(this.ibVisibleRows(all), st.sortKey, st.sortDir);
     const idx = rows.findIndex(r => r.doc_no === docNo);
     if (idx >= 0) st.page = Math.floor(idx / st.pageSize) + 1;
-    this.ibRenderList();
+    await this.ibRefreshList();
     return true;
   },
 
@@ -1331,7 +1387,7 @@ Object.assign(App, {
       if (e.target.id === 'ib_f_kw') {
         s.f.kw = e.target.value;
         clearTimeout(this._ibFilterTimer);
-        this._ibFilterTimer = setTimeout(() => { this.getTableState('inbound').page = 1; this.ibRenderList(); }, 250);
+        this._ibFilterTimer = setTimeout(() => { this.getTableState('inbound').page = 1; this.ibRefreshList(); }, 250);
       } else if (e.target.id === 'ib_lqi') {
         s.lq = e.target.value;
         // 组词过程中不重绘：重绘会重建输入框，导致中文输入法组词被打断
@@ -1358,11 +1414,11 @@ Object.assign(App, {
       if (this.currentPage !== 'inbound') return;
       const s = this.ibState();
       const st = this.getTableState('inbound');
-      if (e.target.id === 'ib_f_from') { s.f.from = e.target.value; st.page = 1; this.ibRenderList(); }
-      else if (e.target.id === 'ib_f_to') { s.f.to = e.target.value; st.page = 1; this.ibRenderList(); }
+      if (e.target.id === 'ib_f_from') { s.f.from = e.target.value; st.page = 1; this.ibRefreshList(); }
+      else if (e.target.id === 'ib_f_to') { s.f.to = e.target.value; st.page = 1; this.ibRefreshList(); }
       // 类型下拉：只更新状态与列表，不重建筛选区（重建会让下拉失焦、页面闪一下）
-      else if (e.target.id === 'ib_f_type') { s.type = e.target.value; s.kpi = ''; st.page = 1; this.ibRenderList(); }
-      else if (e.target.id === 'ib-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.ibRenderList(); }
+      else if (e.target.id === 'ib_f_type') { s.type = e.target.value; s.kpi = ''; st.page = 1; this.ibRefreshList(); }
+      else if (e.target.id === 'ib-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.ibRefreshList(); }
       else if (e.target.id === 'ib_mat_cat') { this._ibMatCat = e.target.value; this.ibRefreshMatOptions(); }
     });
 
@@ -1394,10 +1450,10 @@ Object.assign(App, {
       case 'icl': return this.ibCloseInspector();
       case 'wide': s.wide = !s.wide; this.ibRenderInspector(); return;
       case 'dt': s.dt = id; this.ibRenderInspector(); return;
-      case 'kpi': s.kpi = s.kpi === id ? '' : id; this.getTableState('inbound').page = 1; this.ibRenderList(); return;
-      case 'clr': s.f = { kw: '', from: '', to: '' }; s.kpi = ''; s.type = ''; this.getTableState('inbound').page = 1; this.ibRenderFilters(); this.ibRenderList(); return;
+      case 'kpi': s.kpi = s.kpi === id ? '' : id; this.getTableState('inbound').page = 1; this.ibRefreshList(); return;
+      case 'clr': s.f = { kw: '', from: '', to: '' }; s.kpi = ''; s.type = ''; this.getTableState('inbound').page = 1; this.ibRenderFilters(); this.ibRefreshList(); return;
       case 'dense': s.dense = !s.dense; document.getElementById('ib-root').classList.toggle('ib-dense', s.dense); if (el) el.setAttribute('aria-pressed', String(s.dense)); return;
-      case 'pg': this.getTableState('inbound').page += Number(id); this.ibRenderList(); return;
+      case 'pg': this.getTableState('inbound').page += Number(id); this.ibRefreshList(); return;
       case 'ex': { const k = String(id); if (s.ex.has(k)) s.ex.delete(k); else s.ex.add(k); this.ibRenderLinesBody(); return; }
       case 'new': return this.ibNewDocPicker();
       case 'e-doc': return this.editInboundDoc(s.sel);
