@@ -15,6 +15,8 @@ Object.assign(App, {
   _retState: null,
   _retList: null,
   _retData: null,
+  // 类型下拉里的特殊值：不是业务 sub_type，只映射到 s.noOrigin=true 且 s.type=''。
+  RET_NO_ORIGIN_TYPE: '__no_origin__',
 
   retState() {
     if (!this._retState) {
@@ -102,16 +104,19 @@ Object.assign(App, {
     if (!box) return;
     const s = this.retState();
     const ph = this.t('ret_filter_ph');
-    const typeOpts = this.retTypeDefs().map(([k, label]) =>
-      `<option value="${this.docEsc(k)}"${s.type === k ? ' selected' : ''}>${this.docEsc(label)}</option>`
-    ).join('');
+    // 「仅看无原单」并入类型下拉最后一项，与具体退货类型互斥；
+    // 后端仍收 noOrigin=1，不把它当成一种 sub_type。
+    const currentType = s.noOrigin ? this.RET_NO_ORIGIN_TYPE : s.type;
+    const typeOpts = [...this.retTypeDefs(), [this.RET_NO_ORIGIN_TYPE, this.t('ret_filter_no_origin')]]
+      .map(([k, label]) =>
+        `<option value="${this.docEsc(k)}"${currentType === k ? ' selected' : ''}>${this.docEsc(label)}</option>`
+      ).join('');
     box.innerHTML = `<div class="pu-search" role="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="ret_f_kw" type="search" value="${this.docEsc(s.kw)}" placeholder="${ph}" aria-label="${ph}"
           onkeydown="if(event.key==='Enter')App.retApplyFilter()">
       </div>
       ${this.dateRangeHtml({ fromId: 'ret_f_from', toId: 'ret_f_to', fromVal: s.from, toVal: s.to, onChange: 'App.retApplyFilter()', label: this.t('pu_date') })}
-      <label class="u-row-muted"><input type="checkbox" id="ret_f_noorigin"${s.noOrigin ? ' checked' : ''} onchange="App.retApplyFilter()"> ${this.t('ret_filter_no_origin')}</label>
       <span class="pu-filter-actions">
         <button type="button" class="btn btn-outline btn-sm" onclick="App.retClearFilter()">${this.t('pu_clear_filter')}</button>
         <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" onclick="App.retToggleDense(this)">${this.t('pu_dense')}</button>
@@ -404,7 +409,9 @@ Object.assign(App, {
   // 类型下拉变更（原 retSwitchTab 的去页签版）：切换类型时收起详情并回到第 1 页
   retSetType(type) {
     const s = this.retState();
-    s.type = type;
+    const noOrigin = type === this.RET_NO_ORIGIN_TYPE;
+    s.noOrigin = noOrigin;
+    s.type = noOrigin ? '' : type;
     s.sel = '';
     const st = this.getTableState('returns');
     st.page = 1;
@@ -426,7 +433,13 @@ Object.assign(App, {
     s.kw = (document.getElementById('ret_f_kw')?.value || '').trim();
     s.from = document.getElementById('ret_f_from')?.value || '';
     s.to = document.getElementById('ret_f_to')?.value || '';
-    s.noOrigin = !!document.getElementById('ret_f_noorigin')?.checked;
+    // 「仅看无原单」已并入类型下拉：关键字/日期变化时以当前下拉值为准，避免把 noOrigin 重置掉。
+    const typeSel = document.getElementById('ret_f_type');
+    if (typeSel) {
+      const noOrigin = typeSel.value === this.RET_NO_ORIGIN_TYPE;
+      s.noOrigin = noOrigin;
+      s.type = noOrigin ? '' : typeSel.value;
+    }
     s.sel = '';
     this.getTableState('returns').page = 1;
     // 筛选变化必须重新向后端取数（列表已改为后端分页）
