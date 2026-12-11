@@ -856,6 +856,170 @@ Object.assign(App, {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   },
 
+  // ========== 批量添加物料弹层（出库 / 零星入库 / 采购共用） ==========
+  // 候选列表的筛选、排序、分页全部下推 /api/materials；勾选状态以 code 为键跨页保留，
+  // 「全选」只作用于当前页，避免把筛选全集默默塞进明细。
+  async openMaterialBatchPicker(o) {
+    const { ns, withStock, stockOf, cbClass, onConfirm } = o;
+    if (!ns || this._matBatchLoading) return;
+    this._matBatchLoading = true;
+    let cats = [];
+    try { cats = await this.api('/api/materials/categories') || []; } catch (e) { /* 类别下拉拿不到时留空 */ }
+    this._matBatchLoading = false;
+    const catOpts = `<option value="">${this.t('all')}</option>` + cats.map(c =>
+      `<option value="${this.docEsc(c)}">${this.docEsc(c)}</option>`).join('');
+    const st = {
+      page: 1, pageSize: 15, kw: '', cat: '', inStock: false,
+      sel: new Map(), seq: 0, rows: [], total: 0,
+      withStock: !!withStock, stockOf, cbClass: cbClass || 'ob-batch-cb', onConfirm,
+    };
+    this._matBatch = this._matBatch || {};
+    this._matBatch[ns] = st;
+    const psz = this.PAGE_SIZES.map(n =>
+      `<option value="${n}"${n === st.pageSize ? ' selected' : ''}>${n}</option>`).join('');
+    const stockHead = st.withStock ? `<th class="text-right">${this.t('out_available')}</th>` : '';
+    this.showModal(`<h3>${this.t('obd_batch_title')}</h3>`,
+      `<div class="pu-matfilter u-mb-10">
+        <label>${this.t('mat_category')}<select id="${ns}_batch_cat" onchange="App.matBatchFilter('${ns}')">${catOpts}</select></label>
+        <input id="${ns}_batch_kw" type="search" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.matBatchFilter('${ns}',1)">
+        ${st.withStock ? `<label class="u-row-muted"><input type="checkbox" id="${ns}_batch_only" onchange="App.matBatchFilter('${ns}')"> ${this.t('obd_batch_only_stock')}</label>` : ''}
+        <span class="pu-mu" id="${ns}_batch_cnt"></span>
+      </div>
+      <div class="table-wrap u-scroll-420"><table><thead><tr>
+        <th style="width:34px"><input type="checkbox" id="${ns}_batch_all" onchange="App.matBatchToggleAll('${ns}',this.checked)" aria-label="${this.t('obd_batch_select_all')}"></th>
+        <th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th>
+        <th>${this.t('mat_brand')}</th><th>${this.t('mat_unit')}</th>${stockHead}
+      </tr></thead><tbody id="${ns}_batch_body"></tbody></table></div>
+      <div class="pu-matfilter">
+        <label>${this.t('pageSize')}<select id="${ns}_batch_psz" onchange="App.matBatchPageSize('${ns}',this.value)">${psz}</select></label>
+        <span class="pu-mu" id="${ns}_batch_pg"></span>
+        <span><button type="button" class="btn btn-outline btn-sm" onclick="App.matBatchPage('${ns}',-1)">‹</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="App.matBatchPage('${ns}',1)">›</button></span>
+      </div>`,
+      this.t('obd_batch_join', { n: 0 }), () => this.matBatchConfirm(ns), null, true);
+    await this.matBatchFetch(ns);
+  },
+
+  async matBatchFetch(ns) {
+    const st = (this._matBatch || {})[ns];
+    if (!st) return;
+    const seq = ++st.seq;
+    const p = new URLSearchParams();
+    p.set('page', String(st.page)); p.set('pageSize', String(st.pageSize));
+    if (st.cat) p.set('category', st.cat);
+    if (st.kw) p.set('keyword', st.kw);
+    if (st.inStock) p.set('inStock', '1');
+    let data;
+    try { data = await this.api('/api/materials?' + p.toString()); }
+    catch (e) { if (seq === st.seq) this.toast(e.message, 'error'); return; }
+    if (seq !== st.seq || !document.getElementById(`${ns}_batch_body`)) return;
+    st.rows = data.rows || [];
+    st.total = Number(data.total || 0);
+    const pages = Math.max(1, Math.ceil(st.total / st.pageSize));
+    if (st.page > pages) { st.page = pages; return this.matBatchFetch(ns); }
+    this.matBatchRender(ns);
+  },
+
+  matBatchRender(ns) {
+    const st = (this._matBatch || {})[ns];
+    const body = document.getElementById(`${ns}_batch_body`);
+    if (!st || !body) return;
+    const cols = st.withStock ? 7 : 6;
+    body.innerHTML = st.rows.length
+      ? st.rows.map(m => {
+        const q = st.withStock
+          ? (this.hasField(m, 'on_hand') ? Number(m.on_hand || 0) : Number((st.stockOf && st.stockOf(m.code)) || 0))
+          : 0;
+        const cls = q < 0 ? 'num-neg' : (q === 0 ? 'num-warn' : '');
+        return `<tr>
+          <td><input type="checkbox" class="${st.cbClass}" data-code="${this.docEsc(m.code)}"${st.sel.has(m.code) ? ' checked' : ''} onchange="App.matBatchToggle('${ns}',this.dataset.code,this.checked)"></td>
+          <td>${this.docEsc(m.code)}</td><td>${this.docEsc(m.name || '')}</td><td>${this.docEsc(m.spec || '')}</td>
+          <td>${this.docEsc(m.brand || '')}</td><td>${this.docEsc(m.unit || '')}</td>
+          ${st.withStock ? `<td class="text-right u-tabular${cls ? ' ' + cls : ''}">${this.fmtQty(q)}</td>` : ''}
+        </tr>`;
+      }).join('')
+      : this.emptyRow(cols, this.t('noData'), { pad: 20 });
+    const all = document.getElementById(`${ns}_batch_all`);
+    if (all) all.checked = st.rows.length > 0 && st.rows.every(m => st.sel.has(m.code));
+    const cnt = document.getElementById(`${ns}_batch_cnt`);
+    if (cnt) cnt.textContent = `${st.total} ${this.t('records')} · ${this.t('obd_batch_join', { n: st.sel.size })}`;
+    const pg = document.getElementById(`${ns}_batch_pg`);
+    const pages = Math.max(1, Math.ceil(st.total / st.pageSize));
+    if (pg) pg.textContent = `${st.page} / ${pages} ${this.t('page')}`;
+    const btn = document.getElementById('modal-confirm-btn');
+    if (btn) btn.textContent = this.t('obd_batch_join', { n: st.sel.size });
+  },
+
+  matBatchToggle(ns, code, checked) {
+    const st = (this._matBatch || {})[ns];
+    if (!st) return;
+    if (checked) {
+      const m = st.rows.find(x => x.code === code);
+      if (m) st.sel.set(code, m);
+    } else st.sel.delete(code);
+    // 只更新汇总，不重建表格：否则每点一个勾选框都会丢焦点
+    const all = document.getElementById(`${ns}_batch_all`);
+    if (all) all.checked = st.rows.length > 0 && st.rows.every(m => st.sel.has(m.code));
+    const btn = document.getElementById('modal-confirm-btn');
+    if (btn) btn.textContent = this.t('obd_batch_join', { n: st.sel.size });
+    const cnt = document.getElementById(`${ns}_batch_cnt`);
+    if (cnt) cnt.textContent = `${st.total} ${this.t('records')} · ${this.t('obd_batch_join', { n: st.sel.size })}`;
+  },
+
+  matBatchToggleAll(ns, checked) {
+    const st = (this._matBatch || {})[ns];
+    if (!st) return;
+    st.rows.forEach(m => {
+      if (checked) st.sel.set(m.code, m);
+      else st.sel.delete(m.code);
+    });
+    this.matBatchRender(ns);
+  },
+
+  matBatchFilter(ns, debounce) {
+    const st = (this._matBatch || {})[ns];
+    if (!st) return;
+    const run = () => {
+      st.cat = document.getElementById(`${ns}_batch_cat`)?.value || '';
+      st.kw = document.getElementById(`${ns}_batch_kw`)?.value || '';
+      st.inStock = !!document.getElementById(`${ns}_batch_only`)?.checked;
+      st.page = 1;
+      this.matBatchFetch(ns);
+    };
+    if (!debounce) { run(); return; }
+    this._matBatchTimer = this._matBatchTimer || {};
+    clearTimeout(this._matBatchTimer[ns]);
+    this._matBatchTimer[ns] = setTimeout(run, 250);
+  },
+
+  matBatchPage(ns, delta) {
+    const st = (this._matBatch || {})[ns];
+    if (!st) return;
+    const pages = Math.max(1, Math.ceil(st.total / st.pageSize));
+    const p = Math.min(pages, Math.max(1, st.page + delta));
+    if (p === st.page) return;
+    st.page = p;
+    this.matBatchFetch(ns);
+  },
+
+  matBatchPageSize(ns, size) {
+    const st = (this._matBatch || {})[ns];
+    if (!st) return;
+    st.pageSize = Number(size) || 15;
+    st.page = 1;
+    this.matBatchFetch(ns);
+  },
+
+  matBatchConfirm(ns) {
+    const st = (this._matBatch || {})[ns];
+    if (!st) return;
+    const picked = [...st.sel.values()];
+    if (!picked.length) { this.toast(this.t('obd_batch_no_pick'), 'error'); return; }
+    this._matBatch[ns] = null;
+    this.closeModal();
+    if (st.onConfirm) st.onConfirm(picked);
+  },
+
   // 全项目唯一的日期区间筛选结构：标签 + 起止日期 + 分隔号，统一走 .pu-daterange，
   // 焦点环由外层 chip 绘制，内部原生 date 不再叠蓝边；所有列表/查询/审计页共用。
   dateRangeHtml({ fromId, toId, fromVal = '', toVal = '', onChange = '', label = '', sep = '~' }) {

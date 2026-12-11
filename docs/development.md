@@ -333,6 +333,7 @@ better-sqlite3（WAL）→ inventory.db
 - 前端 `renderList(cfg)` 的 `serverPaged` 表示接口已按筛选 / 排序 / 分页返回当前页，前端不再二次排序与切片；`kpiCounts` 由接口下发。列表缓存（`_ibList` / `_obList` / `_puList` 等）**只含当前页**，跨模块定位 / 候选下拉必须另走不传 `pageSize` 的接口取全量（如 `_ibAllDocs` / `_obAllDocs` / `_retAllDocs` / `_stAllDocs`）。
 - **KPI 与合计口径**：KPI 计数用 `kpiScopeQuery(req.query)` 去掉关键字、日期与状态分段，只保留实体 / 业务类型范围，因此选中某个分段后其它 chip 仍显示各自数量；`total`、翻页与底部合计（`summary`）仍按完整筛选条件统计。无价格权限不下发金额，也不允许按金额列排序。
 - **定点金额避坑**：`server/services/scaled-db.js` 按**结果列名**把 `order_amount` / `received_amount` / `amount` / `order_price` 等从定点整数还原成元。CTE 内部聚合必须保留定点原值并用中性别名（如 `oa` / `ra` / `agg_order_amount`），只在最外层投影成金额列名，否则会被二次除以 100；数量（1e6）× 单价（1e8）的积换算到「分」需除以 1e12。
+- **批量添加物料弹层**：出库 / 零星入库 / 采购共用 `02-ui-kit.js:openMaterialBatchPicker()`，候选通过 `/api/materials` 服务端分页拉取（`inStock=1` 对应「仅看有库存」，`stock=正常` 是另一套库存预警分类，不能混用），类别下拉走轻量的 `/api/materials/categories`。勾选状态按物料编码跨页保存在 `sel: Map`，「全选」只作用于当前页；各模块只提供 `onConfirm(pickedMaterials)` 写明细，确认后仍由模块自己负责重复物料定位与焦点。
 - 可搜索下拉统一走 `searchableSelect`：输入即过滤、键盘上下选择、支持「历史值 / 已停用」标记；物料类别、单位与供应商下拉共用同一实现。
 - 物料批量新增 / 导入共用可搜索下拉与逐行错误标注；导入仅 CSV（UTF-8 / GBK / GB18030，Excel 文件提示另存为 CSV），先预览后写入；批量新增单次上限 500 行。
 - `05-inbound.js`：0 数量行在保存时保留、确认时由服务端剔除并删除；行级错误按 `line_id` 定位到物料 / 数量单元格；更正草稿的编辑入口看 `correct` 或 `void`、普通草稿看 `edit`，零行确认前若没有 `void` 直接拦截并提示。

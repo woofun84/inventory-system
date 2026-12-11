@@ -272,6 +272,11 @@ function materialListWhere(q, canViewPrice) {
   else if (status === 'active') where.push("COALESCE(m.status,'') <> '停用'");
   const stock = txt(q.stock);
   if (stock) { where.push(`(${MAT_STOCK_EXPR}) = ?`); params.push(stock); }
+  // 批量添加弹层的「仅看有库存」：只看 stock_balance 数量 > 0，
+  // 与 MAT_STOCK_EXPR 的「正常/补货/缺货」分类不同，不能复用 stock=正常。
+  if (String(q.inStock || '') === '1') {
+    where.push('COALESCE((SELECT b.stock_qty FROM stock_balance b WHERE b.code=m.code),0) > 0');
+  }
   return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
 }
 
@@ -350,6 +355,12 @@ router.get('/api/materials', allowMaterialView, (req, res) => {
     page_size: size,
     rows: maskRows(req, rows, ['opening_price']),
   });
+});
+
+// 批量添加弹层的类别下拉：只回类别名，避免为了拿下拉选项再拉一次全量物料
+router.get('/api/materials/categories', allowMaterialView, (req, res) => {
+  const rows = db.prepare("SELECT DISTINCT category FROM materials WHERE category IS NOT NULL AND TRIM(category) <> ''").all();
+  res.json(rows.map(r => String(r.category)).sort((a, b) => a.localeCompare(b, 'zh-CN')));
 });
 
 // 自动生成物料编码（按类别前缀）

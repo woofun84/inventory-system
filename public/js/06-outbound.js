@@ -1607,32 +1607,12 @@ Object.assign(App, {
   // ========== 批量添加物料弹层（普通出库 / 无原单退库 / 更正新增行；关联原单的退库不启用） ==========
   showOutboundBatchPicker() {
     if (this._obIsReturn && !this._obNoOrigin) return;
-    const materials = this._materialsCache || [];
-    if (materials.length === 0) {
-      this.toast(this.t('selectMaterial'), 'error');
-      return;
-    }
-    const categories = [...new Set(materials.map(m => m.category).filter(Boolean))].sort();
-    const catOpts = `<option value="">${this.t('all')}</option>` + categories.map(c =>
-      `<option value="${this.docEsc(c)}">${this.docEsc(c)}</option>`).join('');
-    this._obBatch = { cat: '', kw: '', onlyStock: false, sel: new Set() };
-
-    this.showModal(`<h3>${this.t('obd_batch_title')}</h3>`,
-      `<div class="pu-matfilter u-mb-10">
-        <label>${this.t('mat_category')}<select id="ob_batch_cat" onchange="App.obBatchFilter()">${catOpts}</select></label>
-        <input id="ob_batch_kw" type="search" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.obBatchFilter()">
-        <label class="u-row-muted"><input type="checkbox" id="ob_batch_only" onchange="App.obBatchFilter()"> ${this.t('obd_batch_only_stock')}</label>
-        <span class="pu-mu" id="ob_batch_cnt"></span>
-      </div>
-      <div class="table-wrap u-scroll-420"><table><thead><tr>
-        <th style="width:34px"><input type="checkbox" id="ob_batch_all" onchange="App.obBatchToggleAll(this.checked)" aria-label="${this.t('obd_batch_select_all')}"></th>
-        <th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th>
-        <th>${this.t('mat_brand')}</th><th>${this.t('mat_unit')}</th>
-        <th class="text-right">${this.t('out_available')}</th>
-      </tr></thead><tbody id="ob_batch_body"></tbody></table></div>`,
-      this.t('obd_batch_join', { n: 0 }), () => this.obBatchConfirm(), null, true);
-
-    this.obBatchRender();
+    if (!(this._materialsCache || []).length) { this.toast(this.t('selectMaterial'), 'error'); return; }
+    this.openMaterialBatchPicker({
+      ns: 'ob', withStock: true, cbClass: 'ob-batch-cb',
+      stockOf: code => this.obStockOf(code),
+      onConfirm: picked => this.obBatchAddPicked(picked),
+    });
   },
 
   // 可用库存：缺行按 0 处理，负库存允许勾选（保留后端软放行）
@@ -1641,88 +1621,14 @@ Object.assign(App, {
     return v === undefined || v === null ? 0 : Number(v);
   },
 
-  obBatchFiltered() {
-    const st = this._obBatch || {};
-    return (this._materialsCache || []).filter(m => {
-      if (st.cat && m.category !== st.cat) return false;
-      if (!this.matchKeywords([m.code, m.name, m.spec, m.brand], st.kw)) return false;
-      if (st.onlyStock && this.obStockOf(m.code) <= 0) return false;
-      return true;
-    });
-  },
-
-  obBatchRender() {
-    const tbody = document.getElementById('ob_batch_body');
-    if (!tbody) return;
-    const st = this._obBatch || { sel: new Set() };
-    const list = this.obBatchFiltered();
-    const total = (this._materialsCache || []).length;
-    const cnt = document.getElementById('ob_batch_cnt');
-    if (cnt) cnt.textContent = `${list.length} / ${total}`;
-    if (list.length === 0) {
-      tbody.innerHTML = this.emptyRow(7, this.t('noData'), { pad: 20 });
-    } else {
-      tbody.innerHTML = list.map(m => {
-        const q = this.obStockOf(m.code);
-        const cls = q < 0 ? 'num-neg' : (q === 0 ? 'num-warn' : '');
-        return `<tr>
-          <td><input type="checkbox" class="ob-batch-cb" data-code="${this.docEsc(m.code)}"${st.sel.has(m.code) ? ' checked' : ''} onchange="App.obBatchToggle(this.dataset.code, this.checked)"></td>
-          <td>${this.docEsc(m.code)}</td>
-          <td>${this.docEsc(m.name || '')}</td>
-          <td>${this.docEsc(m.spec || '')}</td>
-          <td>${this.docEsc(m.brand || '')}</td>
-          <td>${this.docEsc(m.unit || '')}</td>
-          <td class="text-right u-tabular${cls ? ' ' + cls : ''}">${this.fmtQty(q)}</td>
-        </tr>`;
-      }).join('');
-    }
-    const all = document.getElementById('ob_batch_all');
-    if (all) all.checked = list.length > 0 && list.every(m => st.sel.has(m.code));
-    this.obBatchUpdateLabel();
-  },
-
-  obBatchUpdateLabel() {
-    const btn = document.getElementById('modal-confirm-btn');
-    const n = (this._obBatch?.sel || new Set()).size;
-    if (btn) btn.textContent = this.t('obd_batch_join', { n });
-  },
-
-  obBatchToggle(code, checked) {
-    if (!this._obBatch) return;
-    if (checked) this._obBatch.sel.add(code);
-    else this._obBatch.sel.delete(code);
-    this.obBatchUpdateLabel();
-  },
-
-  obBatchToggleAll(checked) {
-    if (!this._obBatch) return;
-    this.obBatchFiltered().forEach(m => {
-      if (checked) this._obBatch.sel.add(m.code);
-      else this._obBatch.sel.delete(m.code);
-    });
-    this.obBatchRender();
-  },
-
-  obBatchFilter() {
-    if (!this._obBatch) return;
-    this._obBatch.cat = document.getElementById('ob_batch_cat')?.value || '';
-    this._obBatch.kw = document.getElementById('ob_batch_kw')?.value || '';
-    this._obBatch.onlyStock = !!document.getElementById('ob_batch_only')?.checked;
-    this.obBatchRender();
-  },
-
   // 加入明细：数量留空待填；已在明细中的物料不静默合并，提示并定位到已有行
-  obBatchConfirm() {
-    const codes = [...((this._obBatch?.sel) || new Set())];
-    if (!codes.length) { this.toast(this.t('obd_batch_no_pick'), 'error'); return; }
+  obBatchAddPicked(picked) {
     if (!this._obEditLines) this._obEditLines = [];
     const existing = new Map();
     this._obEditLines.forEach((l, i) => { if (l.code && !existing.has(l.code)) existing.set(l.code, i); });
     let added = 0, dup = 0, dupIdx = -1;
-    codes.forEach(code => {
-      if (existing.has(code)) { dup++; dupIdx = existing.get(code); return; }
-      const m = (this._materialsCache || []).find(x => x.code === code);
-      if (!m) return;
+    picked.forEach(m => {
+      if (existing.has(m.code)) { dup++; dupIdx = existing.get(m.code); return; }
       this._obEditLines.push({
         code: m.code, material_name: m.name, material_spec: m.spec,
         material_brand: m.brand, material_unit: m.unit,
@@ -1731,8 +1637,6 @@ Object.assign(App, {
       existing.set(m.code, this._obEditLines.length - 1);
       added++;
     });
-    this._obBatch = null;
-    this.closeModal();
     this.renderOutboundEditTable();
     if (dup) this.toast(this.t('obd_batch_dup', { n: dup }), 'error');
     if (added) this.toast(this.t('obd_batch_added', { n: added }));

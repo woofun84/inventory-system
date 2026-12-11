@@ -2198,27 +2198,12 @@ Object.assign(App, {
   showInboundBatchPicker() {
     const d = this._ibDetail;
     if (!d || d.status !== 'draft' || this._ibReturnLinked || d.txn_type !== '零星入库') return;
-    const materials = this._materialsCache || [];
-    if (materials.length === 0) { this.toast(this.t('selectMaterial'), 'error'); return; }
-    const categories = [...new Set(materials.map(m => m.category).filter(Boolean))].sort();
-    const catOpts = `<option value="">${this.t('all')}</option>` + categories.map(c =>
-      `<option value="${this.docEsc(c)}">${this.docEsc(c)}</option>`).join('');
-    this._ibBatch = { cat: '', kw: '', onlyStock: false, sel: new Set() };
-    this.showModal(`<h3>${this.t('obd_batch_title')}</h3>`,
-      `<div class="pu-matfilter u-mb-10">
-        <label>${this.t('mat_category')}<select id="ib_batch_cat" onchange="App.ibBatchFilter()">${catOpts}</select></label>
-        <input id="ib_batch_kw" type="search" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.ibBatchFilter()">
-        <label class="u-row-muted"><input type="checkbox" id="ib_batch_only" onchange="App.ibBatchFilter()"> ${this.t('obd_batch_only_stock')}</label>
-        <span class="pu-mu" id="ib_batch_cnt"></span>
-      </div>
-      <div class="table-wrap u-scroll-420"><table><thead><tr>
-        <th style="width:34px"><input type="checkbox" id="ib_batch_all" onchange="App.ibBatchToggleAll(this.checked)" aria-label="${this.t('obd_batch_select_all')}"></th>
-        <th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th>
-        <th>${this.t('mat_brand')}</th><th>${this.t('mat_unit')}</th>
-        <th class="text-right">${this.t('out_available')}</th>
-      </tr></thead><tbody id="ib_batch_body"></tbody></table></div>`,
-      this.t('obd_batch_join', { n: 0 }), () => this.ibBatchConfirm(), null, true);
-    this.ibBatchRender();
+    if (!(this._materialsCache || []).length) { this.toast(this.t('selectMaterial'), 'error'); return; }
+    this.openMaterialBatchPicker({
+      ns: 'ib', withStock: true, cbClass: 'ib-batch-cb',
+      stockOf: code => this.ibBatchStockOf(code),
+      onConfirm: picked => this.ibBatchAddPicked(picked),
+    });
   },
 
   // 可用库存：缺行按 0 处理，负库存允许勾选（与出库批量口径一致）
@@ -2227,88 +2212,14 @@ Object.assign(App, {
     return v === undefined || v === null ? 0 : Number(v);
   },
 
-  ibBatchFiltered() {
-    const st = this._ibBatch || {};
-    return (this._materialsCache || []).filter(m => {
-      if (st.cat && m.category !== st.cat) return false;
-      if (!this.matchKeywords([m.code, m.name, m.spec, m.brand], st.kw)) return false;
-      if (st.onlyStock && this.ibBatchStockOf(m.code) <= 0) return false;
-      return true;
-    });
-  },
-
-  ibBatchRender() {
-    const tbody = document.getElementById('ib_batch_body');
-    if (!tbody) return;
-    const st = this._ibBatch || { sel: new Set() };
-    const list = this.ibBatchFiltered();
-    const total = (this._materialsCache || []).length;
-    const cnt = document.getElementById('ib_batch_cnt');
-    if (cnt) cnt.textContent = `${list.length} / ${total}`;
-    if (list.length === 0) {
-      tbody.innerHTML = this.emptyRow(7, this.t('noData'), { pad: 20 });
-    } else {
-      tbody.innerHTML = list.map(m => {
-        const q = this.ibBatchStockOf(m.code);
-        const cls = q < 0 ? 'num-neg' : (q === 0 ? 'num-warn' : '');
-        return `<tr>
-          <td><input type="checkbox" class="ib-batch-cb" data-code="${this.docEsc(m.code)}"${st.sel.has(m.code) ? ' checked' : ''} onchange="App.ibBatchToggle(this.dataset.code, this.checked)"></td>
-          <td>${this.docEsc(m.code)}</td>
-          <td>${this.docEsc(m.name || '')}</td>
-          <td>${this.docEsc(m.spec || '')}</td>
-          <td>${this.docEsc(m.brand || '')}</td>
-          <td>${this.docEsc(m.unit || '')}</td>
-          <td class="text-right u-tabular${cls ? ' ' + cls : ''}">${this.fmtQty(q)}</td>
-        </tr>`;
-      }).join('');
-    }
-    const all = document.getElementById('ib_batch_all');
-    if (all) all.checked = list.length > 0 && list.every(m => st.sel.has(m.code));
-    this.ibBatchUpdateLabel();
-  },
-
-  ibBatchUpdateLabel() {
-    const btn = document.getElementById('modal-confirm-btn');
-    const n = (this._ibBatch?.sel || new Set()).size;
-    if (btn) btn.textContent = this.t('obd_batch_join', { n });
-  },
-
-  ibBatchToggle(code, checked) {
-    if (!this._ibBatch) return;
-    if (checked) this._ibBatch.sel.add(code);
-    else this._ibBatch.sel.delete(code);
-    this.ibBatchUpdateLabel();
-  },
-
-  ibBatchToggleAll(checked) {
-    if (!this._ibBatch) return;
-    this.ibBatchFiltered().forEach(m => {
-      if (checked) this._ibBatch.sel.add(m.code);
-      else this._ibBatch.sel.delete(m.code);
-    });
-    this.ibBatchRender();
-  },
-
-  ibBatchFilter() {
-    if (!this._ibBatch) return;
-    this._ibBatch.cat = document.getElementById('ib_batch_cat')?.value || '';
-    this._ibBatch.kw = document.getElementById('ib_batch_kw')?.value || '';
-    this._ibBatch.onlyStock = !!document.getElementById('ib_batch_only')?.checked;
-    this.ibBatchRender();
-  },
-
   // 加入明细：数量留空待填、单价带出期初价（与 ibAddFromSearch 一致）；已在明细中的物料不静默合并，提示并定位到已有行
-  ibBatchConfirm() {
-    const codes = [...((this._ibBatch?.sel) || new Set())];
-    if (!codes.length) { this.toast(this.t('obd_batch_no_pick'), 'error'); return; }
+  ibBatchAddPicked(picked) {
     if (!this._ibEditLines) this._ibEditLines = [];
     const existing = new Map();
     this._ibEditLines.forEach((l, i) => { if (l.code && !existing.has(l.code)) existing.set(l.code, i); });
     let added = 0, dup = 0, dupIdx = -1;
-    codes.forEach(code => {
-      if (existing.has(code)) { dup++; dupIdx = existing.get(code); return; }
-      const m = (this._materialsCache || []).find(x => x.code === code);
-      if (!m) return;
+    picked.forEach(m => {
+      if (existing.has(m.code)) { dup++; dupIdx = existing.get(m.code); return; }
       const price = this.hasField(m, 'opening_price') ? (m.opening_price || '') : '';
       this._ibEditLines.push({
         code: m.code, qty: '', price, remarks: '',
@@ -2317,8 +2228,6 @@ Object.assign(App, {
       existing.set(m.code, this._ibEditLines.length - 1);
       added++;
     });
-    this._ibBatch = null;
-    this.closeModal();
     this.renderInboundEditTable();
     if (dup) this.toast(this.t('obd_batch_dup', { n: dup }), 'error');
     if (added) this.toast(this.t('obd_batch_added', { n: added }));

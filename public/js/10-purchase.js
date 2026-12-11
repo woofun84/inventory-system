@@ -1276,106 +1276,27 @@ Object.assign(App, {
   },
 
   // ========== 批量添加物料弹层（采购单草稿/已确认单编辑态；与出库/入库同款交互） ==========
-  // 采购物料来自 _puEditLookups.materials，无库存上下文，故不渲染「可用库存」列与「仅看有库存」
+  // 采购无库存上下文，不渲染「可用库存」列与「仅看有库存」；候选仍按服务端分页拉取
   showPurchaseBatchPicker() {
-    const materials = (this._puEditLookups || {}).materials || [];
-    if (materials.length === 0) { this.toast(this.t('selectMaterial'), 'error'); return; }
-    const categories = [...new Set(materials.map(m => m.category).filter(Boolean))].sort();
-    const catOpts = `<option value="">${this.t('all')}</option>` + categories.map(c =>
-      `<option value="${this.docEsc(c)}">${this.docEsc(c)}</option>`).join('');
-    this._puBatch = { cat: '', kw: '', sel: new Set() };
-    this.showModal(`<h3>${this.t('obd_batch_title')}</h3>`,
-      `<div class="pu-matfilter u-mb-10">
-        <label>${this.t('mat_category')}<select id="pu_batch_cat" onchange="App.puBatchFilter()">${catOpts}</select></label>
-        <input id="pu_batch_kw" type="search" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.puBatchFilter()">
-        <span class="pu-mu" id="pu_batch_cnt"></span>
-      </div>
-      <div class="table-wrap u-scroll-420"><table><thead><tr>
-        <th style="width:34px"><input type="checkbox" id="pu_batch_all" onchange="App.puBatchToggleAll(this.checked)" aria-label="${this.t('obd_batch_select_all')}"></th>
-        <th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th>
-        <th>${this.t('mat_brand')}</th><th>${this.t('mat_unit')}</th>
-      </tr></thead><tbody id="pu_batch_body"></tbody></table></div>`,
-      this.t('obd_batch_join', { n: 0 }), () => this.puBatchConfirm(), null, true);
-    this.puBatchRender();
-  },
-
-  puBatchFiltered() {
-    const st = this._puBatch || {};
-    return ((this._puEditLookups || {}).materials || []).filter(m => {
-      if (st.cat && m.category !== st.cat) return false;
-      if (!this.matchKeywords([m.code, m.name, m.spec, m.brand], st.kw)) return false;
-      return true;
-    });
-  },
-
-  puBatchRender() {
-    const tbody = document.getElementById('pu_batch_body');
-    if (!tbody) return;
-    const st = this._puBatch || { sel: new Set() };
-    const list = this.puBatchFiltered();
-    const total = ((this._puEditLookups || {}).materials || []).length;
-    const cnt = document.getElementById('pu_batch_cnt');
-    if (cnt) cnt.textContent = `${list.length} / ${total}`;
-    if (list.length === 0) {
-      tbody.innerHTML = this.emptyRow(6, this.t('noData'), { pad: 20 });
-    } else {
-      tbody.innerHTML = list.map(m => `<tr>
-        <td><input type="checkbox" class="pu-batch-cb" data-code="${this.docEsc(m.code)}"${st.sel.has(m.code) ? ' checked' : ''} onchange="App.puBatchToggle(this.dataset.code, this.checked)"></td>
-        <td>${this.docEsc(m.code)}</td>
-        <td>${this.docEsc(m.name || '')}</td>
-        <td>${this.docEsc(m.spec || '')}</td>
-        <td>${this.docEsc(m.brand || '')}</td>
-        <td>${this.docEsc(m.unit || '')}</td>
-      </tr>`).join('');
+    if (!((this._puEditLookups || {}).materials || []).length) {
+      this.toast(this.t('selectMaterial'), 'error'); return;
     }
-    const all = document.getElementById('pu_batch_all');
-    if (all) all.checked = list.length > 0 && list.every(m => st.sel.has(m.code));
-    this.puBatchUpdateLabel();
-  },
-
-  puBatchUpdateLabel() {
-    const btn = document.getElementById('modal-confirm-btn');
-    const n = (this._puBatch?.sel || new Set()).size;
-    if (btn) btn.textContent = this.t('obd_batch_join', { n });
-  },
-
-  puBatchToggle(code, checked) {
-    if (!this._puBatch) return;
-    if (checked) this._puBatch.sel.add(code);
-    else this._puBatch.sel.delete(code);
-    this.puBatchUpdateLabel();
-  },
-
-  puBatchToggleAll(checked) {
-    if (!this._puBatch) return;
-    this.puBatchFiltered().forEach(m => {
-      if (checked) this._puBatch.sel.add(m.code);
-      else this._puBatch.sel.delete(m.code);
+    this.openMaterialBatchPicker({
+      ns: 'pu', cbClass: 'pu-batch-cb',
+      onConfirm: picked => this.puBatchAddPicked(picked),
     });
-    this.puBatchRender();
-  },
-
-  puBatchFilter() {
-    if (!this._puBatch) return;
-    this._puBatch.cat = document.getElementById('pu_batch_cat')?.value || '';
-    this._puBatch.kw = document.getElementById('pu_batch_kw')?.value || '';
-    this.puBatchRender();
   },
 
   // 加入明细：数量/单价留空待填、合同号取表头默认值（与 puAddFromSearch 一致）；重复物料提示并定位已有行
-  puBatchConfirm() {
-    const codes = [...((this._puBatch?.sel) || new Set())];
-    if (!codes.length) { this.toast(this.t('obd_batch_no_pick'), 'error'); return; }
+  puBatchAddPicked(picked) {
     if (!this._puEditLines) this._puEditLines = [];
     const def = document.getElementById('pu_e_contract');
     const defContract = def ? (def.value || '').trim() : '';
     const existing = new Map();
     this._puEditLines.forEach((l, i) => { if (l.code && !existing.has(l.code)) existing.set(l.code, i); });
     let added = 0, dup = 0, dupIdx = -1;
-    codes.forEach(code => {
-      if (existing.has(code)) { dup++; dupIdx = existing.get(code); return; }
-      const m = ((this._puEditLookups || {}).materials || []).find(x => x.code === code);
-      if (!m) return;
+    picked.forEach(m => {
+      if (existing.has(m.code)) { dup++; dupIdx = existing.get(m.code); return; }
       this._puEditLines.push({
         code: m.code, order_qty: '', order_price: '',
         contract_no: defContract, remarks: '',
@@ -1383,8 +1304,6 @@ Object.assign(App, {
       existing.set(m.code, this._puEditLines.length - 1);
       added++;
     });
-    this._puBatch = null;
-    this.closeModal();
     this.puRenderEditLines();
     if (dup) this.toast(this.t('obd_batch_dup', { n: dup }), 'error');
     if (added) this.toast(this.t('obd_batch_added', { n: added }));
