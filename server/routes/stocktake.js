@@ -7,7 +7,7 @@ const costing = require('../services/costing');
 const { requirePerm } = require('../middleware/auth');
 const { hasGrant } = require('../permissions');
 const { kwClause } = require('../utils/search');
-const { paging, orderBy, listResponse } = require('../utils/doc-list');
+const { paging, orderBy, kpiScopeQuery, listResponse } = require('../utils/doc-list');
 const { clientIp } = require('../utils/client-ip');
 const {
   genStocktakeNo,
@@ -188,20 +188,31 @@ router.get('/api/stocktakes', requirePerm('stocktake', 'view'), (req, res) => {
   const rows = db.prepare(`${ST_SELECT} ${base} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
     .all(...where.params.concat(order.params, pg.size, pg.offset));
   const total = Number(db.prepare(`SELECT COUNT(*) AS n ${base}`).get(...where.params).n);
-  // KPI 口径与 stKpiDefs 一致：全部/草稿/已确认/有差异；差异计数按筛选全集，不按本页
+  // KPI 按实体范围统计，不受关键字/日期/状态分段影响；底部合计仍按当前筛选全集
   // diff_count 是子查询别名，必须先在里层投影再统计，不能在同一 SELECT 的 CASE 里引用
+  const kpiWhere = stocktakeWhere(kpiScopeQuery(req.query));
   const kpi = db.prepare(`SELECT COUNT(*) AS docs,
       SUM(CASE WHEN x.status='draft' THEN 1 ELSE 0 END) AS draft,
       SUM(CASE WHEN x.status='confirmed' THEN 1 ELSE 0 END) AS confirmed,
       SUM(CASE WHEN COALESCE(x.diff_count,0)>0 THEN 1 ELSE 0 END) AS diff
-    FROM (${ST_SELECT} ${base}) x`).get(...where.params) || {};
+    FROM (${ST_SELECT} ${ST_FROM}${kpiWhere.sql}) x`).get(...kpiWhere.params) || {};
   const kpiCounts = {
     '': Number(kpi.docs || 0),
     draft: Number(kpi.draft || 0),
     confirmed: Number(kpi.confirmed || 0),
     diff: Number(kpi.diff || 0),
   };
-  const sum = { docs: total, draft: kpiCounts.draft, confirmed: kpiCounts.confirmed, diff: kpiCounts.diff };
+  const sumRow = db.prepare(`SELECT
+      SUM(CASE WHEN x.status='draft' THEN 1 ELSE 0 END) AS draft,
+      SUM(CASE WHEN x.status='confirmed' THEN 1 ELSE 0 END) AS confirmed,
+      SUM(CASE WHEN COALESCE(x.diff_count,0)>0 THEN 1 ELSE 0 END) AS diff
+    FROM (${ST_SELECT} ${base}) x`).get(...where.params) || {};
+  const sum = {
+    docs: total,
+    draft: Number(sumRow.draft || 0),
+    confirmed: Number(sumRow.confirmed || 0),
+    diff: Number(sumRow.diff || 0),
+  };
   res.json(listResponse(rows, total, pg.page, pg.size, sum, kpiCounts));
 });
 

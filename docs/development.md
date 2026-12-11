@@ -328,6 +328,11 @@ better-sqlite3（WAL）→ inventory.db
 - 弹窗同一时间只保留一个实例，右上角可最大化 / 还原；行级校验用 `flagFieldError` / 行内提示定位到具体输入框，不再只弹整屏 toast。分页统一在 `puPagerHtml` / `onPage` 内夹住页码（`page <= 0`、超出总页数都回落到有效页），查询中心与各单据列表共用。
 - 列表吸顶与吸底：`thead th` 为 `position: sticky`，滚动容器固定为 `.page-body`；`.pu-split .data-scroll` 在宽屏改为 `overflow: visible`，页面内不再给列表叠加内联 `overflow-x`（嵌套滚动会让表头吸顶失效）。分页条由 `pinPager` 按「内容是否超出一屏」切换 `.pin` → `position: sticky; bottom: 0`；窗口尺寸变化后重新计算。库存查询、单据查询、领用人查询与各单据列表同一套做法。
 - 关键字搜索：服务端统一 `server/utils/search.js`——空格分词、词间 AND，`kwClause(fields, q, {escape:true})` 生成带 `ESCAPE '\'` 的 LIKE 子句，`kwClauseExpr` 用于子查询谓词，`matchKeywords` 用于已加载集合；前端只保留 `filterByKeywords(data, keywords, fields)` 一个入口，规则与后端一致（大小写不敏感、词间 AND）。分页列表走服务端筛选，已缓存的候选集合走本地筛选。
+- **后端分页契约**（物料 / 入库 / 出库 / 退货 / 盘点 / 采购三页签均已接入）：共用 `server/utils/doc-list.js`——`paging` 解析页码与每页条数（上限 500）、`orderBy` 生成排序白名单（中文列用 `Intl.Collator('zh-CN')` 排名，单号区分修订号 `-R2 < -R10`）、`summary` 算合计、`listResponse` 统一响应。**不传 `pageSize` 时仍返回全量裸数组**，编辑页 / 弹层 / 候选下拉零改动；传了才返回 `{rows, items, total, summary, kpiCounts, page, page_size}`（`items` 是 `rows` 的别名）。
+- 每页档位唯一来源是 `App.PAGE_SIZES = [10,15,20,50,100,200,500]`（`02-ui-kit.js`），无「全部」选项；`tableStates` 为纯内存、不持久化。新增档位时先确认后端接口上限 ≥ 最大值。
+- 前端 `renderList(cfg)` 的 `serverPaged` 表示接口已按筛选 / 排序 / 分页返回当前页，前端不再二次排序与切片；`kpiCounts` 由接口下发。列表缓存（`_ibList` / `_obList` / `_puList` 等）**只含当前页**，跨模块定位 / 候选下拉必须另走不传 `pageSize` 的接口取全量（如 `_ibAllDocs` / `_obAllDocs` / `_retAllDocs` / `_stAllDocs`）。
+- **KPI 与合计口径**：KPI 计数用 `kpiScopeQuery(req.query)` 去掉关键字、日期与状态分段，只保留实体 / 业务类型范围，因此选中某个分段后其它 chip 仍显示各自数量；`total`、翻页与底部合计（`summary`）仍按完整筛选条件统计。无价格权限不下发金额，也不允许按金额列排序。
+- **定点金额避坑**：`server/services/scaled-db.js` 按**结果列名**把 `order_amount` / `received_amount` / `amount` / `order_price` 等从定点整数还原成元。CTE 内部聚合必须保留定点原值并用中性别名（如 `oa` / `ra` / `agg_order_amount`），只在最外层投影成金额列名，否则会被二次除以 100；数量（1e6）× 单价（1e8）的积换算到「分」需除以 1e12。
 - 可搜索下拉统一走 `searchableSelect`：输入即过滤、键盘上下选择、支持「历史值 / 已停用」标记；物料类别、单位与供应商下拉共用同一实现。
 - 物料批量新增 / 导入共用可搜索下拉与逐行错误标注；导入仅 CSV（UTF-8 / GBK / GB18030，Excel 文件提示另存为 CSV），先预览后写入；批量新增单次上限 500 行。
 - `05-inbound.js`：0 数量行在保存时保留、确认时由服务端剔除并删除；行级错误按 `line_id` 定位到物料 / 数量单元格；更正草稿的编辑入口看 `correct` 或 `void`、普通草稿看 `edit`，零行确认前若没有 `void` 直接拦截并提示。

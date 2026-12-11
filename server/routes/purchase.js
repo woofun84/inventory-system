@@ -30,7 +30,7 @@ const {
 const docno = require('../services/docno');
 const { maskRows, requirePriceEdit } = require('../services/price-mask');
 const { kwClause, kwClauseExpr } = require('../utils/search');
-const { paging, orderBy, listResponse } = require('../utils/doc-list');
+const { paging, orderBy, kpiScopeQuery, listResponse } = require('../utils/doc-list');
 
 const { clientIp } = require('../utils/client-ip');
 
@@ -400,9 +400,10 @@ router.get('/api/purchase/orders', requirePerm('purchase', 'view'), (req, res) =
     .all(...where.params.concat(order.params, pg.size, pg.offset));
   const total = Number(db.prepare(`${PO_AGG} SELECT COUNT(*) AS n ${PO_FROM} ${where.sql}`)
     .get(...where.params).n);
-  // KPI 按当前筛选全集（不含 KPI 分段本身）；逾期与到货状态同源
-  const kpiBase = `${PO_AGG} SELECT x.delivery_status AS delivery_status, ${PO_OVERDUE} AS overdue ${PO_FROM} ${where.sql}`;
-  const kpiRows = db.prepare(kpiBase).all(...where.params);
+  // KPI 只按实体范围统计，不受关键字/日期/状态分段影响；逾期与到货状态同源
+  const kpiWhere = purchaseOrderWhere(kpiScopeQuery(req.query));
+  const kpiBase = `${PO_AGG} SELECT x.delivery_status AS delivery_status, ${PO_OVERDUE} AS overdue ${PO_FROM} ${kpiWhere.sql}`;
+  const kpiRows = db.prepare(kpiBase).all(...kpiWhere.params);
   const kpiCounts = {
     '': kpiRows.length,
     '未到货': kpiRows.filter(r => r.delivery_status === '未到货').length,
@@ -1025,19 +1026,22 @@ router.get('/api/purchase/lines', requirePerm('purchase', 'view'), (req, res) =>
   const rows = db.prepare(`SELECT x.* ${LINE_FROM}${where.sql} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
     .all(...where.params.concat(order.params, pg.size, pg.offset));
   const total = Number(db.prepare(`SELECT COUNT(*) AS n ${LINE_FROM}${where.sql}`).get(...where.params).n);
+  // KPI 按实体范围统计；底部合计仍按当前筛选全集
+  const kpiWhere = purchaseLineWhere(kpiScopeQuery(req.query));
   const kpi = db.prepare(`SELECT COUNT(*) AS n,
       SUM(CASE WHEN x.line_status='未到货' THEN 1 ELSE 0 END) AS unarrived,
       SUM(CASE WHEN x.line_status='部分到货' THEN 1 ELSE 0 END) AS partial,
       SUM(CASE WHEN x.line_status='已到货' THEN 1 ELSE 0 END) AS arrived,
-      SUM(CASE WHEN x.line_status<>'已到货' THEN 1 ELSE 0 END) AS pending,
       SUM(CASE WHEN x.overdue_days > 0 THEN 1 ELSE 0 END) AS od
-    ${LINE_FROM}${where.sql}`).get(...where.params) || {};
+    ${LINE_FROM}${kpiWhere.sql}`).get(...kpiWhere.params) || {};
   const kpiCounts = {
     '': Number(kpi.n || 0), '未到货': Number(kpi.unarrived || 0),
     '部分到货': Number(kpi.partial || 0), '已到货': Number(kpi.arrived || 0), od: Number(kpi.od || 0),
   };
   // 明细单位不统一，数量求和无意义；底部只给行数与未到货行数，按筛选全集统计
-  const sum = { docs: total, pending: Number(kpi.pending || 0) };
+  const pending = db.prepare(`SELECT COALESCE(SUM(CASE WHEN x.line_status<>'已到货' THEN 1 ELSE 0 END),0) AS n
+    ${LINE_FROM}${where.sql}`).get(...where.params);
+  const sum = { docs: total, pending: Number((pending && pending.n) || 0) };
   res.json(listResponse(maskRows(req, rows.map(enrichLine), ['order_price', 'order_amount']),
     total, pg.page, pg.size, sum, kpiCounts));
 });
@@ -1219,11 +1223,13 @@ router.get('/api/purchase/contracts', requirePerm('purchase', 'view'), (req, res
   const rows = db.prepare(`${CONTRACT_AGG} SELECT x.* ${CONTRACT_FROM}${where.sql} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
     .all(...where.params.concat(order.params, pg.size, pg.offset));
   const total = Number(db.prepare(`${CONTRACT_AGG} SELECT COUNT(*) AS n ${base}`).get(...where.params).n);
-  const counts = db.prepare(`${CONTRACT_AGG} SELECT x.status AS status, COUNT(*) AS n ${base} GROUP BY x.status`)
-    .all(...where.params);
+  // KPI 按实体范围统计，不受关键字/状态分段影响
+  const kpiWhere = contractListWhere(kpiScopeQuery(req.query));
+  const counts = db.prepare(`${CONTRACT_AGG} SELECT x.status AS status, COUNT(*) AS n ${CONTRACT_FROM}${kpiWhere.sql} GROUP BY x.status`)
+    .all(...kpiWhere.params);
   const active = counts.filter(r => !r.status || r.status === 'active').reduce((s, r) => s + Number(r.n), 0);
   const closed = counts.filter(r => r.status === 'closed').reduce((s, r) => s + Number(r.n), 0);
-  const kpiCounts = { '': total, active, closed };
+  const kpiCounts = { '': counts.reduce((s, r) => s + Number(r.n || 0), 0), active, closed };
   // 底部合计按当前筛选全集下推 SQL，不能拿本页求和；金额受价格权限约束
   const agg = db.prepare(`${CONTRACT_AGG} SELECT COALESCE(SUM(x.po_count),0) AS po_count,
       COALESCE(SUM(x.line_count),0) AS line_count, COALESCE(SUM(x.order_amount),0) AS order_amount

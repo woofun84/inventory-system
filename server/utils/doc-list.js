@@ -70,6 +70,16 @@ function summary(baseFrom, whereSql, whereParams, amountExpr, canViewPrice, stat
   return out;
 }
 
+// KPI 计数用的查询上下文：保留实体/业务类型范围（txnType、poNo、contractNo、supplier 等），
+// 去掉关键字、日期与状态分段这些用户临时筛选。这样选中某个 KPI 后，其它分段仍显示各自数量，
+// 与入库/出库/退货既有口径一致；total 与底部合计仍用原始 req.query 的筛选。
+function kpiScopeQuery(q) {
+  const out = { ...(q || {}) };
+  for (const k of ['keyword', 'dateFrom', 'dateTo', 'startDate', 'endDate',
+    'kpi', 'deliveryStatus', 'status', 'diff']) delete out[k];
+  return out;
+}
+
 // 分页响应：items 是 rows 的别名，兼容 13-returns.js 等用 res.items || res 消费的调用点。
 function listResponse(rows, total, page, size, sum, kpiCounts) {
   return {
@@ -83,4 +93,4 @@ function listResponse(rows, total, page, size, sum, kpiCounts) {
   };
 }
 
-module.exports = { paging, orderBy, summary, listResponse };
+module.exports = { paging, orderBy, summary, kpiScopeQuery, listResponse };
