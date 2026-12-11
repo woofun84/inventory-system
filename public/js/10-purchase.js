@@ -220,8 +220,13 @@ Object.assign(App, {
     let path = '/api/purchase/';
     if (s.tab === 'orders') {
       path += 'orders';
+      // 采购单页签改后端分页：筛选 / 到货状态 KPI / 排序 / 页码全部下推
+      const st = this.getTableState('purchase');
+      p.set('page', String(st.page)); p.set('pageSize', String(st.pageSize));
       if (kw) p.set('keyword', kw);
       if (from) p.set('dateFrom', from); if (to) p.set('dateTo', to);
+      if (s.kpi) p.set('kpi', s.kpi);
+      if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
     } else if (s.tab === 'contracts') {
       path += 'contracts';
       if (kw) p.set('keyword', kw);
@@ -231,18 +236,35 @@ Object.assign(App, {
       if (from) p.set('dateFrom', from); if (to) p.set('dateTo', to);
     }
     const qs = p.toString();
+    const seq = (this._puListSeq || 0) + 1;
+    this._puListSeq = seq;
+    let res;
     try {
-      this._puList = await this.api(path + (qs ? '?' + qs : ''));
+      res = await this.api(path + (qs ? '?' + qs : ''));
     } catch (e) {
+      if (seq !== this._puListSeq) return;
       this._puList = [];
+      this._puMeta = null;
       const scroll = document.getElementById('pu-scroll');
       if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(e.message)}</div>`;
       const pg = document.getElementById('pu-pager'); if (pg) pg.innerHTML = '';
       const kp = document.getElementById('pu-kpis'); if (kp) kp.innerHTML = '';
       return;
     }
+    if (seq !== this._puListSeq) return;
+    if (s.tab === 'orders' && res && !Array.isArray(res)) {
+      const st = this.getTableState('purchase');
+      const total = Number(res.total || 0);
+      const pages = Math.max(1, Math.ceil(total / st.pageSize));
+      if (st.page > pages) { st.page = pages; return this.loadPurchaseList(); }
+      this._puList = res.rows || [];
+      this._puMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
+    } else {
+      this._puList = Array.isArray(res) ? res : (res.rows || []);
+      this._puMeta = null;
+    }
     this._tableRenderers = this._tableRenderers || {};
-    this._tableRenderers['purchase'] = () => this.puRenderList();
+    this._tableRenderers['purchase'] = () => this.loadPurchaseList();
     this.puRenderList();
     this.markFresh('purchase');
   },
@@ -275,6 +297,7 @@ Object.assign(App, {
   },
 
   puRenderList() {
+    const s = this.puState();
     this.renderList({
       ns: 'pu', tableId: 'purchase',
       state: () => this.puState(),
@@ -286,6 +309,9 @@ Object.assign(App, {
       hasFilter: () => this.puHasFilter(),
       listTable: rows => this.puListTable(rows),
       renderPager: rows => this.puRenderPager(rows),
+      // 只有采购单页签改了后端分页；合同/明细页签仍是全量数组 + 前端分页
+      serverPaged: s.tab === 'orders',
+      kpiCounts: s.tab === 'orders' ? () => (this._puMeta && this._puMeta.kpiCounts) || null : null,
     });
   },
 
@@ -375,10 +401,18 @@ Object.assign(App, {
     const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
     // 明细单位不统一，数量求和没有意义 → 底部只统计单据/行数等「计数」，金额仅在有权查看时汇总
     let tot;
-    if (s.tab === 'orders')
-      tot = this.t('pu_sum_orders', { n: rows.length })
-        + (rows.length && this.hasField(rows[0], 'order_amount') ? ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sum('order_amount'))}` : '');
-    else if (s.tab === 'contracts')
+    if (s.tab === 'orders') {
+      // 后端分页：计数与金额按当前筛选全集汇总，不再拿当前页求和
+      const meta = this._puMeta || {};
+      const total = Number(meta.total || rows.length);
+      const sm = meta.summary || {};
+      tot = this.t('pu_sum_orders', { n: sm.docs != null ? sm.docs : total });
+      if (sm.order_amount != null) tot += ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sm.order_amount)}`;
+      else if (rows.length && this.hasField(rows[0], 'order_amount')) tot += ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sum('order_amount'))}`;
+      box.innerHTML = this.puPagerHtml('purchase', total, tot, { ns: 'pu', hideEmpty: true });
+      return;
+    }
+    if (s.tab === 'contracts')
       tot = `${this.t('pu_sum_contracts', { n: rows.length })} · ${this.t('pu_po_count')} ${sum('po_count')} · ${this.t('pu_line_count')} ${sum('line_count')}`
         + (rows.length && this.hasField(rows[0], 'order_amount') ? ` · ${this.t('pu_order_amount')} ${this.fmtMoney(sum('order_amount'))}` : '');
     else
@@ -754,7 +788,7 @@ Object.assign(App, {
       const s = this.puState();
       if (e.target.id === 'pu_f_from') { s.f.from = e.target.value; this.getTableState('purchase').page = 1; this.loadPurchaseList(); }
       else if (e.target.id === 'pu_f_to') { s.f.to = e.target.value; this.getTableState('purchase').page = 1; this.loadPurchaseList(); }
-      else if (e.target.id === 'pu-psz') { const st = this.getTableState('purchase'); st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.puRenderList(); }
+      else if (e.target.id === 'pu-psz') { const st = this.getTableState('purchase'); st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.loadPurchaseList(); }
       else if (e.target.id === 'pu_mat_cat') { this._puMatCat = e.target.value; this.puRefreshMatOptions(); }
       else if (e.target.id === 'pu_lm_cat') { this._puLmCat = e.target.value; this.puRefreshLmOptions(); }
     });
@@ -795,10 +829,10 @@ Object.assign(App, {
       case 'icl': return this.puCloseInspector();
       case 'wide': return this.puToggleWide();
       case 'dt': s.dt = id; this.puRenderInspector(); return;
-      case 'kpi': s.kpi = s.kpi === id ? '' : id; this.getTableState('purchase').page = 1; this.puRenderList(); return;
+      case 'kpi': s.kpi = s.kpi === id ? '' : id; this.getTableState('purchase').page = 1; this.loadPurchaseList(); return;
       case 'clr': s.f = { kw: '', from: '', to: '' }; s.kpi = ''; this.getTableState('purchase').page = 1; this.puRenderFilters(); this.loadPurchaseList(); return;
       case 'dense': s.dense = !s.dense; document.getElementById('pu-root').classList.toggle('pu-dense', s.dense); if (el) el.setAttribute('aria-pressed', String(s.dense)); return;
-      case 'pg': this.getTableState('purchase').page += Number(id); this.puRenderList(); return;
+      case 'pg': this.getTableState('purchase').page += Number(id); this.loadPurchaseList(); return;
       case 'lf': s.lf = s.lf === id ? '' : id; this.puRenderLinesBody(); return;
       case 'ex': { const k = String(id); if (s.ex.has(k)) s.ex.delete(k); else s.ex.add(k); this.puRenderLinesBody(); return; }
       case 'hist': return this.showLineInbound(Number(id));

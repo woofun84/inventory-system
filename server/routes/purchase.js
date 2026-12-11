@@ -30,6 +30,8 @@ const {
 const docno = require('../services/docno');
 const { maskRows, requirePriceEdit } = require('../services/price-mask');
 const { kwClause, kwClauseExpr } = require('../utils/search');
+const { paging, orderBy, listResponse } = require('../utils/doc-list');
+
 const { clientIp } = require('../utils/client-ip');
 
 const router = express.Router();
@@ -281,32 +283,66 @@ router.get('/api/purchase/orders/next-no', requirePerm('purchase', 'view'), (req
   }
 });
 
-// 采购单列表（多条件 + 到货状态）
-router.get('/api/purchase/orders', requirePerm('purchase', 'view'), (req, res) => {
-  const { keyword, supplier, contractNo, status, deliveryStatus, dateFrom, dateTo } = req.query;
-  let sql = "SELECT po.* FROM purchase_orders po WHERE 1=1";
-  const params = [];
-  if (supplier) { sql += " AND po.supplier LIKE ?"; params.push('%' + supplier + '%'); }
-  if (status) { sql += " AND po.manual_status = ?"; params.push(status); }
-  if (dateFrom) { sql += " AND po.date >= ?"; params.push(dateFrom); }
-  if (dateTo) { sql += " AND po.date <= ?"; params.push(dateTo + ' 23:59:59'); }
-  if (keyword) {
-    const k = kwClauseExpr([
-      'po.po_no LIKE ?',
-      'po.contract_no LIKE ?',
-      'po.supplier LIKE ?',
-      'po.project LIKE ?',
-      'po.remarks LIKE ?',
-      'EXISTS (SELECT 1 FROM order_lines ol2 WHERE ol2.po_no = po.po_no AND (ol2.code LIKE ? OR ol2.contract_no LIKE ?))',
-      'EXISTS (SELECT 1 FROM order_lines ol3 LEFT JOIN materials m3 ON ol3.code = m3.code WHERE ol3.po_no = po.po_no AND (m3.name LIKE ? OR m3.spec LIKE ? OR m3.brand LIKE ?))',
-    ], keyword);
-    if (k.sql) { sql += ' AND ' + k.sql; params.push(...k.params); }
-  }
-  sql += " ORDER BY po.date DESC, po.po_no DESC";
-  const orders = db.prepare(sql).all(...params);
-  const linesByPo = linesOfOrders(orders.map(o => o.po_no));
+// 采购单列表的到货状态派生口径：与 poDeliveryStatus / enrichLine 完全同源，下推 SQL 后
+// 筛选、排序、KPI 计数才能与列表口径一致（不能在分页后由前端再过滤，否则总数会错）。
+const PO_AGG = `WITH po_agg AS (
+  SELECT ol.po_no AS po_no, COUNT(*) AS n,
+    COALESCE(SUM(ol.order_qty),0) AS oq,
+    COALESCE(SUM(ol.order_amount),0) AS oa,
+    COALESCE(SUM(${RECEIVED_BY_LINE}),0) AS rq
+  FROM order_lines ol LEFT JOIN purchase_orders po ON ol.po_no = po.po_no
+  GROUP BY ol.po_no
+)`;
+const PO_BASE = `SELECT po.*,
+  CASE WHEN po.manual_status IN ('已关闭','已取消') THEN po.manual_status
+       WHEN COALESCE(a.n,0)=0 THEN '无明细'
+       WHEN COALESCE(a.rq,0)<=0 THEN '未到货'
+       WHEN COALESCE(a.rq,0)+0.0001 < COALESCE(a.oq,0) THEN '部分到货'
+       ELSE '已到货' END AS delivery_status,
+  COALESCE(a.n,0) AS agg_lines, COALESCE(a.oq,0) AS agg_order_qty,
+  COALESCE(a.oa,0) AS agg_order_amount, COALESCE(a.rq,0) AS agg_received_qty
+  FROM purchase_orders po LEFT JOIN po_agg a ON a.po_no = po.po_no`;
+const PO_OVERDUE = `(CASE WHEN x.delivery_status IN ('未到货','部分到货') AND COALESCE(x.expected_date,'') <> ''
+  AND julianday('now') - julianday(x.expected_date) > 0
+  THEN CAST(julianday('now') - julianday(x.expected_date) AS INTEGER) ELSE 0 END)`;
+const PO_FROM = `FROM (${PO_BASE}) x WHERE 1=1`;
+const PO_SORT = {
+  po_no: { sql: 'x.po_no', type: 'zh' },
+  status: { sql: 'x.status', type: 'zh' },
+  date: { sql: 'x.date', tie: 'x.po_no DESC' },
+  supplier: { sql: 'x.supplier', type: 'zh' },
+  contract_display: { sql: 'x.contract_no', type: 'zh' },
+  line_count: { sql: 'x.agg_lines' },
+  received_qty: { sql: 'x.agg_received_qty' },
+  order_amount: { sql: 'x.agg_order_amount' },
+  delivery_status: { sql: 'x.delivery_status', type: 'zh' },
+  overdue_days: { sql: PO_OVERDUE },
+  expected_date: { sql: 'x.expected_date' },
+};
 
-  let result = orders.map(po => {
+function purchaseOrderWhere(q) {
+  const where = [], params = [];
+  if (q.dateFrom) { where.push('x.date >= ?'); params.push(q.dateFrom); }
+  if (q.dateTo) { where.push('x.date <= ?'); params.push(q.dateTo + ' 23:59:59'); }
+  if (q.keyword) {
+    const k = kwClauseExpr([
+      'x.po_no LIKE ?', 'x.contract_no LIKE ?', 'x.supplier LIKE ?', 'x.project LIKE ?', 'x.remarks LIKE ?',
+      'EXISTS (SELECT 1 FROM order_lines ol2 WHERE ol2.po_no = x.po_no AND (ol2.code LIKE ? OR ol2.contract_no LIKE ?))',
+      'EXISTS (SELECT 1 FROM order_lines ol3 LEFT JOIN materials m3 ON ol3.code=m3.code WHERE ol3.po_no=x.po_no AND (m3.name LIKE ? OR m3.spec LIKE ? OR m3.brand LIKE ?))',
+    ], q.keyword, { escape: true });
+    if (k.sql) { where.push('(' + k.sql + ')'); params.push(...k.params); }
+  }
+  // KPI 分段由后端过滤；'od' 逾期与前端 overdue_days>0 同源
+  const kpi = String(q.kpi || q.deliveryStatus || '');
+  if (['未到货', '部分到货', '已到货'].includes(kpi)) { where.push('x.delivery_status = ?'); params.push(kpi); }
+  else if (kpi === 'od') where.push(PO_OVERDUE + ' > 0');
+  return { sql: where.length ? ' AND ' + where.join(' AND ') : '', params };
+}
+
+// 把当前页的采购单头 + 明细投影成列表行（与旧版逐行口径完全一致）
+function mapPurchaseOrders(orders) {
+  const linesByPo = linesOfOrders(orders.map(o => o.po_no));
+  return orders.map(po => {
     const lines = linesByPo.get(po.po_no) || [];
     const orderQty = lines.reduce((s, l) => s + Number(l.order_qty || 0), 0);
     const orderAmount = lines.reduce((s, l) => s + Number(l.order_amount || 0), 0);
@@ -328,10 +364,47 @@ router.get('/api/purchase/orders', requirePerm('purchase', 'view'), (req, res) =
       overdue_days: overdueDaysOf(po.expected_date, delivery_status),
     };
   });
+}
+
+// 采购单列表（多条件 + 到货状态；传 pageSize 时改由后端分页）
+router.get('/api/purchase/orders', requirePerm('purchase', 'view'), (req, res) => {
+  const { contractNo } = req.query;
+  const pg = paging(req.query);
+  const where = purchaseOrderWhere(req.query);
+  if (!pg.paged) {
+    // 兼容老调用点：不传 pageSize 仍返回全量裸数组
+    const sql = `${PO_AGG} SELECT x.* ${PO_FROM} ${where.sql} ORDER BY x.date DESC, x.po_no DESC`;
+    let result = mapPurchaseOrders(db.prepare(sql).all(...where.params));
+    if (contractNo) result = result.filter(o => o.contract_nos.includes(contractNo));
+    return res.json(maskRows(req, result, ['order_amount', 'received_amount']));
+  }
+
+  const canViewPrice = !!req.canViewPrice;
+  const sortMap = canViewPrice ? PO_SORT : Object.fromEntries(
+    Object.entries(PO_SORT).filter(([k]) => k !== 'order_amount'));
+  // 中文列 collator 排名要单独查去重值，CTE 必须放在整条语句最前面
+  const order = orderBy(req.query, sortMap, PO_FROM, where.sql, where.params, 'x.date DESC, x.po_no DESC', 'x.po_no ASC', PO_AGG);
+  const rows = db.prepare(`${PO_AGG} SELECT x.* ${PO_FROM} ${where.sql} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
+    .all(...where.params.concat(order.params, pg.size, pg.offset));
+  const total = Number(db.prepare(`${PO_AGG} SELECT COUNT(*) AS n ${PO_FROM} ${where.sql}`)
+    .get(...where.params).n);
+  // KPI 按当前筛选全集（不含 KPI 分段本身）；逾期与到货状态同源
+  const kpiBase = `${PO_AGG} SELECT x.delivery_status AS delivery_status, ${PO_OVERDUE} AS overdue ${PO_FROM} ${where.sql}`;
+  const kpiRows = db.prepare(kpiBase).all(...where.params);
+  const kpiCounts = {
+    '': kpiRows.length,
+    '未到货': kpiRows.filter(r => r.delivery_status === '未到货').length,
+    '部分到货': kpiRows.filter(r => r.delivery_status === '部分到货').length,
+    '已到货': kpiRows.filter(r => r.delivery_status === '已到货').length,
+    od: kpiRows.filter(r => Number(r.overdue) > 0).length,
+  };
+  const meta = db.prepare(`${PO_AGG} SELECT COUNT(*) AS n, COALESCE(SUM(x.agg_order_amount),0) AS amount ${PO_FROM} ${where.sql}`)
+    .get(...where.params);
+  const sum = { docs: Number(meta.n || 0) };
+  if (canViewPrice) sum.order_amount = r2(Number(meta.amount || 0));
+  let result = mapPurchaseOrders(rows);
   if (contractNo) result = result.filter(o => o.contract_nos.includes(contractNo));
-  if (deliveryStatus) result = result.filter(o => o.delivery_status === deliveryStatus);
-  // 无价格权限：订单金额与已到货金额不下发（数量、笔数、到货状态保留）
-  res.json(maskRows(req, result, ['order_amount', 'received_amount']));
+  res.json(listResponse(maskRows(req, result, ['order_amount', 'received_amount']), total, pg.page, pg.size, sum, kpiCounts));
 });
 
 // 采购单详情（表头 + 明细含到货 + 入库单 + 汇总 + 操作日志）

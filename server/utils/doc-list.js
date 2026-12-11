@@ -27,7 +27,7 @@ function docNoOrder(col) {
 // 构造 ORDER BY。sortMap 的键与前端 sortTh 的 key 对齐，值为 { sql, type, tie }：
 //   type='docno' 修订号感知；type='zh' 中文列用 zh-CN collator 排名（SQLite 默认按字节序，
 //   与前端 localeCompare 顺序不同）；其余为普通列。未知键一律回落到调用方默认排序。
-function orderBy(q, sortMap, baseFrom, whereSql, whereParams, fallback) {
+function orderBy(q, sortMap, baseFrom, whereSql, whereParams, fallback, tieExpr, cte) {
   const spec = sortMap[text(q && q.sortKey)];
   if (!spec) return { sql: fallback, params: [] };
   const d = text(q && q.sortDir).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
@@ -37,26 +37,27 @@ function orderBy(q, sortMap, baseFrom, whereSql, whereParams, fallback) {
   }
   if (spec.type === 'zh') {
     const collator = new Intl.Collator('zh-CN');
-    const vals = db.prepare(`SELECT DISTINCT ${spec.sql} AS v ${baseFrom} ${whereSql}`)
+    const vals = db.prepare(`${cte || ''} SELECT DISTINCT ${spec.sql} AS v ${baseFrom} ${whereSql}`)
       .all(...whereParams)
       .map(x => (x.v == null ? '' : String(x.v)))
       .sort((a, b) => collator.compare(a.toLowerCase(), b.toLowerCase()));
     if (!vals.length) return { sql: fallback, params: [] };
     const cases = vals.map((_, i) => `WHEN ? THEN ${i}`).join(' ');
-    return { sql: `CASE ${spec.sql} ${cases} ELSE ${vals.length} END ${d}, d.doc_no ASC`, params: vals };
+    return { sql: `CASE ${spec.sql} ${cases} ELSE ${vals.length} END ${d}, ${tieExpr || 'd.doc_no ASC'}`, params: vals };
   }
-  return { sql: `${spec.sql} ${d}, ${spec.tie || 'd.doc_no ASC'}`, params: [] };
+  return { sql: `${spec.sql} ${d}, ${spec.tie || tieExpr || 'd.doc_no ASC'}`, params: [] };
 }
 
 // 在给定范围内一次性算单据数、各状态数与金额合计。
 // 金额列必须命名为 amount —— scaled-db 按列名把定点整数还原成元。
 // 无价格权限时不查金额，避免通过合计旁路泄露金额。
-function summary(baseFrom, whereSql, whereParams, amountExpr, canViewPrice) {
+function summary(baseFrom, whereSql, whereParams, amountExpr, canViewPrice, statusCol) {
+  const st = statusCol || 'd.status';
   const amountSql = canViewPrice && amountExpr ? `, COALESCE(SUM(${amountExpr}),0) AS amount` : '';
   const r = db.prepare(`SELECT COUNT(*) AS docs,
-      SUM(CASE WHEN d.status='draft' THEN 1 ELSE 0 END) AS draft,
-      SUM(CASE WHEN d.status='posted' THEN 1 ELSE 0 END) AS posted,
-      SUM(CASE WHEN d.status='voided' THEN 1 ELSE 0 END) AS voided
+      SUM(CASE WHEN ${st}='draft' THEN 1 ELSE 0 END) AS draft,
+      SUM(CASE WHEN ${st}='posted' THEN 1 ELSE 0 END) AS posted,
+      SUM(CASE WHEN ${st}='voided' THEN 1 ELSE 0 END) AS voided
       ${amountSql}
     ${baseFrom} ${whereSql}`).get(...whereParams) || {};
   const out = {

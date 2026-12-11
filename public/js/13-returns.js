@@ -85,7 +85,7 @@ Object.assign(App, {
       const no = this._retPendingDoc;
       this._retPendingDoc = null;
       // 跨模块跳转：按单据真实状态切页签、清掉挡住该行的筛选并翻到该行
-      this.retRevealDoc(no);
+      await this.retRevealDoc(no);
       await this.retSelectDoc(no);
       this.docRowFlash('ret-scroll', 'tr[data-ra="returns"][data-id="' + CSS.escape(String(no)) + '"]');
     } else if (s.sel) {
@@ -367,25 +367,34 @@ Object.assign(App, {
     return rows.filter(Boolean);
   },
 
+  // 跨模块定位才按需拉全量裸数组（主列表现在只有当前页）
+  async retEnsureAllDocs() {
+    if (this._retAllDocs) return this._retAllDocs;
+    try { this._retAllDocs = await this.api('/api/returns/docs?includeHistory=1'); }
+    catch (e) { this._retAllDocs = []; }
+    return this._retAllDocs;
+  },
+
   // 跨模块跳转定位：按单据真实类型对齐下拉，
   // 当前筛选若把该单挡在外面则清掉，并翻到该行所在页
-  retRevealDoc(docNo) {
-    const row = (this._retList || []).find(r => r.doc_no === docNo);
+  async retRevealDoc(docNo) {
+    const all = await this.retEnsureAllDocs();
+    const row = all.find(r => r.doc_no === docNo);
     if (!row) return false;
     const s = this.retState();
     const want = row.sub_type || '';
     s.type = this.retTypeDefs().some(d => d[0] === want) ? want : '';
-    if (!this.retVisibleRows().some(r => r.doc_no === docNo)) {
+    if (!this.retVisibleRows(all).some(r => r.doc_no === docNo)) {
       s.kw = ''; s.from = ''; s.to = ''; s.kpi = ''; s.noOrigin = false;
       this.retRenderFilters();
     }
     const st = this.getTableState('returns');
     st.page = 1;
-    const rows = this.sortData(this.retVisibleRows(), st.sortKey, st.sortDir);
+    const rows = this.sortData(this.retVisibleRows(all), st.sortKey, st.sortDir);
     const idx = rows.findIndex(r => r.doc_no === docNo);
     if (idx >= 0) st.page = Math.floor(idx / st.pageSize) + 1;
     this.retRenderHeadActions();
-    this.retRenderList();
+    await this.retLoadList();
     return true;
   },
 
@@ -396,7 +405,8 @@ Object.assign(App, {
     s.sel = '';
     const st = this.getTableState('returns');
     st.page = 1;
-    this.retCloseInspector().then(reloaded => { if (!reloaded) this.retRenderList(); });
+    // 筛选变化必须重新向后端取数（列表已改为后端分页）
+    this.retCloseInspector().then(() => this.retLoadList());
     this.retRenderHeadActions();
   },
 
@@ -416,7 +426,8 @@ Object.assign(App, {
     s.noOrigin = !!document.getElementById('ret_f_noorigin')?.checked;
     s.sel = '';
     this.getTableState('returns').page = 1;
-    this.retCloseInspector().then(reloaded => { if (!reloaded) this.retRenderList(); });
+    // 筛选变化必须重新向后端取数（列表已改为后端分页）
+    this.retCloseInspector().then(() => this.retLoadList());
   },
 
   retClearFilter() {
@@ -424,7 +435,8 @@ Object.assign(App, {
     s.kw = ''; s.from = ''; s.to = ''; s.kpi = ''; s.sel = ''; s.noOrigin = false; s.type = '';
     this.getTableState('returns').page = 1;
     this.retRenderFilters();
-    this.retCloseInspector().then(reloaded => { if (!reloaded) this.retRenderList(); });
+    // 筛选变化必须重新向后端取数（列表已改为后端分页）
+    this.retCloseInspector().then(() => this.retLoadList());
   },
 
   retSetKpi(kpi) {
@@ -432,30 +444,55 @@ Object.assign(App, {
     s.kpi = s.kpi === kpi ? '' : kpi;
     s.sel = '';
     this.getTableState('returns').page = 1;
-    this.retCloseInspector().then(reloaded => { if (!reloaded) this.retRenderList(); });
+    // 筛选变化必须重新向后端取数（列表已改为后端分页）
+    this.retCloseInspector().then(() => this.retLoadList());
   },
 
-  // 聚合接口按页返回，这里全量拉取后在前端做筛选/排序/分页，与入库模块口径一致。
-  // 分页请求按有界并发发出，避免几千条单据时逐页串行等待导致首屏长时间空白。
-  async retLoadList() {
-    const PAGE = 200;
-    const CONCURRENCY = 4;
+  // 列表查询串：筛选 / 排序 / 分页全部下推后端
+  retListQuery() {
+    const s = this.retState();
+    const st = this.getTableState('returns');
+    const p = new URLSearchParams();
+    p.set('page', String(st.page));
+    p.set('pageSize', String(st.pageSize));
+    p.set('includeHistory', '1');
+    if (s.type) p.set('type', s.type);
+    if (s.kw) p.set('keyword', s.kw);
+    if (s.from) p.set('dateFrom', s.from);
+    if (s.to) p.set('dateTo', s.to);
+    if (s.kpi) p.set('status', s.kpi);
+    if (s.noOrigin) p.set('noOrigin', '1');
+    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
+    return p.toString();
+  },
+
+  async retFetchList() {
+    const st = this.getTableState('returns');
+    const seq = (this._retListSeq || 0) + 1;
+    this._retListSeq = seq;
+    let res;
     try {
-      const first = await this.api('/api/returns/docs?includeHistory=1&page=1&pageSize=' + PAGE);
-      let items = (first.items || []).slice();
-      const totalPages = Number(first.totalPages || 1);
-      for (let start = 2; start <= totalPages; start += CONCURRENCY) {
-        const batch = [];
-        for (let p = start; p < start + CONCURRENCY && p <= totalPages; p++) batch.push(p);
-        const results = await Promise.all(batch.map(p =>
-          this.api('/api/returns/docs?includeHistory=1&page=' + p + '&pageSize=' + PAGE)));
-        results.forEach(r => { items = items.concat(r.items || []); });
-      }
-      this._retList = items;
+      res = await this.api('/api/returns/docs?' + this.retListQuery());
     } catch (e) {
+      if (seq !== this._retListSeq) return;
       this._retList = [];
+      this._retMeta = { total: 0, summary: null, kpiCounts: null };
       this.toast(e.message || this.t('ret_load_failed'), 'error');
+      return;
     }
+    if (seq !== this._retListSeq) return;
+    const total = Number(res.total || 0);
+    const pages = Math.max(1, Math.ceil(total / st.pageSize));
+    if (st.page > pages) { st.page = pages; return this.retFetchList(); }
+    this._retList = res.rows || [];
+    this._retMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
+  },
+
+  async retLoadList() {
+    this._retAllDocs = null; // 跨模块定位用的全量缓存随列表刷新失效
+    await this.retFetchList();
+    this._tableRenderers = this._tableRenderers || {};
+    this._tableRenderers['returns'] = () => this.retLoadList();
     this.retRenderList();
     this.markFresh('returns');
   },
@@ -468,14 +505,16 @@ Object.assign(App, {
     return s.type ? rows.filter(r => r.sub_type === s.type) : rows;
   },
 
-  retVisibleRows() {
+  // 不传 rows 时后端已按筛选条件返回当前页；传 rows（跨模块定位的全量快照）时按旧口径本地过滤
+  retVisibleRows(rows) {
+    if (rows == null) return this._retList || [];
     const s = this.retState();
-    let rows = this.retRowsByType();
-    if (s.kw) rows = this.filterByKeywords(rows, s.kw, ['doc_no', 'sub_type', 'party', 'ref_no', 'handler', 'remarks', 'corrected_by_doc_no']);
-    rows = this.filterByDateRange(rows, 'date', s.from, s.to);
-    if (s.noOrigin) rows = rows.filter(r => r.no_origin);
-    if (s.kpi) rows = rows.filter(r => r.status === s.kpi);
-    return rows;
+    let out = s.type ? rows.filter(r => r.sub_type === s.type) : rows;
+    if (s.kw) out = this.filterByKeywords(out, s.kw, ['doc_no', 'sub_type', 'party', 'ref_no', 'handler', 'remarks', 'corrected_by_doc_no']);
+    out = this.filterByDateRange(out, 'date', s.from, s.to);
+    if (s.noOrigin) out = out.filter(r => r.no_origin);
+    if (s.kpi) out = out.filter(r => r.status === s.kpi);
+    return out;
   },
 
   retHasFilter() {
@@ -526,23 +565,22 @@ Object.assign(App, {
     const s = this.retState();
     const kp = document.getElementById('ret-kpis');
     if (kp) {
-      const rows = this.retRowsByType();
-      kp.innerHTML = this.retKpiDefs().map(([k, label, fn]) =>
-        `<button type="button" class="pu-kpi" aria-pressed="${s.kpi === k}" onclick="App.retSetKpi('${k}')"><small>${label}</small><strong>${rows.filter(fn).length}</strong></button>`
-      ).join('');
+      const counts = (this._retMeta && this._retMeta.kpiCounts) || null;
+      kp.innerHTML = this.retKpiDefs().map(([k, label, fn]) => {
+        const n = counts && counts[k] != null ? counts[k] : (this.retRowsByType().filter(fn).length);
+        return `<button type="button" class="pu-kpi" aria-pressed="${s.kpi === k}" onclick="App.retSetKpi('${k}')"><small>${label}</small><strong>${n}</strong></button>`;
+      }).join('');
     }
 
+    // 后端已按筛选条件返回当前页，不再本地排序/切片
     const rows = this.retVisibleRows();
-    const st = this.getTableState('returns');
-    const sorted = this.sortData(rows, st.sortKey, st.sortDir);
-    const pageData = this.paginate(sorted, st.page, st.pageSize);
     const scroll = document.getElementById('ret-scroll');
     if (scroll) {
-      scroll.innerHTML = sorted.length
-        ? this.retListTable(pageData)
+      scroll.innerHTML = rows.length
+        ? this.retListTable(rows)
         : `<div class="pu-empty">${this.t('pu_no_result')}<br><span class="pu-mu">${this.retHasFilter() ? this.t('pu_no_result_hint') : this.t('ret_empty')}</span></div>`;
     }
-    this.retRenderPager(sorted);
+    this.retRenderPager(rows);
     this.pinPager('ret-pager');
   },
 
@@ -574,16 +612,19 @@ Object.assign(App, {
   },
 
   // 分页条与入库模块完全一致：汇总 → 页码 → 每页 → 上一页/下一页
-  retRenderPager(rows) {
+  retRenderPager() {
     const box = document.getElementById('ret-pager');
     if (!box) return;
-    const sum = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
-    let tot = `${this.t('pu_sum_orders', { n: rows.length })}`
-      + ` · ${this.t('ibd_status_draft')} ${rows.filter(r => r.status === 'draft').length}`
-      + ` · ${this.t('ibd_status_posted')} ${rows.filter(r => r.status === 'posted').length}`
-      + ` · ${this.t('ibd_status_voided')} ${rows.filter(r => r.status === 'voided').length}`;
-    if (rows.length && this.hasField(rows[0], 'total_amount')) tot += ` · ${this.t('ret_amount')} ${this.fmtMoney(sum('total_amount'))}`;
-    box.innerHTML = this.puPagerHtml('returns', rows.length, tot, { selId: 'ret-psz', pgClick: 'retPage', hideEmpty: true });
+    // 计数与金额由后端按当前筛选全集汇总；前端只有当前页
+    const meta = this._retMeta || {};
+    const total = Number(meta.total || 0);
+    const sum = meta.summary || {};
+    let tot = `${this.t('pu_sum_orders', { n: sum.docs != null ? sum.docs : total })}`
+      + ` · ${this.t('ibd_status_draft')} ${sum.draft || 0}`
+      + ` · ${this.t('ibd_status_posted')} ${sum.posted || 0}`
+      + ` · ${this.t('ibd_status_voided')} ${sum.voided || 0}`;
+    if (sum.amount != null) tot += ` · ${this.t('ret_amount')} ${this.fmtMoney(sum.amount)}`;
+    box.innerHTML = this.puPagerHtml('returns', total, tot, { selId: 'ret-psz', pgClick: 'retPage', hideEmpty: true });
     const sel = box.querySelector('#ret-psz');
     if (sel) sel.onchange = () => this.retSetPageSize(sel.value);
   },
@@ -591,14 +632,14 @@ Object.assign(App, {
   retPage(delta) {
     const st = this.getTableState('returns');
     st.page += Number(delta);
-    this.retRenderList();
+    this.retLoadList();
   },
 
   retSetPageSize(v) {
     const st = this.getTableState('returns');
     st.pageSize = this.normalizePageSize(v);
     st.page = 1;
-    this.retRenderList();
+    this.retLoadList();
   },
 
   // 与采购/入库/出库一致：点详情卡以外的区域自动收起；Esc 先关弹层再收详情
@@ -775,7 +816,8 @@ Object.assign(App, {
   },
 
   retBackToList() {
-    this.retCloseInspector().then(reloaded => { if (!reloaded) this.retRenderList(); });
+    // 筛选变化必须重新向后端取数（列表已改为后端分页）
+    this.retCloseInspector().then(() => this.retLoadList());
   },
 
   retSetDt(k) {

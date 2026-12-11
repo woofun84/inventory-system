@@ -7,6 +7,7 @@ const costing = require('../services/costing');
 const { requirePerm } = require('../middleware/auth');
 const { hasGrant } = require('../permissions');
 const { kwClause } = require('../utils/search');
+const { paging, orderBy, listResponse } = require('../utils/doc-list');
 const { clientIp } = require('../utils/client-ip');
 const {
   genStocktakeNo,
@@ -141,24 +142,67 @@ function logAdjVersion(row) {
 
 const roundQty = n => Math.round(Number(n) * 1000000) / 1000000;
 
-// 盘点单列表
-router.get('/api/stocktakes', requirePerm('stocktake', 'view'), (req, res) => {
-  const { status, startDate, endDate, keyword } = req.query;
-  let sql = `SELECT s.*,
+// 盘点单列表：与入库/出库同一套分页范式，不传 pageSize 仍返回全量裸数组。
+const ST_SORT = {
+  stocktake_no: { sql: 's.stocktake_no', type: 'zh' },
+  date: { sql: 's.date', tie: 's.id DESC' },
+  status: { sql: 's.status' },
+  load_scope: { sql: 's.load_scope', type: 'zh' },
+  handler: { sql: 's.handler', type: 'zh' },
+  line_count: { sql: 'line_count' },
+  counted_count: { sql: 'counted_count' },
+  diff_count: { sql: 'diff_count' },
+  remarks: { sql: 's.remarks', type: 'zh' },
+};
+const ST_FROM = 'FROM stocktakes s WHERE 1=1';
+const ST_SELECT = `SELECT s.*,
       (SELECT COUNT(*) FROM stocktake_lines l WHERE l.stocktake_no = s.stocktake_no) AS line_count,
       (SELECT COUNT(*) FROM stocktake_lines l WHERE l.stocktake_no = s.stocktake_no AND l.count_qty IS NOT NULL) AS counted_count,
-      (SELECT COUNT(*) FROM stocktake_lines l WHERE l.stocktake_no = s.stocktake_no AND l.diff_qty IS NOT NULL AND l.diff_qty <> 0) AS diff_count
-    FROM stocktakes s WHERE 1=1`;
-  const params = [];
-  if (status) { sql += " AND s.status=?"; params.push(status); }
-  if (startDate) { sql += " AND s.date>=?"; params.push(startDate); }
-  if (endDate) { sql += " AND s.date<=?"; params.push(endDate); }
-  if (keyword) {
-    const k = kwClause(['s.stocktake_no', 's.handler', 's.remarks', 's.category_filter'], keyword);
-    if (k.sql) { sql += ' AND ' + k.sql; params.push(...k.params); }
+      (SELECT COUNT(*) FROM stocktake_lines l WHERE l.stocktake_no = s.stocktake_no AND l.diff_qty IS NOT NULL AND l.diff_qty <> 0) AS diff_count`;
+
+function stocktakeWhere(q) {
+  const where = [], params = [];
+  if (q.status) { where.push('s.status=?'); params.push(q.status); }
+  if (String(q.diff || '') === '1') {
+    where.push('EXISTS (SELECT 1 FROM stocktake_lines dl WHERE dl.stocktake_no=s.stocktake_no'
+      + ' AND dl.diff_qty IS NOT NULL AND dl.diff_qty <> 0)');
   }
-  sql += " ORDER BY s.date DESC, s.id DESC";
-  res.json(db.prepare(sql).all(...params));
+  if (q.startDate) { where.push('s.date>=?'); params.push(q.startDate); }
+  if (q.endDate) { where.push('s.date<=?'); params.push(q.endDate); }
+  if (q.keyword) {
+    const k = kwClause(['s.stocktake_no', 's.handler', 's.remarks', 's.category_filter', 's.load_scope'], q.keyword, { escape: true });
+    if (k.sql) { where.push('(' + k.sql + ')'); params.push(...k.params); }
+  }
+  return { sql: where.length ? ' AND ' + where.join(' AND ') : '', params };
+}
+
+// 盘点单列表
+router.get('/api/stocktakes', requirePerm('stocktake', 'view'), (req, res) => {
+  const pg = paging(req.query);
+  const where = stocktakeWhere(req.query);
+  const base = `${ST_FROM}${where.sql}`;
+  if (!pg.paged) {
+    return res.json(db.prepare(`${ST_SELECT} ${base} ORDER BY s.date DESC, s.id DESC`).all(...where.params));
+  }
+  const order = orderBy(req.query, ST_SORT, ST_FROM, where.sql, where.params, 's.date DESC, s.id DESC', 's.stocktake_no ASC');
+  const rows = db.prepare(`${ST_SELECT} ${base} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
+    .all(...where.params.concat(order.params, pg.size, pg.offset));
+  const total = Number(db.prepare(`SELECT COUNT(*) AS n ${base}`).get(...where.params).n);
+  // KPI 口径与 stKpiDefs 一致：全部/草稿/已确认/有差异；差异计数按筛选全集，不按本页
+  // diff_count 是子查询别名，必须先在里层投影再统计，不能在同一 SELECT 的 CASE 里引用
+  const kpi = db.prepare(`SELECT COUNT(*) AS docs,
+      SUM(CASE WHEN x.status='draft' THEN 1 ELSE 0 END) AS draft,
+      SUM(CASE WHEN x.status='confirmed' THEN 1 ELSE 0 END) AS confirmed,
+      SUM(CASE WHEN COALESCE(x.diff_count,0)>0 THEN 1 ELSE 0 END) AS diff
+    FROM (${ST_SELECT} ${base}) x`).get(...where.params) || {};
+  const kpiCounts = {
+    '': Number(kpi.docs || 0),
+    draft: Number(kpi.draft || 0),
+    confirmed: Number(kpi.confirmed || 0),
+    diff: Number(kpi.diff || 0),
+  };
+  const sum = { docs: total, draft: kpiCounts.draft, confirmed: kpiCounts.confirmed, diff: kpiCounts.diff };
+  res.json(listResponse(rows, total, pg.page, pg.size, sum, kpiCounts));
 });
 
 // 生成下一个盘点单号（供前端预览）

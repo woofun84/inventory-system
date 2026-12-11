@@ -11,6 +11,7 @@ const express = require('express');
 const db = require('../db');
 const { requirePerm } = require('../middleware/auth');
 const { kwClause } = require('../utils/search');
+const { paging, orderBy, summary, listResponse } = require('../utils/doc-list');
 const {
   getPurchaseReturnOriginOptions,
   getMiscReturnOriginOptions,
@@ -109,42 +110,73 @@ function withDerived(req, row) {
   return out;
 }
 
+// 退货/退库单据列表：筛选分 scope（类型/无原单，KPI 计数用）与 filter（再叠加关键字/日期/状态）。
+// 关键字字段与前端 retVisibleRows 对齐；传 pageSize 才分页，不传仍返回全量裸数组。
+const RET_KW_FIELDS = ['t.doc_no', 't.sub_type', 't.party', 't.ref_no', 't.handler', 't.remarks', 't.corrected_by_doc_no'];
+const RET_SORT = {
+  doc_no: { sql: 't.doc_no', type: 'zh' },
+  date: { sql: 't.date', tie: 't.created_at DESC' },
+  sub_type: { sql: 't.sub_type', type: 'zh' },
+  party: { sql: 't.party', type: 'zh' },
+  ref_no: { sql: 't.ref_no', type: 'zh' },
+  line_count: { sql: 't.line_count' },
+  total_qty: { sql: 't.total_qty' },
+  total_amount: { sql: 't.total_amount' },
+  handler: { sql: 't.handler', type: 'zh' },
+  status: { sql: 't.status' },
+  remarks: { sql: 't.remarks', type: 'zh' },
+};
+const RET_FROM = `FROM (${BASE_SQL}) t WHERE 1=1`;
+
+function returnsWhere(q, subType) {
+  const scope = [], filter = [], pScope = [], pFilter = [];
+  const addBoth = (cond, ...vals) => { scope.push(cond); filter.push(cond); pScope.push(...vals); pFilter.push(...vals); };
+  const addFilter = (cond, ...vals) => { filter.push(cond); pFilter.push(...vals); };
+  if (subType) addBoth('t.sub_type = ?', subType);
+  if (String(q.noOrigin || '') === '1') addBoth('t.no_origin_flag = 1');
+  if (q.status) addFilter('t.status = ?', q.status);
+  else if (!q.keyword && !q.includeHistory) addBoth("t.status <> 'voided'");
+  if (q.dateFrom) addFilter('t.date >= ?', q.dateFrom);
+  if (q.dateTo) addFilter('t.date < ?', q.dateTo + ' 23:59:59');
+  if (q.keyword) {
+    const k = kwClause(RET_KW_FIELDS, q.keyword, { escape: true });
+    if (k.sql) addFilter('(' + k.sql + ')', ...k.params);
+  }
+  const join = (parts, ps) => ({ sql: parts.length ? ' AND ' + parts.join(' AND ') : '', params: ps });
+  return { scope: join(scope, pScope), filter: join(filter, pFilter) };
+}
+
 // 聚合列表：支持 type / status / keyword / 日期区间 / 分页
 router.get('/api/returns/docs', requirePerm('returns', 'view'), (req, res) => {
   const subType = resolveSubType(req.query.type);
   if (subType === null) {
     return res.status(400).json({ error: '无效的退货类型', code: 'INVALID_RETURN_TYPE' });
   }
-  const { status, keyword, dateFrom, dateTo, includeHistory, noOrigin } = req.query;
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const pageSize = Math.min(200, Math.max(1, Number(req.query.pageSize) || 20));
-
-  const where = [];
-  const params = [];
-  if (subType) { where.push('t.sub_type = ?'); params.push(subType); }
-  if (status) { where.push('t.status = ?'); params.push(status); }
-  else if (!keyword && !includeHistory) { where.push("t.status <> 'voided'"); }
-  if (String(noOrigin || '') === '1') { where.push('t.no_origin_flag = 1'); }
-  if (dateFrom) { where.push('t.date >= ?'); params.push(dateFrom); }
-  if (dateTo) { where.push('t.date < ?'); params.push(dateTo + ' 23:59:59'); }
-  if (keyword) {
-    const k = kwClause(['t.doc_no', 't.party', 't.ref_no', 't.handler', 't.remarks'], keyword);
-    if (k.sql) { where.push(k.sql); params.push(...k.params); }
+  const pg = paging(req.query);
+  const where = returnsWhere(req.query, subType);
+  const base = `${RET_FROM}${where.filter.sql}`;
+  if (!pg.paged) {
+    const rows = db.prepare(`SELECT * ${base} ORDER BY t.date DESC, t.created_at DESC`).all(...where.filter.params);
+    return res.json(rows.map(r => withDerived(req, r)));
   }
-  const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-  const total = db.prepare(`SELECT COUNT(*) AS n FROM (${BASE_SQL}) t ${whereSql}`).get(...params).n;
-  const rows = db.prepare(`SELECT * FROM (${BASE_SQL}) t ${whereSql}
-    ORDER BY t.date DESC, t.created_at DESC
-    LIMIT ? OFFSET ?`).all(...params, pageSize, (page - 1) * pageSize);
-
+  const canViewPrice = !!req.canViewPrice;
+  const sortMap = canViewPrice ? RET_SORT : Object.fromEntries(
+    Object.entries(RET_SORT).filter(([k]) => k !== 'total_amount'));
+  const order = orderBy(req.query, sortMap, RET_FROM, where.filter.sql, where.filter.params, 't.date DESC, t.created_at DESC', 't.doc_no ASC');
+  const rows = db.prepare(`SELECT * ${base} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
+    .all(...where.filter.params.concat(order.params, pg.size, pg.offset));
+  const total = Number(db.prepare(`SELECT COUNT(*) AS n ${base}`).get(...where.filter.params).n);
+  const kpi = summary(`${RET_FROM}${where.scope.sql}`, '', where.scope.params, '', false, 't.status');
+  const kpiCounts = { '': kpi.docs, draft: kpi.draft, posted: kpi.posted, voided: kpi.voided };
+  const sum = summary(base, '', where.filter.params, 't.total_amount', canViewPrice, 't.status');
   // withDerived 内部已按 req.canViewPrice 删除 total_amount，这里只负责把 req 传进去
+  const derived = rows.map(r => withDerived(req, r));
   res.json({
-    items: rows.map(r => withDerived(req, r)),
-    total,
-    page,
-    pageSize,
-    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    ...listResponse(derived, total, pg.page, pg.size, sum, kpiCounts),
+    // 兼容旧调用点：原本返回 pageSize / totalPages
+    pageSize: pg.size,
+    totalPages: Math.max(1, Math.ceil(total / pg.size)),
   });
 });
 

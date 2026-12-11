@@ -50,7 +50,7 @@ Object.assign(App, {
     const reveal = this._stRevealDoc;
     if (reveal) {
       this._stRevealDoc = null;
-      this.stRevealDoc(reveal);
+      await this.stRevealDoc(reveal);
     }
     // 进入页面时若有选中的盘点单，强制重取详情，避免复用上次的快照
     if (s.sel) await this.stOpen(s.sel); else this.stRenderInspector();
@@ -100,19 +100,57 @@ Object.assign(App, {
       <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" data-st="dense">${this.t('pu_dense')}</button>`;
   },
 
-  async loadStocktakeList() {
+  // 列表查询串：筛选 / 排序 / 分页全部下推后端
+  stListQuery() {
+    const s = this.stState();
+    const st = this.getTableState('stocktake');
+    const p = new URLSearchParams();
+    p.set('page', String(st.page));
+    p.set('pageSize', String(st.pageSize));
+    if (s.f.kw) p.set('keyword', s.f.kw);
+    if (s.f.from) p.set('startDate', s.f.from);
+    if (s.f.to) p.set('endDate', s.f.to);
+    if (s.kpi === 'draft' || s.kpi === 'confirmed') p.set('status', s.kpi);
+    if (s.kpi === 'diff') p.set('diff', '1');
+    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
+    return p.toString();
+  },
+
+  async stFetchList() {
+    const st = this.getTableState('stocktake');
+    const seq = (this._stListSeq || 0) + 1;
+    this._stListSeq = seq;
+    let res;
     try {
-      this._stList = await this.api('/api/stocktakes');
+      res = await this.api('/api/stocktakes?' + this.stListQuery());
     } catch (e) {
+      if (seq !== this._stListSeq) return;
       this._stList = [];
+      this._stListMeta = { total: 0, summary: null, kpiCounts: null };
       const scroll = document.getElementById('st-scroll');
       if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(e.message)}</div>`;
       const kp = document.getElementById('st-kpis'); if (kp) kp.innerHTML = '';
       const pg = document.getElementById('st-pager'); if (pg) pg.innerHTML = '';
       return;
     }
+    if (seq !== this._stListSeq) return;
+    const total = Number(res.total || 0);
+    const pages = Math.max(1, Math.ceil(total / st.pageSize));
+    if (st.page > pages) { st.page = pages; return this.stFetchList(); }
+    this._stList = res.rows || [];
+    this._stListMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
+  },
+
+  async stRefreshList() {
+    await this.stFetchList();
+    this.stRenderList();
+  },
+
+  async loadStocktakeList() {
+    this._stAllDocs = null;
+    await this.stFetchList();
     this._tableRenderers = this._tableRenderers || {};
-    this._tableRenderers['stocktake'] = () => this.stRenderList();
+    this._tableRenderers['stocktake'] = () => this.stRefreshList();
     this.stRenderList();
     this.markFresh('stocktake');
   },
@@ -137,14 +175,15 @@ Object.assign(App, {
     return this._stList || [];
   },
 
-  // 过滤顺序：关键字（空格 AND）→ 日期区间 → 统计卡片
-  stVisibleRows() {
+  // 不传 rows 时后端已按筛选条件返回当前页；传 rows（跨模块定位的全量快照）时按旧口径本地过滤
+  stVisibleRows(rows) {
+    if (rows == null) return this._stList || [];
     const s = this.stState();
-    let rows = this.stScopeRows();
-    if (s.f.kw) rows = this.filterByKeywords(rows, s.f.kw, ['stocktake_no', 'handler', 'remarks', 'category_filter', 'load_scope']);
-    rows = this.filterByDateRange(rows, 'date', s.f.from, s.f.to);
+    let out = rows;
+    if (s.f.kw) out = this.filterByKeywords(out, s.f.kw, ['stocktake_no', 'handler', 'remarks', 'category_filter', 'load_scope']);
+    out = this.filterByDateRange(out, 'date', s.f.from, s.f.to);
     const def = this.stKpiDefs().find(d => d[0] === s.kpi);
-    return def ? rows.filter(def[2]) : rows;
+    return def ? out.filter(def[2]) : out;
   },
 
   stRenderList() {
@@ -157,6 +196,8 @@ Object.assign(App, {
       hasFilter: () => this.stHasFilter(),
       listTable: rows => this.stListTable(rows),
       renderPager: rows => this.stRenderPager(rows),
+      serverPaged: true,
+      kpiCounts: () => (this._stListMeta && this._stListMeta.kpiCounts) || null,
     });
   },
 
@@ -187,14 +228,18 @@ Object.assign(App, {
     return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
   },
 
-  stRenderPager(rows) {
+  stRenderPager() {
     const box = document.getElementById('st-pager');
     if (!box) return;
-    const tot = `${this.t('pu_sum_orders', { n: rows.length })}`
-      + ` · ${this.t('st_status_draft')} ${rows.filter(r => r.status === 'draft').length}`
-      + ` · ${this.t('st_status_confirmed')} ${rows.filter(r => r.status === 'confirmed').length}`
-      + ` · ${this.t('st_diff')} ${rows.filter(r => Number(r.diff_count) > 0).length}`;
-    box.innerHTML = this.puPagerHtml('stocktake', rows.length, tot, { ns: 'st', hideEmpty: true });
+    // 计数由后端按当前筛选全集汇总；前端只有当前页
+    const meta = this._stListMeta || {};
+    const total = Number(meta.total || 0);
+    const sum = meta.summary || {};
+    const tot = `${this.t('pu_sum_orders', { n: sum.docs != null ? sum.docs : total })}`
+      + ` · ${this.t('st_status_draft')} ${sum.draft || 0}`
+      + ` · ${this.t('st_status_confirmed')} ${sum.confirmed || 0}`
+      + ` · ${this.t('st_diff')} ${sum.diff || 0}`;
+    box.innerHTML = this.puPagerHtml('stocktake', total, tot, { ns: 'st', hideEmpty: true });
   },
 
   // 状态徽标
@@ -616,7 +661,7 @@ Object.assign(App, {
       if (e.target.id === 'st_f_kw') {
         s.f.kw = e.target.value;
         clearTimeout(this._stFilterTimer);
-        this._stFilterTimer = setTimeout(() => { this.getTableState('stocktake').page = 1; this.stRenderList(); }, 250);
+        this._stFilterTimer = setTimeout(() => { this.getTableState('stocktake').page = 1; this.stRefreshList(); }, 250);
       } else if (e.target.id === 'st_lqi') {
         s.lq = e.target.value;
         // 组词过程中不重绘：重绘会重建输入框，导致中文输入法组词被打断
@@ -640,9 +685,9 @@ Object.assign(App, {
       if (this.currentPage !== 'stocktake') return;
       const s = this.stState();
       const st = this.getTableState('stocktake');
-      if (e.target.id === 'st_f_from') { s.f.from = e.target.value; st.page = 1; this.stRenderList(); }
-      else if (e.target.id === 'st_f_to') { s.f.to = e.target.value; st.page = 1; this.stRenderList(); }
-      else if (e.target.id === 'st-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.stRenderList(); }
+      if (e.target.id === 'st_f_from') { s.f.from = e.target.value; st.page = 1; this.stRefreshList(); }
+      else if (e.target.id === 'st_f_to') { s.f.to = e.target.value; st.page = 1; this.stRefreshList(); }
+      else if (e.target.id === 'st-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.stRefreshList(); }
     });
 
     document.addEventListener('keydown', e => {
@@ -665,10 +710,10 @@ Object.assign(App, {
       case 'icl': return this.stCloseInspector();
       case 'wide': s.wide = !s.wide; this.stRenderInspector(); return;
       case 'dt': s.dt = id; this.stRenderInspector(); return;
-      case 'kpi': s.kpi = s.kpi === id ? '' : id; this.getTableState('stocktake').page = 1; this.stRenderList(); return;
-      case 'clr': s.f = { kw: '', from: '', to: '' }; s.kpi = ''; this.getTableState('stocktake').page = 1; this.stRenderFilters(); this.stRenderList(); return;
+      case 'kpi': s.kpi = s.kpi === id ? '' : id; this.getTableState('stocktake').page = 1; this.stRefreshList(); return;
+      case 'clr': s.f = { kw: '', from: '', to: '' }; s.kpi = ''; this.getTableState('stocktake').page = 1; this.stRenderFilters(); this.stRefreshList(); return;
       case 'dense': s.dense = !s.dense; document.getElementById('st-root').classList.toggle('st-dense', s.dense); if (el) el.setAttribute('aria-pressed', String(s.dense)); return;
-      case 'pg': this.getTableState('stocktake').page += Number(id); this.stRenderList(); return;
+      case 'pg': this.getTableState('stocktake').page += Number(id); this.stRefreshList(); return;
       case 'ex': { const k = String(id); if (s.ex.has(k)) s.ex.delete(k); else s.ex.add(k); this.stRenderLinesBody(); return; }
       case 'new': return this.newStocktake();
       case 'only-un': s.onlyUn = !s.onlyUn; this.stRenderInspector(); return;
@@ -1184,22 +1229,31 @@ Object.assign(App, {
     await this.gotoPage('stocktake');
   },
 
+  // 跨模块定位才按需拉全量裸数组（主列表现在只有当前页）
+  async stEnsureAllDocs() {
+    if (this._stAllDocs) return this._stAllDocs;
+    try { this._stAllDocs = await this.api('/api/stocktakes'); }
+    catch (e) { this._stAllDocs = []; }
+    return this._stAllDocs;
+  },
+
   // 按单据真实状态把行定位到列表：必要时清掉挡住该行的筛选 → 翻到该行所在页
-  stRevealDoc(no) {
-    const row = (this._stList || []).find(r => r.stocktake_no === no);
+  async stRevealDoc(no) {
+    const all = await this.stEnsureAllDocs();
+    const row = all.find(r => r.stocktake_no === no);
     if (!row) return false;
     const s = this.stState();
-    if (!this.stVisibleRows().some(r => r.stocktake_no === no)) {
+    if (!this.stVisibleRows(all).some(r => r.stocktake_no === no)) {
       s.f = { kw: '', from: '', to: '' };
       s.kpi = '';
       this.stRenderFilters();
     }
     const st = this.getTableState('stocktake');
     st.page = 1;
-    const rows = this.sortData(this.stVisibleRows(), st.sortKey, st.sortDir);
+    const rows = this.sortData(this.stVisibleRows(all), st.sortKey, st.sortDir);
     const idx = rows.findIndex(r => r.stocktake_no === no);
     if (idx >= 0) st.page = Math.floor(idx / st.pageSize) + 1;
-    this.stRenderList();
+    await this.stRefreshList();
     return true;
   },
 
