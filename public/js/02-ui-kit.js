@@ -211,6 +211,151 @@ Object.assign(App, {
     return this.badgeHtml(cls, kind === 'pu_order' ? this.t('pu_status_posted') : this.docEsc(status));
   },
 
+  // ========== 列显隐（偏好存浏览器本地，按「表 ID + 页签」隔离） ==========
+  // 存储结构：localStorage.wms_column_pref = { 'inbound': ['remarks'], 'purchase:orders': [...] }
+  // 只记「被隐藏的 key」：以后新增列默认显示；权限不允许的列（c[4]===false）永不出现在菜单里。
+  COL_PREF_KEY: 'wms_column_pref',
+
+  columnPrefHidden(key) {
+    if (this._colMemPref && Object.prototype.hasOwnProperty.call(this._colMemPref, key)) return this._colMemPref[key];
+    try {
+      const all = JSON.parse(localStorage.getItem(this.COL_PREF_KEY) || '{}');
+      return Array.isArray(all[key]) ? all[key].filter(k => typeof k === 'string') : [];
+    } catch (_) { return []; }
+  },
+
+  columnPrefWrite(key, hidden) {
+    try {
+      const all = JSON.parse(localStorage.getItem(this.COL_PREF_KEY) || '{}');
+      if (hidden.length) all[key] = hidden; else delete all[key];
+      localStorage.setItem(this.COL_PREF_KEY, JSON.stringify(all));
+    } catch (_) {
+      // 隐私模式等 storage 不可用时退化成内存偏好，本次会话内仍然有效
+      this._colMemPref = this._colMemPref || {};
+      if (hidden.length) this._colMemPref[key] = hidden; else delete this._colMemPref[key];
+    }
+  },
+
+  // cols 元素约定：[key, labelhtml, renderFn, align, visible?]
+  // visible===false 表示当前用户无权查看（金额列等），不参与显隐切换
+  visibleCols(key, cols) {
+    const allowed = (cols || []).filter(c => c && c[4] !== false);
+    const hidden = new Set(this.columnPrefHidden(key));
+    const shown = allowed.filter(c => !hidden.has(c[0]));
+    // 全隐藏时退回全部：避免出现没有数据列的空表
+    return shown.length ? shown : allowed;
+  },
+
+  mountColumnPicker(ns, key, cols) {
+    const box = document.getElementById(`${ns}-head-actions`);
+    if (!box || !key) return;
+    let btn = box.querySelector(':scope > [data-col-toggle]');
+    if (!btn) {
+      box.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-outline btn-sm pu-col-btn" data-col-toggle="1" aria-haspopup="true" aria-expanded="false" title="${this.docEsc(this.t('col_title'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg><span>${this.docEsc(this.t('col_btn'))}</span></button>`);
+      btn = box.querySelector(':scope > [data-col-toggle]');
+    }
+    btn.dataset.colKey = key;
+    this._colPickerDefs = this._colPickerDefs || {};
+    this._colPickerDefs[key] = cols || [];
+    // 菜单打开时跟随列表刷新（切页签、语言切换、权限变化）
+    if (this._colMenu && !this._colMenu.hidden && this._colMenu.dataset.colKey === key) this.renderColumnMenu();
+  },
+
+  initColumnPicker() {
+    if (this._colPickerReady) return;
+    this._colPickerReady = true;
+    document.addEventListener('click', e => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const btn = t.closest('[data-col-toggle]');
+      if (btn) { e.preventDefault(); this.toggleColumnMenu(btn); return; }
+      if (this._colMenu && !this._colMenu.hidden) {
+        const item = t.closest('[data-col-item]');
+        if (item && this._colMenu.contains(item)) {
+          this.toggleColumn(this._colMenu.dataset.colKey, item.getAttribute('data-col-item'), item.checked);
+          return;
+        }
+        if (t.closest('[data-col-reset]')) { e.preventDefault(); this.resetColumns(); return; }
+        if (!this._colMenu.contains(t)) this.closeColumnMenu();
+      }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') this.closeColumnMenu(); });
+    window.addEventListener('resize', () => this.closeColumnMenu());
+  },
+
+  toggleColumnMenu(btn) {
+    const key = btn.dataset.colKey || '';
+    if (this._colMenu && !this._colMenu.hidden && this._colMenu.dataset.colKey === key) {
+      this.closeColumnMenu(); return;
+    }
+    this.closeColumnMenu();
+    this._colAnchor = btn;
+    document.body.insertAdjacentHTML('beforeend', `<div class="pu-col-menu" id="pu-col-menu" data-col-key="${this.docEsc(key)}" role="dialog" aria-label="${this.docEsc(this.t('col_title'))}"></div>`);
+    this._colMenu = document.getElementById('pu-col-menu');
+    btn.setAttribute('aria-expanded', 'true');
+    this.renderColumnMenu();
+  },
+
+  renderColumnMenu() {
+    if (!this._colMenu || !this._colAnchor) return;
+    const key = this._colMenu.dataset.colKey;
+    const cols = ((this._colPickerDefs || {})[key] || []).filter(c => c && c[4] !== false);
+    const hidden = new Set(this.columnPrefHidden(key));
+    this._colMenu.innerHTML = `<div class="pu-col-menu-h">${this.docEsc(this.t('col_title'))}</div>
+      <div class="pu-col-menu-l">${cols.map(c =>
+        `<label class="pu-col-menu-item"><input type="checkbox" data-col-item="${this.docEsc(c[0])}"${hidden.has(c[0]) ? '' : ' checked'}><span>${c[1]}</span></label>`
+      ).join('')}</div>
+      <div class="pu-col-menu-f"><button type="button" class="btn btn-outline btn-sm" data-col-reset="1">${this.docEsc(this.t('col_reset'))}</button></div>`;
+    this.positionColumnMenu(this._colAnchor);
+  },
+
+  positionColumnMenu(btn) {
+    if (!this._colMenu || !btn) return;
+    const r = btn.getBoundingClientRect();
+    const m = this._colMenu;
+    const w = m.offsetWidth || 220;
+    const h = m.offsetHeight || 240;
+    let left = r.right - w;
+    if (left < 8) left = 8;
+    if (left + w > window.innerWidth - 8) left = window.innerWidth - w - 8;
+    const below = window.innerHeight - r.bottom - 8;
+    m.style.left = `${Math.round(left)}px`;
+    m.style.top = `${Math.round(below >= h ? r.bottom + 6 : Math.max(8, r.top - h - 6))}px`;
+  },
+
+  toggleColumn(key, colKey, checked) {
+    if (!key) return;
+    const cols = ((this._colPickerDefs || {})[key] || []).filter(c => c && c[4] !== false);
+    const hidden = new Set(this.columnPrefHidden(key));
+    if (checked) hidden.delete(colKey); else hidden.add(colKey);
+    if (!cols.length || cols.every(c => hidden.has(c[0]))) {
+      this.toast(this.t('col_at_least_one'), 'error');
+      this.renderColumnMenu();
+      return;
+    }
+    this.columnPrefWrite(key, Array.from(hidden));
+    this.rerenderColumnTable(key);
+    this.renderColumnMenu();
+  },
+
+  resetColumns() {
+    const key = this._colMenu && this._colMenu.dataset.colKey;
+    if (!key) return;
+    this.columnPrefWrite(key, []);
+    this.closeColumnMenu();
+    this.rerenderColumnTable(key);
+  },
+
+  rerenderColumnTable(key) {
+    const tableId = String(key).split(':')[0];
+    if (this._tableRenderers && this._tableRenderers[tableId]) this._tableRenderers[tableId]();
+  },
+
+  closeColumnMenu() {
+    if (this._colMenu) { this._colMenu.remove(); this._colMenu = null; }
+    if (this._colAnchor) { this._colAnchor.setAttribute('aria-expanded', 'false'); this._colAnchor = null; }
+  },
+
   // 生成可排序的表头：align=true/'right' 数字列右对齐，'center' 状态/类型/操作列居中，
   // 其余（文本、日期时间）左对齐，与数据单元格保持同一套规则
   sortTh(label, key, tableId, align) {
@@ -260,7 +405,8 @@ Object.assign(App, {
   // 流水线本身不再复制四份；kpiRows 必须保留各模块原来的调用顺序与数据源。
   renderList(cfg) {
     const { ns, tableId, state, kpiDefs, kpiRows, visibleRows, hasFilter,
-      listTable, renderPager, kpiExtraClass, pagerId, serverPaged, kpiCounts } = cfg;
+      listTable, renderPager, kpiExtraClass, pagerId, serverPaged, kpiCounts,
+      columnKey, columnCols } = cfg;
     const s = state();
     const kp = document.getElementById(`${ns}-kpis`);
     if (kp) {
@@ -272,6 +418,8 @@ Object.assign(App, {
       }).join('');
     }
     const rows = visibleRows();
+    // 列显隐按钮挂在工具栏主操作区；列定义由模块提供（与表格渲染共用同一份）
+    if (columnKey && columnCols) this.mountColumnPicker(ns, columnKey, columnCols(rows));
     const st = this.getTableState(tableId);
     // serverPaged：接口已按筛选/排序返回当前页，前端不再二次排序和切片
     const sorted = serverPaged ? rows : this.sortData(rows, st.sortKey, st.sortDir);

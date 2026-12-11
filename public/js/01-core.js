@@ -265,6 +265,8 @@ const App = {
     this.initGlobalShortcuts();
     // 列表行 ↑↓ / Enter 键盘导航（四个单据列表统一）
     this.initRowNav();
+    // 列表列显隐菜单（四个单据列表统一）
+    this.initColumnPicker();
     this._lastHash = location.hash;
     // hashchange 与草稿恢复必须在 force 分支之前注册：
     // 强制改密用户改密成功后，前进/后退才能正常触发路由重渲染、草稿才能恢复
@@ -303,7 +305,7 @@ const App = {
       const insp = split.querySelector(':scope > .pu-insp:not([hidden])');
       if (!insp) return;
       // 白名单：列表内的操作不触发关闭（点击表格行是打开新详情、不是关闭遮罩）
-      const allow = '.pu-row, tbody tr, .pu-toolbar, .pu-kpi, .pu-pager, .pu-pager *, th, .cell-code, .q-row, .table-wrap, .pu-list, .pu-head-actions, .pu-daterange, .pu-search';
+      const allow = '.pu-row, tbody tr, .pu-toolbar, .pu-kpi, .pu-pager, .pu-pager *, th, .cell-code, .q-row, .table-wrap, .pu-list, .pu-head-actions, .pu-daterange, .pu-search, .pu-col-menu';
       if (e.target.closest(allow)) return;
       if (insp.contains(e.target)) return; // 点在抽屉内部 → 不关闭
       split.classList.remove('open', 'wide', 'has-doc', 'doc-wide');

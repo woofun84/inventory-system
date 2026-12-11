@@ -229,15 +229,15 @@ Object.assign(App, {
       renderPager: rows => this.ibRenderPager(rows),
       serverPaged: true,
       kpiCounts: () => (this._ibListMeta && this._ibListMeta.kpiCounts) || null,
+      columnKey: 'inbound',
+      columnCols: rows => this.ibListCols(rows),
     });
   },
 
-  ibListTable(pageData) {
+  ibListCols(pageData) {
     // 金额列：以接口是否下发 total_amount 为准
     const vp = pageData.length > 0 ? this.hasField(pageData[0], 'total_amount') : this.canViewPrice();
-    const sel = this.ibState().sel;
-    const tid = 'inbound';
-    const cols = [
+    return [
       ['doc_no', this.t('ibd_no'), r => this.docNoCellHtml(r, 'data-ib="open"')],
       ['date', this.t('ibd_date'), r => this.fmtDocDate(r.date, r.created_at, r.confirmed_at)],
       ['txn_type', this.t('ibd_type'), r => this.ibTypeBadge(r.txn_type), 'center'],
@@ -249,7 +249,12 @@ Object.assign(App, {
       ['status', this.t('ibd_status'), r => this.ibdStatusBadge(r.status), 'center'],
       ['remarks', this.t('ibd_remarks'), r => this.cellClip(r.remarks)],
     ];
-    const shown = cols.filter(c => c[4] !== false);
+  },
+
+  ibListTable(pageData) {
+    const sel = this.ibState().sel;
+    const tid = 'inbound';
+    const shown = this.visibleCols('inbound', this.ibListCols(pageData));
     const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = sel === r.doc_no;

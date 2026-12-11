@@ -198,15 +198,15 @@ Object.assign(App, {
       renderPager: rows => this.obRenderPager(rows),
       serverPaged: true,
       kpiCounts: () => (this._obListMeta && this._obListMeta.kpiCounts) || null,
+      columnKey: 'outbound',
+      columnCols: rows => this.obListCols(rows),
     });
   },
 
-  obListTable(pageData) {
+  obListCols(pageData) {
     // 金额列：以接口是否下发 total_amount 为准
     const vp = pageData.length > 0 ? this.hasField(pageData[0], 'total_amount') : this.canViewPrice();
-    const sel = this.obState().sel;
-    const tid = 'outbound';
-    const cols = [
+    return [
       ['doc_no', this.t('obd_no'), r => this.docNoCellHtml(r, 'data-ob="open"')],
       ['date', this.t('obd_date'), r => this.fmtDocDate(r.date, r.created_at, r.confirmed_at)],
       ['txn_type', this.t('obd_type'), r => this.obTypeBadge(r.txn_type)
@@ -219,7 +219,12 @@ Object.assign(App, {
       ['status', this.t('obd_status'), r => this.obdStatusBadge(r.status), 'center'],
       ['remarks', this.t('obd_remarks'), r => this.cellClip(r.remarks)],
     ];
-    const shown = cols.filter(c => c[4] !== false);
+  },
+
+  obListTable(pageData) {
+    const sel = this.obState().sel;
+    const tid = 'outbound';
+    const shown = this.visibleCols('outbound', this.obListCols(pageData));
     const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = sel === r.doc_no;

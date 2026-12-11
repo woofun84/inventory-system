@@ -198,13 +198,13 @@ Object.assign(App, {
       renderPager: rows => this.stRenderPager(rows),
       serverPaged: true,
       kpiCounts: () => (this._stListMeta && this._stListMeta.kpiCounts) || null,
+      columnKey: 'stocktake',
+      columnCols: rows => this.stListCols(rows),
     });
   },
 
-  stListTable(pageData) {
-    const sel = this.stState().sel;
-    const tid = 'stocktake';
-    const cols = [
+  stListCols() {
+    return [
       ['stocktake_no', this.t('st_no'), r =>
         `<button type="button" class="pu-lk" data-st="open" data-id="${this.docEsc(r.stocktake_no)}">${this.docEsc(r.stocktake_no)}</button>`],
       ['date', this.t('adj_date'), r => this.fmtDocDate(r.date, r.created_at, r.confirmed_at)],
@@ -218,7 +218,12 @@ Object.assign(App, {
         : `<span class="pu-mu">0</span>`, true],
       ['remarks', this.t('st_remark'), r => this.cellClip(r.remarks)],
     ];
-    const shown = cols.filter(c => c[4] !== false);
+  },
+
+  stListTable(pageData) {
+    const sel = this.stState().sel;
+    const tid = 'stocktake';
+    const shown = this.visibleCols('stocktake', this.stListCols());
     const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = sel === r.stocktake_no;

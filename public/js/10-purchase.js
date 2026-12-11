@@ -308,18 +308,20 @@ Object.assign(App, {
       // 三个页签都改后端分页：筛选 / KPI / 排序 / 页码全部下推，前端不再二次切片
       serverPaged: true,
       kpiCounts: () => (this._puMeta && this._puMeta.kpiCounts) || null,
+      // 三个页签列不同，偏好按页签隔离，避免隐藏采购单的列把合同/明细也一起藏掉
+      columnKey: 'purchase:' + s.tab,
+      columnCols: rows => this.puListCols(rows),
     });
   },
 
   puHasFilter() { const s = this.puState(); return !!(s.f.kw || s.f.from || s.f.to || s.kpi); },
 
-  puListTable(pageData) {
+  puListCols(pageData) {
     const s = this.puState();
     // 金额/到货率列：以接口是否下发对应字段为准（空列表时退回角色判断，避免表头闪变）
     const vp = pageData.length > 0 ? this.hasField(pageData[0], 'order_amount') : this.canViewPrice();
     const showContractAmount = pageData.length > 0 ? this.hasField(pageData[0], 'amount') : this.canViewPrice();
     const showRate = pageData.length > 0 ? this.hasField(pageData[0], 'receive_rate') : this.canViewPrice();
-    const tid = 'purchase';
     let cols;
     if (s.tab === 'orders') {
       cols = [
@@ -359,7 +361,13 @@ Object.assign(App, {
         ['overdue_days', this.t('pu_overdue'), r => r.overdue_days || '', true],
       ];
     }
-    const shown = cols.filter(c => c[4] !== false);
+    return cols;
+  },
+
+  puListTable(pageData) {
+    const s = this.puState();
+    const tid = 'purchase';
+    const shown = this.visibleCols('purchase:' + s.tab, this.puListCols(pageData));
     const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const sid = this.puRowIdKey();
     const body = pageData.map(r => {

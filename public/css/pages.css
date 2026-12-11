@@ -712,6 +712,23 @@
 /* --- 主操作区（筛选栏公共定义见上方「公共筛选栏」段） --- */
 .pu-head-actions { margin-left: auto; display: flex; gap: var(--space-2); }
 
+/* 列显隐菜单：fixed 定位，避免被 .page-body / .data-scroll 的 overflow 裁切。
+   偏好只存被隐藏的列 key（localStorage.wms_column_pref），权限列不在菜单中出现。 */
+.pu-col-btn { display: inline-flex; align-items: center; gap: var(--space-1_5); white-space: nowrap; }
+.pu-col-btn svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.pu-col-menu {
+  position: fixed; z-index: 1300; width: 220px;
+  display: flex; flex-direction: column; padding: var(--space-2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--card-bg); color: var(--text); box-shadow: var(--shadow-popover);
+}
+.pu-col-menu-h { padding: 2px 4px var(--space-2); color: var(--text-muted); font-size: var(--fs-xs); font-weight: 700; }
+.pu-col-menu-l { display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+.pu-col-menu-item { display: flex; align-items: center; gap: var(--space-2); padding: 5px 4px; border-radius: var(--radius-sm); font-size: var(--fs-sm); cursor: pointer; }
+.pu-col-menu-item:hover { background: var(--table-row-hover); }
+.pu-col-menu-item input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.pu-col-menu-f { display: flex; justify-content: flex-end; margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+
 /* 单据列表工具栏（入库/出库/盘点/退货/采购共用，2026-12-08 统一）：
    筛选区内部换行，主操作按钮固定贴右不换行。
    桌面端 .pu-filter-inner 原本是 display:contents（子项直接摊平进 .pu-toolbar），
