@@ -118,6 +118,9 @@
 /* ===== 移动端触控热区：视觉尺寸保持不变，命中区统一 ≥44×44px ===== */
 /* 注：分页器数字按钮密集，保持 26px 紧凑；select 仍需 44px 命中区 */
 @media (max-width: 640px) {
+  /* 移动端直接抬升统一令牌，所有引用 --control-h 的按钮/输入/下拉/日期区间一起到 44px。
+     只给部分控件加 min-height 会让同一行出现 34 / 44 两种高度（工具栏换行后尤其明显）。 */
+  :root { --control-h: 44px; }
   .btn, .tool-btn, .nav-toggle, .nav-item,
   .pu-pager select, .st-load-tab, .pu-viewtab, .pu-dtab, .pu-chip,
   .pu-kpi, .q-an-class > button, .modal-close, .modal-max-btn,
@@ -470,6 +473,10 @@
 @media (max-width: 640px) {
   .audit-toolbar .pu-filter-actions > .btn,
   .audit-toolbar-actions > .btn { min-height: 44px; }
+  /* 操作按钮组允许在超窄屏内部换行：只给 flex-wrap 不够，
+     父容器默认被内容撑宽，必须同时限制 max-width 才会真正折行 */
+  .pu-head-actions { max-width: 100%; }
+  .audit-toolbar-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 }
 .pu-filter-inner { display: contents; }
 .pu-search { position: relative; flex: 1 1 280px; min-width: 200px; }
@@ -506,7 +513,7 @@
   border-color: transparent !important;
 }
 /* 弹层内搜索框：与公共筛选栏 .pu-search input 同一套视觉，避免原生裸 input 被压扁 */
-.st-load-search { width: 100%; height: 34px; padding: 0 var(--space-3); margin-bottom: 10px; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
+.st-load-search { width: 100%; height: var(--control-h); padding: 0 var(--space-3); margin-bottom: 10px; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
 .st-load-search:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
 
 /* 盘点页：密度、新建盘点单范围窗口（全盘 / 按类别 / 按物料盘点）、已选物料芯片 */
@@ -523,9 +530,9 @@
 .st-load-cat-item input { cursor: pointer; }
 /* 新建盘点 · 按物料盘点 / 追加物料：搜索框（共用即时候选面板）+ 已选列表；行多时区域内滚动，不撑出弹窗 */
 .st-new-mat-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: 8px; }
-.st-new-mat-filter select { min-width: 150px; height: 34px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-family: inherit; font-size: var(--fs-sm); }
+.st-new-mat-filter select { min-width: 150px; height: var(--control-h); padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-family: inherit; font-size: var(--fs-sm); }
 .st-new-mat-search { flex: 1 1 220px; display: flex; min-width: 180px; }
-.st-new-mat-search input { flex: 1 1 auto; width: 100%; height: 34px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-family: inherit; font-size: var(--fs-sm); }
+.st-new-mat-search input { flex: 1 1 auto; width: 100%; height: var(--control-h); box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-family: inherit; font-size: var(--fs-sm); }
 .st-new-mat-search input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
 .st-new-mat-filter .st-load-stat { margin-top: 0; }
 .st-new-rows { max-height: 300px; overflow: auto; margin-bottom: 10px; }
@@ -628,7 +635,7 @@
 #q-root .q-gsearch { position: relative; flex: 0 0 300px; max-width: 340px; margin-left: auto; padding-bottom: 5px; }
 #q-root .q-gsearch .pu-search { width: 100%; }
 #q-root .q-gsearch .pu-search input {
-  height: 34px;
+  height: var(--control-h);
   padding-left: 62px;
   border-radius: 999px;
   background: var(--bg-muted);
@@ -1023,14 +1030,45 @@ button.pu-kpi { cursor: pointer; }
 
 /* --- 详情栏内部 --- */
 .pu-insp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-2_5) var(--space-2) var(--space-4); }
-.pu-insp-head h2 { font-size: var(--fs-lg); font-weight: 700; margin: 0 0 var(--space-1); font-family: inherit; }
+.pu-insp-head h2 { font-size: var(--fs-lg); font-weight: 700; margin: 0 0 var(--space-1); font-family: inherit; letter-spacing: -.01em; }
 .pu-insp-head small { color: var(--text-muted); font-size: var(--fs-xs); }
+/* 单据类型 = 详情卡的「分类章」：小号 + 加重 + 拉开字距 + 主色竖条。
+   原先它和 meta 里的字段标签同为 12px 灰字，读起来分不清「单据是什么」和「字段是什么」。
+   这里把它抬成 eyebrow（11px / 600 / 主色 / 字距），字段标签退成 11px 常规浅灰，形成两级。
+   :has(+ h2) 只命中「类型在上、单号在下」的入库/出库/采购/退货/盘点，
+   查询中心那种「单号在上、类型·日期在下」的副标题结构不受影响。 */
+.pu-insp-head small:has(+ h2) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: var(--primary);
+  font-size: var(--fs-xxs);
+  font-weight: 600;
+  letter-spacing: .08em;
+  line-height: 1.4;
+}
+.pu-insp-head small:has(+ h2)::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 10px;
+  border-radius: 1px;
+  background: currentColor;
+}
 /* 详情上一条/下一条：与右侧两个图标按钮同排同一高度，靠 prev/next 的小箭头表达，
    激活态用主色浅底，禁用态直接灰掉，不占位也不抢标题的视线。 */
 .pu-insp-head > div:last-child { display: flex; align-items: center; gap: var(--space-1_5); }
 /* 详情卡头部按钮统一到 --control-h：与下方子页签 pu-dtab 同高，
    避免 28 / 34 / 35 三种不同高度在同一头部出现 */
-.pu-insp-head > div:last-child > .btn,
+.pu-insp-head > div:last-child > .btn {
+  height: var(--control-h);
+  min-height: var(--control-h);
+  box-sizing: border-box;
+}
+/* 上一条/下一条是「一个带边框的分段控件」，不是两个独立按钮：
+   外框高度 = --control-h，内部按钮用 100% 贴合内容区（扣除 1px 边框），
+   不能直接给按钮设 44px，否则会溢出边框、看起来比右侧图标按钮更高。 */
 .pu-docnav {
   display: inline-flex;
   align-items: stretch;
@@ -1042,7 +1080,7 @@ button.pu-kpi { cursor: pointer; }
   min-height: var(--control-h);
   box-sizing: border-box;
 }
-.pu-docnav-btn { width: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; height: var(--control-h); box-sizing: border-box; }
+.pu-docnav-btn { width: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; height: 100%; box-sizing: border-box; }
 /* 图标按钮用 8px 左右内边距即可，给标题多留 16px，避免单据号被挤到折行；
    手机端恢复 44px 触控热区。 */
 .pu-insp-head > div:last-child > .btn { padding-inline: var(--space-2); }
@@ -1065,13 +1103,12 @@ button.pu-kpi { cursor: pointer; }
 }
 /* ≤640 全局把 .btn 命中区抬到 44px，翻页组同步放大，避免一组按钮两种高度 */
 @media (max-width: 640px) {
-  .pu-docnav { height: 44px; }
   .pu-docnav-btn { width: 34px; font-size: 18px; }
   .pu-docnav-pos { min-width: 44px; }
 }
-.pu-insp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-4); margin: 0 var(--space-4) var(--space-3); }
+.pu-insp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-4); margin: 0 var(--space-4) var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .pu-insp-meta div { display: flex; flex-direction: column; min-width: 0; }
-.pu-insp-meta dt { color: var(--text-muted); font-size: var(--fs-xs); }
+.pu-insp-meta dt { color: var(--text-muted); font-size: var(--fs-xxs); font-weight: 500; letter-spacing: .02em; }
 .pu-insp-meta dd { margin: 0; font-weight: 600; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .pu-prog-wrap { padding: 0 var(--space-4) var(--space-3); }
 .pu-rate-row { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-sm); }
@@ -1322,7 +1359,7 @@ button.pu-kpi { cursor: pointer; }
 /* 明细物料筛选条：类别下拉 + 编码/名称/规格/品牌 模糊筛选 */
 .pu-matfilter { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .pu-matfilter label { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--fs-sm); color: var(--text-muted); }
-.pu-matfilter select, .pu-matfilter input { height: 34px; padding: 5px var(--space-2); box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
+.pu-matfilter select, .pu-matfilter input { height: var(--control-h); padding: 0 var(--space-2); box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
 /* 编辑页搜索框：跟随行宽自适应（360–840px），既放得下较长物料名，也不把后面的列挤走 */
 .pu-matfilter > input { flex: 1 1 auto; width: auto; min-width: 360px; max-width: 840px; }
 .pu-matfilter select:focus, .pu-matfilter input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }

@@ -83,7 +83,7 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allo
 
 /* 标签/复选框行内包装 */
 .u-label-inline { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-.u-label-inline-gap6 { display: inline-flex; align-items: center; gap: 6px; height: 34px; font-size: var(--fs-sm); white-space: nowrap; color: var(--text); }
+.u-label-inline-gap6 { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h); font-size: var(--fs-sm); white-space: nowrap; color: var(--text); }
 
 /* pu-daterange 内嵌 select：透明无底无边 */
 .u-select-transparent { border: 0; background: transparent; color: var(--text); font-size: var(--fs-sm); min-width: 0; }

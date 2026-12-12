@@ -260,9 +260,9 @@ Object.assign(App, {
     const sid = `q_${prefix}_scope`, box = `q_${prefix}_custom`;
     const fid = `q_${prefix}_from`, tid = `q_${prefix}_to`;
     // 数字框用内联样式，避免为两个板块新增 CSS 类（check-unused 零引用阻断）
-    const ipt = 'style="width:58px;height:34px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card-bg);color:var(--text);font-size:var(--fs-sm)"';
+    const ipt = 'style="width:58px;height:var(--control-h);padding:0 6px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card-bg);color:var(--text);font-size:var(--fs-sm)"';
     return `<label class="u-label-inline-gap6" for="${sid}">${this.t('q_print_scope')}</label>
-      <select class="u-select-transparent" id="${sid}" style="min-width:78px;height:34px" onchange="${onChange}">
+      <select class="u-select-transparent" id="${sid}" style="min-width:78px;height:var(--control-h)" onchange="${onChange}">
         <option value="all">${this.t('stock_all')}</option>
         <option value="page">${this.t('q_scope_page')}</option>
         <option value="custom">${this.t('q_scope_custom')}</option>
