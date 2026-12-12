@@ -95,6 +95,7 @@ const I18N = {
     q_loading: '加载中…', q_no_data: '暂无数据',
     q_qty: '数量', q_direction: '方向',
     q_tab_info: '基本信息', q_tab_flow: '库存流水', q_flow_status: '流水状态',
+    q_batch_material: '物料', q_batch_receiver: '领用人',
     q_view_all_count: '查看全部（共 {n} 条）',
     q_dir_in: '入库', q_dir_out: '出库', q_dir_adj: '调整',
     ledger_start: '起始日期', ledger_end: '截止日期',

@@ -92,6 +92,7 @@ I18N.en = {
     q_loading: 'Loading…', q_no_data: 'No data',
     q_qty: 'Qty', q_direction: 'Direction',
     q_tab_info: 'Overview', q_tab_flow: 'Stock Flow', q_flow_status: 'Flow Status',
+    q_batch_material: 'Material', q_batch_receiver: 'Receiver',
     q_view_all_count: 'View all ({n})',
     q_dir_in: 'In', q_dir_out: 'Out', q_dir_adj: 'Adjust',
     ledger_start: 'Start date', ledger_end: 'End date',

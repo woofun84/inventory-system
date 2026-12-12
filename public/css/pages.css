@@ -121,11 +121,6 @@
   /* 移动端直接抬升统一令牌，所有引用 --control-h 的按钮/输入/下拉/日期区间一起到 44px。
      只给部分控件加 min-height 会让同一行出现 34 / 44 两种高度（工具栏换行后尤其明显）。 */
   :root { --control-h: 44px; }
-  /* 详情头：按钮组（上一条/下一条 + 展开 + 关闭）换到标题上方一行右对齐。
-     原先与标题并排，390px 下右列吃掉 216px，单号被挤成「GRN-202612- / 0003」两行。 */
-  .pu-insp-head { flex-wrap: wrap; row-gap: var(--space-2); }
-  .pu-insp-head > div:last-child { order: -1; flex: 1 1 100%; justify-content: flex-end; }
-  .pu-insp-head > div:first-child { flex: 1 1 100%; min-width: 0; }
   .btn, .tool-btn, .nav-toggle, .nav-item,
   .pu-pager select, .st-load-tab, .pu-viewtab, .pu-dtab, .pu-chip,
   .pu-kpi, .q-an-class > button, .modal-close, .modal-max-btn,
@@ -1437,6 +1432,28 @@ button.pu-kpi { cursor: pointer; }
     content: ''; position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: 999;
   }
   .pu-mback { display: inline-flex; }
+
+  /* 详情头（入库/出库/采购/退货/盘点）：按钮组与「返回列表」同一行、右对齐，
+     标题独占下方整行，单号不再被右列挤成两行。
+     右列绝对定位到 .pu-insp-body 顶部，top 与 .pu-mback 的 margin-top 对齐；
+     :has(.pu-docnav) 限定只作用于带翻页组的业务详情，查询中心头部不受影响。 */
+  .pu-insp-body:has(> .pu-mback) { position: relative; }
+  /* 返回列表是 btn-sm（平板档只有 28px），与 34px 的翻页组同排会差 6px；
+     这里统一钉到 --control-h，保证同一行顶边、底边都齐 */
+  .pu-insp-body:has(> .pu-mback) > .pu-mback {
+    height: var(--control-h);
+    min-height: var(--control-h);
+    box-sizing: border-box;
+  }
+  .pu-insp-head:has(.pu-docnav) { padding: 0; }
+  .pu-insp-head:has(.pu-docnav) > div:last-child {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-2_5);
+  }
+  .pu-insp-head:has(.pu-docnav) > div:first-child {
+    padding: var(--space-2) var(--space-2_5) var(--space-2) var(--space-4);
+  }
 
   /* 查询中心的抽屉覆盖移至下方「查询中心样式包」之后（见该段末尾的 1024 断点），
      以免被后定义的 .q-ins-split.wide 静态两栏规则反向覆盖；此处不再需要 !important。 */

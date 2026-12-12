@@ -71,6 +71,39 @@ test.describe('列表批量勾选', () => {
     await expect(bar).toBeHidden();
   });
 
+  test('查询中心·库存查询：勾选物料后可导出/打印所选流水', async ({ page }) => {
+    await go(page, /查询中心/);
+    const boxes = page.locator('#q_stock_scroll input[data-qstock-pick]');
+    await boxes.first().waitFor();
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    const bar = page.locator('#qstock-batch');
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText('已选 2 单');
+    await expect(bar).toContainText('导出所选');
+    await expect(bar).toContainText('打印所选');
+    // 导出的是勾选物料的台账流水，不是列表汇总
+    const dl = page.waitForEvent('download');
+    await bar.getByRole('button', { name: '导出所选' }).click();
+    expect((await dl).suggestedFilename()).toContain('库存流水');
+    await bar.getByRole('button', { name: '取消选择' }).click();
+    await expect(bar).toBeHidden();
+  });
+
+  test('查询中心·领用人查询：勾选后出现批量条并可取消', async ({ page }) => {
+    await go(page, /查询中心/);
+    await page.locator('#q-tabs .pu-viewtab', { hasText: '领用人' }).click();
+    const boxes = page.locator('#q_rcv_scroll input[data-qrcv-pick]');
+    await boxes.first().waitFor();
+    await boxes.nth(0).check();
+    const bar = page.locator('#qrcv-batch');
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText('已选 1 单');
+    await expect(bar).toContainText('打印所选');
+    await bar.getByRole('button', { name: '取消选择' }).click();
+    await expect(bar).toBeHidden();
+  });
+
   test('工具栏同排控件高度一致', async ({ page }) => {
     for (const nav of [/物料档案/, /入库管理/, /采购管理/, /查询中心/]) {
       await go(page, nav);

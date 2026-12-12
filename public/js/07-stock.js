@@ -69,6 +69,10 @@ Object.assign(App, {
       // 批量条按钮：勾选单据后导出/打印所选
       document.addEventListener('click', e => {
         if (this.currentPage !== 'query') return;
+        const qs = e.target.closest('[data-qstock]');
+        if (qs) { e.preventDefault(); this.qStockBatchAction(qs.dataset.qstock); return; }
+        const qr = e.target.closest('[data-qrcv]');
+        if (qr) { e.preventDefault(); this.qRcvBatchAction(qr.dataset.qrcv); return; }
         const act = e.target.closest('[data-q]');
         if (!act) return;
         e.preventDefault();
@@ -147,6 +151,7 @@ Object.assign(App, {
         </div>
       </div>
       <div class="pu-kpis" id="q_stock_kpis"></div>
+      <div id="qstock-batch" class="pu-batch" hidden></div>
       <div class="pu-split q-ins-split" id="q_stock_split">
         <section class="pu-list u-min-w-0">
           <div class="data-scroll" id="q_stock_scroll"></div>
@@ -217,6 +222,8 @@ Object.assign(App, {
       this._stockVp = d.price_visible != null ? !!d.price_visible
         : (this._stockData.length ? ('stock_value' in this._stockData[0]) : false);
       if (this._stockData.length) this._qPriceOn = this._stockVp;
+      // 翻页/换筛选后清空勾选：避免「看不见的选中」被批量打印误伤
+      this.batchPicksClear('qstock');
       this.qStockTable();
     } catch (e) {
       if (seq !== this._stockSeq) return;
@@ -371,6 +378,99 @@ Object.assign(App, {
     if (this.qScopeGuard(doc)) this.printDoc(doc);
   },
 
+  // ========== 库存查询：批量勾选（打印/导出所选物料的台账明细） ==========
+  qStockPicks() { return this.batchPicks('qstock'); },
+  qStockPickRows() {
+    const p = this.qStockPicks();
+    return (this._stockData || []).filter(m => p.has(String(m.code)));
+  },
+  qStockPickToggle(code, on) {
+    const p = this.qStockPicks();
+    if (on) p.add(String(code)); else p.delete(String(code));
+    this.qStockTable();
+  },
+  qStockPickAll(on) {
+    const p = this.qStockPicks();
+    (this._stockData || []).forEach(m => { if (on) p.add(String(m.code)); else p.delete(String(m.code)); });
+    this.qStockTable();
+  },
+  qStockBatchRender() {
+    this.batchRender('qstock', this.qStockPicks().size, [
+      { act: 'batch-export', label: this.t('pu_batch_export') },
+      { act: 'batch-print', label: this.t('pu_batch_print') },
+    ]);
+  },
+  // 勾选物料逐张拉台账流水，组成「一物料一份」的打印文档（与详情卡打印同列口径）
+  async qStockBatchDocs() {
+    const rows = this.qStockPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return []; }
+    const docs = [];
+    for (const m of rows) {
+      let d = null;
+      try { d = await this.api('/api/ledger/' + encodeURIComponent(m.code) + '?page=1&pageSize=5000'); }
+      catch (e) { this.toast(`${m.code}: ${e.message}`, 'error'); continue; }
+      const vp = !!(d && d.vp);
+      const cols = [
+        { key: 'date', label: this.t('q_col_time'), value: r => this.ledgerDateCell(r) },
+        { key: 'doc_no', label: this.t('ledger_doc') },
+        { key: 'business_type', label: this.t('q_col_biz'), value: r => this.qFlowBizText(r) },
+        { key: 'qty', label: this.t('q_qty'), align: 'right', value: r => this.qFlowQtyText(r) },
+      ];
+      if (vp) cols.push(
+        { key: 'price', label: this.t('q_col_price'), align: 'right', value: r => r.price ? this.fmtMoney(r.price) : '' },
+        { key: 'amount', label: this.t('ledger_amount'), align: 'right', value: r => r.amount ? this.fmtMoney(r.amount) : '' }
+      );
+      cols.push(
+        { key: 'balance', label: this.t('q_col_balance'), align: 'right', value: r => r.balance == null ? '' : r.balance },
+        { key: 'status', label: this.t('ledger_status'), align: 'center', value: r => r.voided ? this.t('ledger_voided') : this.t('ledger_active') },
+        { key: 'party', label: this.t('ledger_party'), value: r => r.party || '' },
+        { key: 'handler', label: this.t('in_handler'), value: r => r.handler || '' }
+      );
+      docs.push({
+        title: this.t('q_tab_flow'),
+        subtitle: [m.name || '', m.code, m.spec || ''].filter(Boolean).join(' · '),
+        meta: [
+          [this.t('mat_code'), m.code],
+          [this.t('mat_name'), m.name || ''],
+          [this.t('mat_spec'), m.spec || ''],
+          [this.t('mat_unit'), m.unit || ''],
+          [this.t('stock_on_hand'), m.on_hand == null ? '' : m.on_hand],
+          [this.t('q_export_rows'), String((d && d.rows ? d.rows : []).length)],
+        ],
+        columns: cols,
+        rows: (d && d.rows) || [],
+        landscape: cols.length > 8,
+        filename: `${this.t('q_tab_flow')}_${m.code}_${this.today().replace(/-/g, '')}.csv`,
+      });
+    }
+    return docs;
+  },
+  async qStockBatchAction(name) {
+    if (name === 'batch-clear') {
+      this.batchPicksClear('qstock');
+      this.qStockTable();
+      return;
+    }
+    const docs = await this.qStockBatchDocs();
+    if (!docs.length) return;
+    if (name === 'batch-export') {
+      // 多物料合并成一张 CSV：首列补物料标识，避免多次下载被浏览器拦截
+      const rows = [];
+      docs.forEach(doc => (doc.rows || []).forEach(r => rows.push(Object.assign({}, r, { __mat: doc.subtitle }))));
+      const doc = {
+        title: this.t('q_tab_flow'),
+        meta: [[this.t('q_print_scope'), this.t('pu_batch_selected', { n: docs.length })]],
+        columns: [{ key: '__mat', label: this.t('q_batch_material') }].concat(docs[0].columns),
+        rows,
+        filename: `${this.t('q_tab_flow')}_${this.today().replace(/-/g, '')}.csv`,
+      };
+      this.qListCsv(doc);
+      this.toast(this.t('doc_export_done', { name: doc.filename }));
+    } else if (name === 'batch-print') {
+      this.printDocs(docs);
+    }
+  },
+
   qStockTable() {
     const data = this._stockData;
     if (!data) {
@@ -384,6 +484,10 @@ Object.assign(App, {
     const tid = 'stock';
     const { sorted, vp, totalValue, alerts, total } = this.qStockRows();
     const pageData = sorted;
+    // 勾选：按物料编码记住所选行，翻页/换筛选/切板块时清空（避免看不见的选中被误打印）
+    const picks = this.qStockPicks();
+    const allOn = pageData.length > 0 && pageData.every(m => picks.has(String(m.code)));
+    const pickTh = `<th class="pu-batch-col"><input type="checkbox" data-qstock-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onchange="App.qStockPickAll(this.checked)"></th>`;
     const headers = [
       ['code', this.t('mat_code')], ['name', this.t('mat_name')], ['spec', this.t('mat_spec')],
       ['category', this.t('mat_category')], ['brand', this.t('mat_brand')], ['unit', this.t('mat_unit')],
@@ -396,7 +500,8 @@ Object.assign(App, {
       if (h[0] === 'brand') return th.replace('class="', 'class="q-static-col ');
       return th;
     }).join('');
-    const colCount = headers.length;
+    thHtml = pickTh + thHtml;
+    const colCount = headers.length + 1;
     let tbody = '';
     if (pageData.length === 0) { tbody = this.emptyRow(colCount); }
     else {
@@ -404,18 +509,20 @@ Object.assign(App, {
       tbody = pageData.map(m => {
         // 编码作为 onclick 的字符串参数：先 JSON 字符串化，再做 HTML 属性转义
         const codeArg = this.docEsc(JSON.stringify(String(m.code == null ? '' : m.code)));
-        return `<tr class="pu-row" data-key="${this.docEsc(m.code)}" onclick="App.qCardOpen(${codeArg})"><td class="cell-code">${this.docEsc(m.code)}</td><td class="q-ell" title="${esc(m.name)}">${this.docEsc(m.name)}</td><td class="q-ell" title="${esc(m.spec)}">${this.docEsc(m.spec || '')}</td><td>${this.docEsc(m.category)}</td><td class="q-ell q-static-col" title="${esc(m.brand)}">${this.docEsc(m.brand || '')}</td><td>${this.docEsc(m.unit)}</td><td class="text-right q-live-col"><strong>${this.docEsc(m.on_hand)}</strong></td><td class="text-right">${this.docEsc(m.min_stock)}</td><td class="text-center">${this.statusBadge(m.stock_status)}</td></tr>`;
+        const pickTd = `<td class="pu-batch-col" onclick="event.stopPropagation()"><input type="checkbox" data-qstock-pick="${this.docEsc(m.code)}" aria-label="${this.t('pu_batch_col')}"${picks.has(String(m.code)) ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.qStockPickToggle(this.dataset.qstockPick, this.checked)"></td>`;
+        return `<tr class="pu-row" data-key="${this.docEsc(m.code)}" onclick="App.qCardOpen(${codeArg})">${pickTd}<td class="cell-code">${this.docEsc(m.code)}</td><td class="q-ell" title="${esc(m.name)}">${this.docEsc(m.name)}</td><td class="q-ell" title="${esc(m.spec)}">${this.docEsc(m.spec || '')}</td><td>${this.docEsc(m.category)}</td><td class="q-ell q-static-col" title="${esc(m.brand)}">${this.docEsc(m.brand || '')}</td><td>${this.docEsc(m.unit)}</td><td class="text-right q-live-col"><strong>${this.docEsc(m.on_hand)}</strong></td><td class="text-right">${this.docEsc(m.min_stock)}</td><td class="text-center">${this.statusBadge(m.stock_status)}</td></tr>`;
       }).join('');
     }
     const kpis = [[this.t('stock_types'), total], ...(vp ? [[this.t('stock_total_value'), this.fmtMoney(totalValue)]] : []), [this.t('stock_alerts'), alerts]];
     document.getElementById('q_stock_kpis').innerHTML = kpis.map(k => `<div class="pu-kpi"><small>${k[0]}</small><strong>${k[1]}</strong></div>`).join('');
     // 列宽用像素固定并给表格一个最小宽度：窄屏由 #q_stock_scroll 横向滚动，
     // 不再用百分比列把「编码/名称/规格」压扁串列
-    const colW = [96, 220, 160, 96, 104, 56, 80, 80, 84];
+    const colW = [34, 96, 220, 160, 96, 104, 56, 80, 80, 84];
     const minW = colW.reduce((s, w) => s + w, 0);
     document.getElementById('q_stock_scroll').innerHTML = `<div class="table-wrap"><table style="table-layout:fixed;min-width:${minW}px"><colgroup>${colW.map(w => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('q_stock_pager').innerHTML = this.puPagerHtml(tid, total);
     this.pinPager('q_stock_pager');
+    this.qStockBatchRender();
     this.qInsRemark('stock');
     // 从库存分析预警清单 / 深链进入：列表渲染完再打开详情卡，保证行能高亮
     if (this._qCardPending) {
@@ -1858,6 +1965,7 @@ Object.assign(App, {
         </div>
       </div>
       <div class="u-tip-box u-mb-10">${this.t('q_rcv_rule')}</div>
+      <div id="qrcv-batch" class="pu-batch" hidden></div>
       <div class="pu-split q-ins-split" id="q_rcv_split">
         <section class="pu-list u-min-w-0">
           <div class="data-scroll" id="q_rcv_scroll"></div>
@@ -1910,6 +2018,7 @@ Object.assign(App, {
       const d = await this.api('/api/query/receivers?' + p.toString());
       if (seq !== this._qRcvSeq) return;
       this._qRcvData = d.rows || [];
+      this.batchPicksClear('qrcv');
       this.qReceiversTable();
     } catch (e) {
       if (scroll) scroll.innerHTML = `${this.emptyState(this.docEsc(e.message))}`;
@@ -1962,6 +2071,93 @@ Object.assign(App, {
     this.printDoc(this.qReceiversDoc());
   },
 
+  // ========== 领用人查询：批量勾选（打印/导出所选领用人的单据明细） ==========
+  qRcvPicks() { return this.batchPicks('qrcv'); },
+  qRcvPickRows() {
+    const p = this.qRcvPicks();
+    return (this._qRcvData || []).filter(r => p.has(String(r.receiver)));
+  },
+  qRcvPickToggle(name, on) {
+    const p = this.qRcvPicks();
+    if (on) p.add(String(name)); else p.delete(String(name));
+    this.qReceiversTable();
+  },
+  qRcvPickAll(on) {
+    const p = this.qRcvPicks();
+    const { st, sorted } = this.qReceiversRows();
+    this.paginate(sorted, st.page, st.pageSize).forEach(r => {
+      if (on) p.add(String(r.receiver)); else p.delete(String(r.receiver));
+    });
+    this.qReceiversTable();
+  },
+  qRcvBatchRender() {
+    this.batchRender('qrcv', this.qRcvPicks().size, [
+      { act: 'batch-export', label: this.t('pu_batch_export') },
+      { act: 'batch-print', label: this.t('pu_batch_print') },
+    ]);
+  },
+  // 勾选领用人逐人拉详情，组成「一人一份」的打印文档（领用单据明细 + 汇总）
+  async qRcvBatchDocs() {
+    const rows = this.qRcvPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return []; }
+    const docs = [];
+    for (const r of rows) {
+      let d = null;
+      try { d = await this.api('/api/query/receivers/' + encodeURIComponent(r.receiver)); }
+      catch (e) { this.toast(`${r.receiver}: ${e.message}`, 'error'); continue; }
+      const sum = (d && d.summary) || {};
+      const vp = 'amount' in sum;
+      const cols = [
+        { key: 'doc_no', label: this.t('ledger_doc') },
+        { key: 'date', label: this.t('ledger_date'), value: x => this.fmtDocDate(x.date, x.created_at, x.confirmed_at) },
+        { key: 'qty', label: this.t('q_qty'), align: 'right' },
+      ];
+      if (vp) cols.push({ key: 'amount', label: this.t('ledger_amount'), align: 'right', value: x => this.fmtMoney(x.amount || 0) });
+      cols.push({ key: 'status', label: this.t('ledger_status'), align: 'center', value: x => x.voided ? this.t('ledger_voided') : this.t('ledger_active') });
+      docs.push({
+        title: this.t('q_rcv_docs_title'),
+        subtitle: r.receiver,
+        meta: [
+          [this.t('out_receiver'), r.receiver],
+          [this.t('q_rcv_docs'), sum.doc_count == null ? r.doc_count : sum.doc_count],
+          [this.t('q_rcv_kinds'), r.material_kinds == null ? '' : r.material_kinds],
+          [this.t('q_rcv_out_qty'), sum.qty == null ? r.out_qty : sum.qty],
+          [this.t('q_rcv_returned'), sum.returned_qty == null ? r.returned_qty : sum.returned_qty],
+          [this.t('q_rcv_net'), sum.net_qty == null ? r.net_qty : sum.net_qty],
+          ...(vp ? [[this.t('q_rcv_amount'), this.fmtMoney(sum.amount || r.amount || 0)]] : []),
+        ],
+        columns: cols,
+        rows: (d && d.rows) || [],
+        filename: `${this.t('q_rcv_docs_title')}_${r.receiver}_${this.today().replace(/-/g, '')}.csv`,
+      });
+    }
+    return docs;
+  },
+  async qRcvBatchAction(name) {
+    if (name === 'batch-clear') {
+      this.batchPicksClear('qrcv');
+      this.qReceiversTable();
+      return;
+    }
+    const docs = await this.qRcvBatchDocs();
+    if (!docs.length) return;
+    if (name === 'batch-export') {
+      const rows = [];
+      docs.forEach(doc => (doc.rows || []).forEach(x => rows.push(Object.assign({}, x, { __rcv: doc.subtitle }))));
+      const csv = {
+        title: this.t('q_rcv_docs_title'),
+        meta: [[this.t('q_print_scope'), this.t('pu_batch_selected', { n: docs.length })]],
+        columns: [{ key: '__rcv', label: this.t('q_batch_receiver') }].concat(docs[0].columns),
+        rows,
+        filename: `${this.t('q_rcv_docs_title')}_${this.today().replace(/-/g, '')}.csv`,
+      };
+      this.qListCsv(csv);
+      this.toast(this.t('doc_export_done', { name: csv.filename }));
+    } else if (name === 'batch-print') {
+      this.printDocs(docs);
+    }
+  },
+
   qReceiversTable() {
     const data = this._qRcvData;
     if (!data || !document.getElementById('q_rcv_scroll')) return;
@@ -1969,6 +2165,9 @@ Object.assign(App, {
     const { st, vp, sorted } = this.qReceiversRows();
     const esc = this.docEsc.bind(this);
     const pageData = this.paginate(sorted, st.page, st.pageSize);
+    const picks = this.qRcvPicks();
+    const allOn = pageData.length > 0 && pageData.every(r => picks.has(String(r.receiver)));
+    const pickTh = `<th class="pu-batch-col"><input type="checkbox" data-qrcv-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onchange="App.qRcvPickAll(this.checked)"></th>`;
 
     const cols = [
       { key: 'receiver', label: this.t('out_receiver') },
@@ -1980,12 +2179,13 @@ Object.assign(App, {
     ];
     if (vp) cols.push({ key: 'amount', label: this.t('q_rcv_amount'), align: 'right' });
     cols.push({ key: 'last_date', label: this.t('q_rcv_last') });
-    const head = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
+    const head = pickTh + cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
 
     let tbody = '';
-    if (!pageData.length) tbody = this.emptyRow(cols.length);
+    if (!pageData.length) tbody = this.emptyRow(cols.length + 1);
     else {
       tbody = pageData.map(r => {
+        const pickTd = `<td class="pu-batch-col" onclick="event.stopPropagation()"><input type="checkbox" data-qrcv-pick="${esc(r.receiver)}" aria-label="${this.t('pu_batch_col')}"${picks.has(String(r.receiver)) ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.qRcvPickToggle(this.dataset.qrcvPick, this.checked)"></td>`;
         const cells = [
           `<td title="${esc(r.receiver)}"><span class="q-h-clip q-h-w-party">${esc(r.receiver)}</span></td>`,
           `<td class="text-right">${r.doc_count}</td>`,
@@ -1996,12 +2196,13 @@ Object.assign(App, {
         ];
         if (vp) cells.push(`<td class="text-right">${this.fmtMoney(r.amount || 0)}</td>`);
         cells.push(`<td>${esc(r.last_date)}</td>`);
-        return `<tr class="q-row" data-key="${esc(r.receiver)}" onclick="App.qReceiverDetail('${esc(r.receiver)}')">${cells.join('')}</tr>`;
+        return `<tr class="q-row" data-key="${esc(r.receiver)}" onclick="App.qReceiverDetail('${esc(r.receiver)}')">${pickTd}${cells.join('')}</tr>`;
       }).join('');
     }
     document.getElementById('q_rcv_scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('q_rcv_pager').innerHTML = this.puPagerHtml(tid, data.length);
     this.pinPager('q_rcv_pager');
+    this.qRcvBatchRender();
     this.qInsRemark('receivers');
   },
 
