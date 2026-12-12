@@ -131,6 +131,7 @@ Object.assign(App, {
           </span>
         </div>
         <div class="pu-head-actions">
+          ${this.qScopeControlHtml('stock', "App.qScopeToggle('stock')")}
           <button class="btn btn-outline" onclick="App.qStockExport()">${this.t('doc_export')}</button>
           <button class="btn btn-outline" onclick="App.qStockPrint()">${this.t('doc_print')}</button>
         </div>
@@ -212,6 +213,63 @@ Object.assign(App, {
     return meta;
   },
 
+  // 报表范围控件：全部 / 当前页 / 自定义条目区间。库存查询与单据查询共用，打印/导出同口径。
+  qScopeControlHtml(prefix, onChange) {
+    const sid = `q_${prefix}_scope`, box = `q_${prefix}_custom`;
+    const fid = `q_${prefix}_from`, tid = `q_${prefix}_to`;
+    // 数字框用内联样式，避免为两个板块新增 CSS 类（check-unused 零引用阻断）
+    const ipt = 'style="width:58px;height:34px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card-bg);color:var(--text);font-size:var(--fs-sm)"';
+    return `<label class="u-label-inline-gap6" for="${sid}">${this.t('q_print_scope')}</label>
+      <select class="u-select-transparent" id="${sid}" style="min-width:78px;height:34px" onchange="${onChange}">
+        <option value="all">${this.t('stock_all')}</option>
+        <option value="page">${this.t('q_scope_page')}</option>
+        <option value="custom">${this.t('q_scope_custom')}</option>
+      </select>
+      <span id="${box}" style="display:none;align-items:center;gap:4px" class="u-nowrap">
+        <input type="number" min="1" step="1" id="${fid}" aria-label="${this.t('q_scope_from')}" ${ipt}>
+        <span>–</span>
+        <input type="number" min="1" step="1" id="${tid}" aria-label="${this.t('q_scope_to')}" ${ipt}>
+        ${this.t('q_scope_items')}
+      </span>`;
+  },
+
+  qScopeToggle(prefix) {
+    const box = document.getElementById(`q_${prefix}_custom`);
+    const mode = document.getElementById(`q_${prefix}_scope`)?.value || 'all';
+    if (box) box.style.display = mode === 'custom' ? 'inline-flex' : 'none';
+  },
+
+  // 按范围裁剪行；pageRows 是当前屏幕页（已经取回），自定义区间按全量结果的下标切
+  qResolveScope(prefix, board, allRows, pageRows) {
+    const rows = allRows || [];
+    const total = rows.length;
+    const mode = document.getElementById(`q_${prefix}_scope`)?.value || 'all';
+    if (mode === 'page') {
+      const n = (pageRows || []).length;
+      return { rows: (pageRows || []).slice(), label: this.t('q_scope_label_page', { p: this.getTableState(board).page, n }) };
+    }
+    if (mode === 'custom') {
+      const from = parseInt(document.getElementById(`q_${prefix}_from`)?.value, 10);
+      const to = parseInt(document.getElementById(`q_${prefix}_to`)?.value, 10);
+      if (!Number.isFinite(from) || !Number.isFinite(to) || from < 1 || to < from || from > total) {
+        throw new Error(this.t('q_scope_invalid', { n: total }));
+      }
+      const end = Math.min(to, total);
+      return { rows: rows.slice(from - 1, end), label: this.t('q_scope_label_custom', { from, to: end, n: total }) };
+    }
+    return { rows, label: this.t('q_scope_label_all', { n: total }) };
+  },
+
+  // 浏览器打印需要把全部行写进打印文档，超阈值直接拦截并给出替代路径
+  qScopeGuard(doc) {
+    const max = 2000;
+    if (doc && doc.rows.length > max) {
+      this.toast(this.t('q_scope_too_many', { n: doc.rows.length, max }), 'error');
+      return false;
+    }
+    return !!doc;
+  },
+
   // 导出 CSV 前补导出时间（打印页头已有打印时间，不重复）
   qListCsv(doc) {
     const ts = this.fmtDateTime(new Date().toISOString());
@@ -220,12 +278,15 @@ Object.assign(App, {
   },
 
   qStockDoc() {
-    const { sorted, vp, keywords, category, status } = this.qStockRows();
+    const { st, sorted, vp, keywords, category, status } = this.qStockRows();
+    const scope = this.qResolveScope('stock', 'stock', sorted, this.paginate(sorted, st.page, st.pageSize));
+    const rows = scope.rows;
     const meta = this.qExportMeta([
+      [this.t('q_print_scope'), scope.label],
       [this.t('q_keyword'), keywords],
       [this.t('stock_category'), category],
       [this.t('stock_status'), this.qStockStatusText(status)]
-    ], sorted.length);
+    ], rows.length);
     const cols = [
       { key: 'code', label: this.t('mat_code') },
       { key: 'name', label: this.t('mat_name') },
@@ -242,7 +303,7 @@ Object.assign(App, {
       title: this.t('q_tab_stock'),
       meta,
       columns: cols,
-      rows: sorted,
+      rows,
       filename: `${this.t('q_tab_stock')}_${this.today().replace(/-/g, '')}.csv`
     };
   },
@@ -254,13 +315,16 @@ Object.assign(App, {
   },
 
   qStockExport() {
-    const doc = this.qStockDoc();
+    let doc;
+    try { doc = this.qStockDoc(); } catch (e) { this.toast(e.message, 'error'); return; }
     this.qListCsv(doc);
     this.toast(this.t('doc_export_done', { name: doc.filename }));
   },
 
   qStockPrint() {
-    this.printDoc(this.qStockDoc());
+    let doc;
+    try { doc = this.qStockDoc(); } catch (e) { this.toast(e.message, 'error'); return; }
+    if (this.qScopeGuard(doc)) this.printDoc(doc);
   },
 
   qStockTable() {
@@ -1124,7 +1188,7 @@ Object.assign(App, {
 
   async qCardFlowPrint() {
     const doc = await this.qCardFlowDoc();
-    if (doc) this.printDoc(doc);
+    if (this.qScopeGuard(doc)) this.printDoc(doc);
   },
 
   async qCardFlowExport() {
@@ -1271,6 +1335,7 @@ Object.assign(App, {
           </span>
         </div>
         <div class="pu-head-actions">
+          ${this.qScopeControlHtml('docs', "App.qScopeToggle('docs')")}
           <button class="btn btn-outline" onclick="App.qDocsExport()">${this.t('doc_export')}</button>
           <button class="btn btn-outline" onclick="App.qDocsPrint()">${this.t('doc_print')}</button>
         </div>
@@ -1311,23 +1376,50 @@ Object.assign(App, {
     return p;
   },
 
-  // 服务端上限 200/页，按页取完当前筛选的全量结果
-  async qDocsAllRows() {
+  // 打印/导出取数：当前页直接用屏幕数据；自定义条目区间只拉覆盖它的后端页（上限 200/页）
+  async qDocsScopeRows() {
     const st = this.getTableState('docs');
+    const mode = document.getElementById('q_docs_scope')?.value || 'all';
+    if (mode === 'page') {
+      const rows = (this._qDocsPageRows || []).slice();
+      return {
+        rows,
+        total: Number(this._qDocsTotal || rows.length),
+        vp: !!this._qDocsPageVp,
+        label: this.t('q_scope_label_page', { p: st.page, n: rows.length }),
+      };
+    }
     const p = this.qDocsParams(st, false);
     p.set('page', '1');
     p.set('pageSize', '200');
     const first = await this.api('/api/query/docs?' + p.toString());
-    let rows = first.rows || [];
     const total = Number(first.total || 0);
-    for (let page = 2; rows.length < total; page++) {
+    let from = 1, to = total;
+    if (mode === 'custom') {
+      from = parseInt(document.getElementById('q_docs_from')?.value, 10);
+      to = parseInt(document.getElementById('q_docs_to')?.value, 10);
+      if (!Number.isFinite(from) || !Number.isFinite(to) || from < 1 || to < from || from > total) {
+        throw new Error(this.t('q_scope_invalid', { n: total }));
+      }
+      to = Math.min(to, total);
+    }
+    const firstPage = mode === 'custom' ? Math.floor((from - 1) / 200) + 1 : 1;
+    const lastPage = mode === 'custom' ? Math.floor((to - 1) / 200) + 1 : Math.ceil(total / 200);
+    let rows = [];
+    for (let page = firstPage; page <= lastPage; page++) {
       p.set('page', String(page));
-      const d = await this.api('/api/query/docs?' + p.toString());
+      const d = page === 1 ? first : await this.api('/api/query/docs?' + p.toString());
       const batch = d.rows || [];
       if (!batch.length) break;
       rows = rows.concat(batch);
     }
-    return { rows, total, vp: 'amount' in (first.totals || {}) };
+    const offset = mode === 'custom' ? from - 1 - (firstPage - 1) * 200 : 0;
+    const end = mode === 'custom' ? offset + (to - from + 1) : rows.length;
+    rows = rows.slice(offset, end);
+    const label = mode === 'custom'
+      ? this.t('q_scope_label_custom', { from, to, n: total })
+      : this.t('q_scope_label_all', { n: total });
+    return { rows, total, vp: 'amount' in (first.totals || {}), label };
   },
 
   qDocsDoc() {
@@ -1339,6 +1431,7 @@ Object.assign(App, {
     };
     const val = id => (document.getElementById(id)?.value || '').trim();
     const meta = this.qExportMeta([
+      [this.t('q_print_scope'), this._qDocsScopeLabel || ''],
       [this.t('q_doc_type'), val('q_d_type') ? optText('q_d_type') : ''],
       [this.t('q_doc_status'), val('q_d_status') ? optText('q_d_status') : ''],
       [this.t('ledger_start'), val('q_d_start')],
@@ -1366,21 +1459,23 @@ Object.assign(App, {
   },
 
   async qDocsExport() {
-    try { await this.qDocsPrepare(); } catch (e) { this.toast(e.message); return; }
+    try { await this.qDocsPrepare(); } catch (e) { this.toast(e.message, 'error'); return; }
     const doc = this.qDocsDoc();
     this.qListCsv(doc);
     this.toast(this.t('doc_export_done', { name: doc.filename }));
   },
 
   async qDocsPrint() {
-    try { await this.qDocsPrepare(); } catch (e) { this.toast(e.message); return; }
-    this.printDoc(this.qDocsDoc());
+    try { await this.qDocsPrepare(); } catch (e) { this.toast(e.message, 'error'); return; }
+    const doc = this.qDocsDoc();
+    if (this.qScopeGuard(doc)) this.printDoc(doc);
   },
 
   qDocsPrepare() {
-    return this.qDocsAllRows().then(d => {
+    return this.qDocsScopeRows().then(d => {
       this._qDocsExportRows = d.rows;
       this._qDocsExportVp = d.vp;
+      this._qDocsScopeLabel = d.label;
     });
   },
 
@@ -1420,6 +1515,10 @@ Object.assign(App, {
     // 无价格权限时 totals 里没有 amount；单据卡复用同一判定
     const vp = 'amount' in (d.totals || {});
     this._qPriceOn = vp;
+    // 当前页数据缓存给「当前页」范围复用，避免打印/导出再发一次请求
+    this._qDocsPageRows = d.rows || [];
+    this._qDocsPageVp = vp;
+    this._qDocsTotal = d.total;
     const esc = this.docEsc.bind(this);
     const cols = [
       { key: 'doc_no', label: this.t('ledger_doc'), clip: 'q-h-w-doc' },
