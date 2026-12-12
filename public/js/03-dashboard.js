@@ -106,7 +106,7 @@ Object.assign(App, {
     };
     let body;
     if (!total.doc_count) {
-      body = `<div class="comp-empty">${this.t('dash_comp_empty')}</div>`;
+      body = this.emptyState(this.t('dash_comp_empty'), { icon: this.icon('check'), pad: 24 });
     } else {
       const amountTh = vp ? `<th class="text-right">${this.t('dash_comp_amount')}</th>` : '';
       body = `<div class="table-wrap"><table><thead><tr>

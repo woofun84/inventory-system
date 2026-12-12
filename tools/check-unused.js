@@ -109,13 +109,15 @@ function i18nKeys(block) {
   return keys;
 }
 function usageText() {
-  const files = [...jsFiles.filter(p => !p.endsWith('00-i18n.js')), ...htmlFiles];
+  const files = [...jsFiles.filter(p => !p.endsWith('00-i18n.js') && !p.endsWith('00-i18n-en.js')), ...htmlFiles];
   return files.map(read).join('\n');
 }
 function checkI18n() {
   const src = read(path.join(ROOT, 'public/js/00-i18n.js'));
   const zh = i18nKeys(blockAfter(src, 'zh: {'));
-  const en = i18nKeys(blockAfter(src, 'en: {'));
+  // 英文词典单独成文件（按需加载），键仍需与中文逐条对齐
+  const enSrc = read(path.join(ROOT, 'public/js/00-i18n-en.js'));
+  const en = i18nKeys(blockAfter(enSrc, 'I18N.en = {'));
   const text = usageText();
   const used = k => text.includes(k) || allow.i18nKeys.includes(k)
     || allow.i18nPrefixes.some(pre => k.startsWith(pre));

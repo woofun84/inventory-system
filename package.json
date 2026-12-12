@@ -5,15 +5,23 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "build": "node tools/build.js",
     "init-db": "node init-db.js",
     "check": "npm run check:syntax && npm run check:dead",
     "check:syntax": "node tools/check-syntax.js",
-    "check:dead": "node tools/check-unused.js"
+    "check:dead": "node tools/check-unused.js",
+    "smoke": "node tools/smoke.js",
+    "test:e2e": "node tests/e2e/prepare-db.js && playwright test"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.0.3",
     "express": "^4.18.2",
     "jsonwebtoken": "^9.0.3"
+  },
+  "devDependencies": {
+    "@jridgewell/sourcemap-codec": "^1.6.0",
+    "@playwright/test": "^1.66.0",
+    "esbuild": "^0.28.2"
   }
 }

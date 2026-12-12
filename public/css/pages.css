@@ -57,10 +57,16 @@
   background: var(--primary);
 }
 .pu-toolbar.filters-open .filter-toggle__dot { display: none; }
-@media (max-width: 768px) {
-  .page-header-row { padding: 0 var(--space-3); }
-  .page-body { padding: var(--space-3); }
-  .chart-grid { grid-template-columns: minmax(0, 1fr); }
+/* 中等宽度（1201–1440）筛选区独占第二行：工具栏换行时第二行必须从容器左缘开始，
+   否则会从搜索框位置起排，与页面左缘形成锯齿。 */
+@media (min-width: 1201px) and (max-width: 1440px) {
+  .pu-toolbar > .pu-filter-inner { order: 3; flex: 1 1 100%; }
+}
+
+/* 窄屏（≤1200）筛选收起：搜索框常驻，其余条件进抽屉（与侧栏抽屉同档）。
+   原实现只在 ≤768 收起，769–1200 之间工具栏换行后第二行从搜索框位置起排，
+   与页面左缘形成锯齿；此宽度下表格也普遍超宽，收抽屉更符合平板操作习惯。 */
+@media (max-width: 1200px) {
   .data-toolbar { position: relative; }
   .pu-toolbar { flex-wrap: wrap; row-gap: var(--space-2); }
   /* head-actions 和 filter-toggle 同行：主操作左、筛选按钮右，视觉对齐页签下方 */
@@ -83,6 +89,12 @@
     box-shadow: var(--shadow-lg);
   }
   .pu-toolbar.filters-open > .pu-filter-inner > .pu-search { width: 100%; }
+}
+
+@media (max-width: 768px) {
+  .page-header-row { padding: 0 var(--space-3); }
+  .page-body { padding: var(--space-3); }
+  .chart-grid { grid-template-columns: minmax(0, 1fr); }
   /* 分页器紧凑：不换行、压缩间距（统计已移至页签/已删除，只保留每页下拉 + 翻页） */
   .pu-pager { flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 6px 0; }
   .pu-pager .btn { flex-shrink: 0; }
@@ -405,6 +417,23 @@
    公共筛选栏 + 分页条（入库/出库/退货/盘点/采购/查询中心共用）
    ========================================== */
 .pu-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2_5); padding: var(--space-2) 0; }
+/* 列表批量操作条：勾选后出现在工具栏与 KPI 之间，主色浅底把「当前处于批量模式」讲清楚 */
+.pu-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2_5);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary-light);
+}
+.pu-batch[hidden] { display: none; }
+.pu-batch-count { margin-right: var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--primary); }
+/* 勾选列：固定窄宽，不参与列显隐与排序 */
+.pu-batch-col { width: 34px; min-width: 34px; padding-right: 0 !important; }
+.pu-batch-col input { margin: 0; }
 /* 工具栏左右分区（对齐简道云）：主操作置左紧跟页签下沿，检索/筛选项整体靠右。
    .pu-filter-inner 是 display:contents，所以它的子项会跟着 margin-right:auto 一起被推到右边。
    用 order 而不是改 5 个页面模板——所有列表页一次生效，也不会打乱各页 DOM 里的 id 绑定。 */
@@ -561,15 +590,7 @@
   white-space: nowrap;
   vertical-align: middle;
 }
-#q-root .table-wrap thead th .sort-arrow {
-  position: static;
-  transform: none;
-  margin-left: 4px;
-  font-size: var(--fs-xxs);
-  line-height: 1;
-  opacity: .55;
-  vertical-align: middle;
-}
+
 #q-root .table-wrap tbody td {
   height: auto;
   padding: 7px var(--space-2);
@@ -944,8 +965,9 @@ button.pu-kpi { cursor: pointer; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
+  gap: 2px;
+  padding: 0 var(--space-1_5);
+  height: 17px;
   font-size: var(--fs-xxs);
   line-height: 1;
   color: var(--text-muted);
@@ -954,6 +976,7 @@ button.pu-kpi { cursor: pointer; }
   border-radius: 3px;
   background: var(--hover-bg);
 }
+.docno-rel b { font-weight: 600; }
 .pu-lk.is-voided { color: var(--text-muted); text-decoration: line-through; }
 .pu-row { cursor: pointer; }
 /* 行可聚焦（tabindex=0）：键盘走到行上时给一圈内描边，与选中态（左侧色条）区分开 */
@@ -1214,7 +1237,6 @@ button.pu-kpi { cursor: pointer; }
 /* 仪表盘「本月业务构成」：沿用采购卡片规范 */
 .comp-type { display: inline-flex; align-items: center; gap: var(--space-2); }
 .comp-total-row td { font-weight: 700; border-top: 2px solid var(--border); }
-.comp-empty { padding: var(--space-6) var(--space-2_5); text-align: center; color: var(--text-muted); font-size: var(--fs-sm); }
 /* 编辑页底部操作条：与弹窗「取消在左、确认在右」同向，统一靠右；
    吸底常驻，长表单滚动时主按钮不会离开视口（列表页 pager 同款思路） */
 .pu-edit-actions {

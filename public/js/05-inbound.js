@@ -69,6 +69,7 @@ Object.assign(App, {
         </div>
       </div>
       <div id="ib-kpis" class="pu-kpis" role="group" aria-label="${this.t('ibd_status')}"></div>
+      <div id="ib-batch" class="pu-batch" hidden></div>
       <div class="pu-split" id="ib-split">
         <section class="pu-list">
           <div class="data-scroll" id="ib-scroll"></div>
@@ -161,6 +162,8 @@ Object.assign(App, {
     if (st.page > pages) { st.page = pages; return this.ibFetchList(); }
     this._ibList = res.rows || [];
     this._ibListMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
+    // 列表换页/换筛选后清空勾选：避免「看不见的选中」被批量操作误伤
+    this._ibPick = new Set();
   },
 
   async ibRefreshList() {
@@ -235,6 +238,28 @@ Object.assign(App, {
       columnKey: 'inbound',
       columnCols: rows => this.ibListCols(rows),
     });
+    this.ibRenderBatch();
+  },
+
+  // ========== 批量选择 ==========
+  ibPicks() { if (!this._ibPick) this._ibPick = new Set(); return this._ibPick; },
+  ibPickRows() { const p = this.ibPicks(); return (this._ibList || []).filter(r => p.has(r.doc_no)); },
+  ibPickToggle(no, on) {
+    const p = this.ibPicks();
+    if (on) p.add(no); else p.delete(no);
+    this.ibRenderBatch();
+  },
+  ibPickAll(on) {
+    const p = this.ibPicks();
+    (this._ibList || []).forEach(r => { if (on) p.add(r.doc_no); else p.delete(r.doc_no); });
+    this.ibRenderList();
+  },
+  ibRenderBatch() {
+    this.batchRender('ib', this.ibPicks().size, [
+      { act: 'batch-confirm', label: this.t('pu_batch_confirm'), cls: 'btn-primary' },
+      { act: 'batch-export', label: this.t('pu_batch_export') },
+      { act: 'batch-print', label: this.t('pu_batch_print') },
+    ]);
   },
 
   ibListCols(pageData) {
@@ -258,12 +283,16 @@ Object.assign(App, {
     const sel = this.ibState().sel;
     const tid = 'inbound';
     const shown = this.visibleCols('inbound', this.ibListCols(pageData));
-    const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
+    const picks = this.ibPicks();
+    const allOn = pageData.length > 0 && pageData.every(r => picks.has(r.doc_no));
+    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-ib-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''}></th>`;
+    const th = pickCol + shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = sel === r.doc_no;
       const voided = r.status === 'voided';
+      const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-ib-pick="${this.docEsc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''}></td>`;
       return `<tr class="pu-row${on ? ' sel' : ''}${voided ? ' ib-voided-row' : ''}" data-ra="inbound" data-id="${this.docEsc(r.doc_no)}" tabindex="0">` +
-        shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
+        pickTd + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
     }).join('');
     return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
   },
@@ -1373,10 +1402,20 @@ Object.assign(App, {
 
     document.addEventListener('click', e => {
       if (this.currentPage !== 'inbound') return;
+      // 勾选列与复选框不触发「打开详情」
+      if (e.target.closest('input[type="checkbox"], .pu-batch-col')) return;
       const el = e.target.closest('[data-ib]');
       if (el) { e.preventDefault(); this.ibAction(el.dataset.ib, el.dataset.id, el); return; }
       const row = e.target.closest('#ib-root tr[data-ra]');
       if (row && !String(window.getSelection())) this.ibAction('open', row.dataset.id, row);
+    });
+
+    // 批量勾选：表头全选当前页，行内复选框切换单条
+    document.addEventListener('change', e => {
+      if (this.currentPage !== 'inbound') return;
+      if (e.target.closest('[data-ib-all]')) { this.ibPickAll(e.target.checked); return; }
+      const one = e.target.closest('[data-ib-pick]');
+      if (one) this.ibPickToggle(one.dataset.ibPick, one.checked);
     });
 
     // 点击列表空白/页面背景才收起详情栏；筛选、分页、页头、KPI、页签不打断「开一张单对照下一张」
@@ -1471,6 +1510,10 @@ Object.assign(App, {
       case 'del': return this.deleteInboundDoc(s.sel);
       case 'print': return this.ibPrintDoc();
       case 'export': return this.ibExportDoc();
+      case 'batch-clear': this._ibPick = new Set(); return this.ibRenderList();
+      case 'batch-confirm': return this.ibBatchConfirm();
+      case 'batch-export': return this.ibBatchExport();
+      case 'batch-print': return this.ibBatchPrint();
       case 'to-return': {
         const t = this._ibDetailCache[s.sel]?.d?.txn_type;
         return this.newInboundDoc(t === '零星入库' ? '零星退货' : '采购退货', s.sel);
@@ -1479,9 +1522,10 @@ Object.assign(App, {
   },
 
   // ========== 单据打印 / 导出（组装通用 doc，细节由 02-ui-kit 统一处理） ==========
-  ibDocModel() {
+  // detail 可选：批量打印时直接传入已拉取的详情，避免依赖当前选中单据的缓存
+  ibDocModel(detail) {
     const s = this.ibState();
-    const rec = this._ibDetailCache[s.sel];
+    const rec = detail ? { d: detail } : this._ibDetailCache[s.sel];
     if (!rec || !rec.d) return null;
     const d = rec.d;
     const lines = d.lines || [];
@@ -1544,6 +1588,70 @@ Object.assign(App, {
     if (!doc) { this.toast(this.t('requestFailed'), 'error'); return; }
     this.exportDocCsv(doc);
     this.toast(this.t('doc_export_done', { name: doc.filename }));
+  },
+
+  // ========== 批量操作 ==========
+  // 只看草稿：已过账/已作废单据不可再次确认，选中它们不报错、直接跳过
+  async ibBatchConfirm() {
+    const rows = this.ibPickRows().filter(r => r.status === 'draft');
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    this.confirmDialog(this.t('pu_batch_confirm_title'), this.t('pu_batch_confirm_msg', { n: rows.length }), async () => {
+      let ok = 0;
+      const errors = [];
+      for (const r of rows) {
+        try {
+          await this.api('/api/inbound-docs/' + encodeURIComponent(r.doc_no) + '/confirm', 'POST', {});
+          ok++;
+        } catch (e) { errors.push({ no: r.doc_no, msg: e.message }); }
+      }
+      this.toast(this.t('pu_batch_done', { ok, fail: errors.length }), errors.length ? 'warning' : 'success');
+      this._ibPick = new Set();
+      await this.ibRefreshList();
+      if (errors.length) {
+        this.showModal(`<h3>${this.t('pu_batch_confirm_title')}</h3>`, this.batchFailHtml(errors),
+          this.t('close'), () => this.closeModal(), null, errors.length > 6);
+      }
+    }, null, 'primary');
+  },
+
+  // 导出所选：单据清单（不含明细），用于对账与交接
+  ibBatchExport() {
+    const rows = this.ibPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const vp = this.hasField(rows[0], 'total_amount');
+    const head = [this.t('ibd_no'), this.t('ibd_date'), this.t('ibd_type'), this.t('ibd_supplier'),
+      this.t('ibd_lines'), this.t('ibd_qty'), vp ? this.t('ibd_amount') : '', this.t('ibd_handler'), this.t('ibd_status'), this.t('ibd_remarks')]
+      .filter(Boolean);
+    const statusText = {
+      draft: this.t('ibd_status_draft'), posted: this.t('ibd_status_posted'), voided: this.t('ibd_status_voided'),
+    };
+    const out = [head.map(h => this.csvCell(h)).join(',')];
+    rows.forEach(r => {
+      const cells = [r.doc_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), this.ibTypeLabel(r.txn_type),
+        r.supplier || '', r.line_count || 0, this.qtyAbs(r.total_qty)];
+      if (vp) cells.push(r.total_amount == null ? '' : r.total_amount);
+      cells.push(r.handler || '', statusText[r.status] || r.status || '', r.remarks || '');
+      out.push(cells.map(v => this.csvCell(v)).join(','));
+    });
+    const name = 'inbound-batch-' + this.today() + '.csv';
+    this.downloadCsv(name, out.join('\r\n'));
+    this.toast(this.t('doc_export_done', { name }));
+  },
+
+  // 打印所选：逐单拉详情后合并成一次打印任务，每单各占一页
+  async ibBatchPrint() {
+    const rows = this.ibPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const docs = [];
+    for (const r of rows) {
+      try {
+        const d = await this.api('/api/inbound-docs/' + encodeURIComponent(r.doc_no));
+        const m = this.ibDocModel(d);
+        if (m) docs.push(m);
+      } catch (_) { /* 单张拉取失败不影响其余单据 */ }
+    }
+    if (!docs.length) { this.toast(this.t('requestFailed'), 'error'); return; }
+    this.printDocs(docs);
   },
 
   // ========== 入库单据编辑页面（独立页面，非模态窗口） ==========

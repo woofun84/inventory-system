@@ -12,6 +12,8 @@
 const express = require('express');
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
+const crypto = require('crypto');
 let config;
 try {
   config = require('./server/config');
@@ -78,14 +80,107 @@ app.use((err, req, res, next) => {
 // 系统审计埋点：记录所有 /api 写操作（登录/新增/修改/删除/确认/作废/冲销）
 app.use(auditMiddleware);
 
-// 静态文件禁用缓存，确保浏览器每次加载最新 JS/CSS
-app.use(express.static(path.join(__dirname, 'public'), {
-  setHeaders: (res, filepath) => {
-    if (filepath.endsWith('.js') || filepath.endsWith('.css') || filepath.endsWith('.html')) {
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.setHeader('Pragma', 'no-cache');
-    }
+// 静态文件：开发态按内容指纹协商缓存；生产态（USE_BUILD=1）直接引用 dist/ 下的打包产物。
+// 指纹在请求时按文件内容计算，改文件后刷新即生效，不需要重启服务。
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const assetVersionCache = new Map();
+function assetVersion(rel) {
+  const abs = path.join(PUBLIC_DIR, rel);
+  let stat;
+  try { stat = fs.statSync(abs); } catch (e) { return ''; }
+  // 以 mtime 作为缓存键：改文件后立即生效，不需要重启服务
+  const hit = assetVersionCache.get(rel);
+  if (hit && hit.mtime === stat.mtimeMs) return hit.v;
+  let v = '';
+  try { v = crypto.createHash('sha1').update(fs.readFileSync(abs)).digest('hex').slice(0, 10); } catch (e) { v = ''; }
+  assetVersionCache.set(rel, { mtime: stat.mtimeMs, v });
+  return v;
+}
+
+// 生产构建清单：只有显式设置 USE_BUILD=1 才启用，
+// 避免本地构建过一次后继续改源码却看到旧包（开发态行为保持不变）。
+const BUILD_MANIFEST_PATH = path.join(PUBLIC_DIR, 'dist', 'manifest.json');
+const buildManifest = (() => {
+  if (!/^(1|true|yes)$/i.test(String(process.env.USE_BUILD || ''))) return null;
+  try {
+    return JSON.parse(fs.readFileSync(BUILD_MANIFEST_PATH, 'utf8'));
+  } catch (e) {
+    console.error('[build] USE_BUILD=1 但未读到 public/dist/manifest.json，已回退到源码直出；请先执行 npm run build');
+    return null;
   }
+})();
+if (!buildManifest && fs.existsSync(BUILD_MANIFEST_PATH)) {
+  console.log('[build] 检测到构建产物，设置 USE_BUILD=1 启动可启用哈希包与长缓存');
+}
+
+// sourcemap 默认随构建产物一起提供（内网排查问题需要）；
+// 设置 USE_SOURCEMAP=0 后 .map 一律 404，避免对外暴露前端源码。
+const allowSourceMap = !/^(0|false|no)$/i.test(String(process.env.USE_SOURCEMAP || ''));
+if (buildManifest && !allowSourceMap) {
+  console.log('[build] USE_SOURCEMAP=0：/dist/*.map 返回 404，生产堆栈将无法还原到源码');
+}
+
+// 带指纹的资源允许一年 immutable 缓存；不带指纹的走 ETag 协商（304）。
+// dist/ 文件名自带哈希，同样直接长期缓存。
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  // 关闭 sourcemap 时连同 JS 里残留的 sourceMappingURL 一起失效（直接 404）
+  if (!allowSourceMap && /^\/dist\/[\w.-]+\.map$/.test(req.path)) {
+    res.status(404).type('text/plain; charset=utf-8').end('Not Found');
+    return;
+  }
+  if (/^\/dist\/[\w.-]+\.(?:js|css|map)$/.test(req.path)) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return next();
+  }
+  if (!/^\/(?:css|js|vendor)\/[\w.-]+\.(?:css|js)$/.test(req.path)) return next();
+  const version = assetVersion(req.path.slice(1));
+  if (!version) return next();
+  res.setHeader('ETag', `"${version}"`);
+  res.setHeader('Cache-Control', req.query.v === version
+    ? 'public, max-age=31536000, immutable'
+    : 'no-cache');
+  if (req.headers['if-none-match'] === `"${version}"`) return res.status(304).end();
+  next();
+});
+
+// 入口页资源地址：生产态替换为打包产物，开发态按内容指纹重写
+function renderEntry(file) {
+  const html = fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
+  if (buildManifest) {
+    const built = html
+      // 多条 css link → 单个合并样式
+      .replace(/(?:[ \t]*<link rel="stylesheet" href="css\/[\w.-]+\.css">\r?\n?)+/, `  <link rel="stylesheet" href="${buildManifest['app.css']}">\n`)
+      // 多个应用脚本 → 单个合并脚本（登录页只有图标脚本）
+      .replace(/(?:[ \t]*<script src="js\/[\w.-]+\.js"><\/script>\r?\n?)+/, file === 'index.html'
+        ? `  <script src="${buildManifest['app.js']}"></script>\n`
+        : `  <script src="${buildManifest['icons.js']}"></script>\n`);
+    // 第三方库不参与打包，仍按内容指纹加 ?v=
+    return built.replace(/(src)="vendor\/([\w.-]+)"/g, (all, attr, name) => {
+      const v = assetVersion(`vendor/${name}`);
+      return v ? `${attr}="vendor/${name}?v=${v}"` : all;
+    });
+  }
+  return html.replace(/(href|src)="(css|js|vendor)\/([\w.-]+)"/g, (all, attr, dir, name) => {
+    const v = assetVersion(`${dir}/${name}`);
+    return v ? `${attr}="${dir}/${name}?v=${v}"` : all;
+  });
+}
+app.get(['/', '/index.html'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(renderEntry('index.html'));
+});
+app.get('/login.html', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(renderEntry('login.html'));
+});
+
+app.use(express.static(PUBLIC_DIR, {
+  etag: false,
+  lastModified: false,
+  setHeaders: (res, filepath) => {
+    if (filepath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+  },
 }));
 
 // 物料参考图片：文件名由服务端按物料 id 生成，只读静态访问。

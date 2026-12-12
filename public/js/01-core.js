@@ -231,6 +231,10 @@ const App = {
     // 未登录 → 跳转登录页
     if (!this.token) { location.href = '/login.html'; return; }
     document.documentElement.setAttribute('data-theme', this.theme);
+    // 英文界面：词典按需加载，加载失败回落中文，保证任何网络状况都能进入系统
+    if (this.lang === 'en') {
+      try { await this.loadI18n('en'); } catch (e) { this.lang = 'zh'; }
+    }
     try {
       // 校验 token 有效性
       const me = await this.api('/api/auth/me');
@@ -373,6 +377,120 @@ const App = {
       e.preventDefault();
       box.focus();
       try { box.select(); } catch (_) { /* 部分输入类型不支持 select，忽略 */ }
+    });
+
+    // Ctrl/⌘+K：命令面板（跨模块跳转 + 快捷动作）
+    document.addEventListener('keydown', e => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (String(e.key).toLowerCase() !== 'k') return;
+      e.preventDefault();
+      if (document.getElementById('cmdk')) this.closeCommandPalette();
+      else this.openCommandPalette();
+    });
+
+    this.initScanGun();
+  },
+
+  // ========== 命令面板 ==========
+  cmdkItems() {
+    const items = [];
+    this.navDefs().forEach(sec => sec.items.forEach(it => {
+      if (this.can(it.key, 'view')) items.push({ label: it.label, hint: sec.section, type: 'page', key: it.key });
+    }));
+    const visible = sel => { const el = document.querySelector(sel); return el && el.offsetParent !== null; };
+    const goClick = (page, sel) => () => {
+      this.gotoPage(page).then(() => { const b = document.querySelector(sel); if (b) b.click(); });
+    };
+    if (visible('[data-ib="new"]')) items.push({ label: this.t('cmdk_new_inbound'), hint: this.t('cmdk_actions'), type: 'action', run: goClick('inbound', '[data-ib="new"]') });
+    if (visible('[data-ob="new"]')) items.push({ label: this.t('cmdk_new_outbound'), hint: this.t('cmdk_actions'), type: 'action', run: goClick('outbound', '[data-ob="new"]') });
+    // 不在入库/出库页时，仍可一步跳到对应页面并进入新建
+    if (!visible('[data-ib="new"]') && this.can('inbound', 'manage')) items.push({ label: this.t('cmdk_new_inbound'), hint: this.t('cmdk_actions'), type: 'action', run: goClick('inbound', '[data-ib="new"]') });
+    if (!visible('[data-ob="new"]') && this.can('outbound', 'manage')) items.push({ label: this.t('cmdk_new_outbound'), hint: this.t('cmdk_actions'), type: 'action', run: goClick('outbound', '[data-ob="new"]') });
+    return items;
+  },
+
+  openCommandPalette() {
+    if (document.getElementById('cmdk') || this._overlayOpen()) return;
+    this._cmdkItems = this.cmdkItems();
+    this._cmdkIdx = 0;
+    const ov = document.createElement('div');
+    ov.className = 'cmdk';
+    ov.id = 'cmdk';
+    ov.innerHTML = `<div class="cmdk-box" role="dialog" aria-label="${this.docEsc(this.t('cmdk_pages'))}">
+        <input id="cmdk-input" class="cmdk-input" type="text" autocomplete="off" spellcheck="false"
+          role="combobox" aria-expanded="true" aria-controls="cmdk-list"
+          placeholder="${this.docEsc(this.t('cmdk_ph'))}" aria-label="${this.docEsc(this.t('cmdk_ph'))}">
+        <div class="cmdk-list" id="cmdk-list" role="listbox"></div>
+        <div class="cmdk-foot">${this.docEsc(this.t('cmdk_nav'))}</div>
+      </div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { if (e.target === ov) this.closeCommandPalette(); });
+    const input = document.getElementById('cmdk-input');
+    input.addEventListener('input', () => { this._cmdkIdx = 0; this.renderCommandPalette(input.value); });
+    input.addEventListener('keydown', e => {
+      const list = this._cmdkShown || [];
+      if (e.key === 'Escape') { e.preventDefault(); this.closeCommandPalette(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); this._cmdkIdx = Math.min(this._cmdkIdx + 1, list.length - 1); this.renderCommandPalette(input.value, true); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); this._cmdkIdx = Math.max(this._cmdkIdx - 1, 0); this.renderCommandPalette(input.value, true); }
+      else if (e.key === 'Enter') { e.preventDefault(); this.runCmdkItem(list[this._cmdkIdx]); }
+    });
+    input.focus();
+    this.renderCommandPalette('');
+  },
+
+  renderCommandPalette(q, keepIdx) {
+    const kw = String(q || '').trim().toLowerCase();
+    const shown = this._cmdkItems.filter(it => !kw || it.label.toLowerCase().includes(kw) || String(it.hint).toLowerCase().includes(kw));
+    this._cmdkShown = shown;
+    if (!keepIdx && this._cmdkIdx >= shown.length) this._cmdkIdx = 0;
+    const list = document.getElementById('cmdk-list');
+    if (!list) return;
+    list.innerHTML = shown.length
+      ? shown.map((it, i) => `<div class="cmdk-item${i === this._cmdkIdx ? ' on' : ''}" role="option" aria-selected="${i === this._cmdkIdx}" data-i="${i}">
+          <span class="cmdk-label">${this.docEsc(it.label)}</span><span class="cmdk-hint">${this.docEsc(it.hint || '')}</span></div>`).join('')
+      : `<div class="cmdk-empty">${this.docEsc(this.t('cmdk_empty'))}</div>`;
+    const on = list.querySelector('.cmdk-item.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+  },
+
+  runCmdkItem(it) {
+    if (!it) return;
+    this.closeCommandPalette();
+    if (it.type === 'page') this.gotoPage(it.key);
+    else if (typeof it.run === 'function') it.run();
+  },
+
+  closeCommandPalette() {
+    const ov = document.getElementById('cmdk');
+    if (ov) ov.remove();
+  },
+
+  // ========== 扫码枪直录 ==========
+  // 扫码枪以键盘方式输入并以回车结束，字符间隔极短（<60ms）。
+  // 这里只在焦点不在输入框时接管，避免与人工输入冲突；识别后直达查询中心的物料详情。
+  initScanGun() {
+    if (this._scanReady) return;
+    this._scanReady = true;
+    let buf = '';
+    let first = 0;
+    let last = 0;
+    document.addEventListener('keydown', e => {
+      const t = e.target;
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) { buf = ''; return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) { buf = ''; return; }
+      const now = Date.now();
+      if (e.key === 'Enter') {
+        const code = buf.trim();
+        const fast = code.length >= 3 && now - first < 1500 && !this._overlayOpen();
+        buf = ''; first = 0;
+        if (fast) { e.preventDefault(); this.gotoPage('query?code=' + encodeURIComponent(code)); }
+        return;
+      }
+      if (e.key && e.key.length === 1) {
+        if (!buf || now - last > 120) { buf = ''; first = now; }
+        buf += e.key;
+        last = now;
+      }
     });
   },
 
@@ -628,9 +746,29 @@ const App = {
     this.repaintChartsTheme();
   },
 
+  // 英文词典（js/00-i18n-en.js）按需加载：中文用户首屏不再下载整份英文文案。
+  // 首屏即英文时由 init() 预加载；运行中切到英文时由 toggleLang() 等待完成再重渲染。
+  loadI18n(lang) {
+    if (lang !== 'en' || (window.I18N && window.I18N.en)) return Promise.resolve();
+    if (this._i18nLoading) return this._i18nLoading;
+    this._i18nLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = '/js/00-i18n-en.js';
+      s.onload = () => { this._i18nLoading = null; resolve(); };
+      s.onerror = () => { this._i18nLoading = null; reject(new Error('i18n load failed')); };
+      document.head.appendChild(s);
+    });
+    return this._i18nLoading;
+  },
+
   // 语言必须重渲染文案，但先记录当前视图（页面/单据/已填内容/滚动位置），渲染后原样恢复
   async toggleLang() {
-    this.lang = this.lang === 'zh' ? 'en' : 'zh';
+    const next = this.lang === 'zh' ? 'en' : 'zh';
+    if (next === 'en') {
+      try { await this.loadI18n('en'); }
+      catch (e) { this.toast(this.t('requestFailed'), 'error'); return; }
+    }
+    this.lang = next;
     localStorage.setItem('lang', this.lang);
     const snap = this.captureViewState();
     this.destroyCharts();
@@ -904,8 +1042,9 @@ const App = {
     return this.render();
   },
 
-  renderSidebar() {
-    const nav = [
+  // 导航结构：侧栏与命令面板共用一份，避免两处菜单各自维护
+  navDefs() {
+    return [
       { section: this.t('nav_sec_overview'), items: [{ key: 'dashboard', icon: 'home', label: this.t('nav_home') }]},
       { section: this.t('nav_sec_business'), items: [
         { key: 'inbound', icon: 'inbound', label: this.t('nav_inbound') }, { key: 'outbound', icon: 'outbound', label: this.t('nav_outbound') },
@@ -926,6 +1065,10 @@ const App = {
         { key: 'audit', icon: 'audit', label: this.t('nav_audit') },
       ]}
     ];
+  },
+
+  renderSidebar() {
+    const nav = this.navDefs();
     let html = `<div class="sidebar"><div class="sidebar-header"><div class="sidebar-brand"><span class="sidebar-brand-logo">${this.icon('brand', 'icon--logo')}</span><span class="sidebar-brand-text"><span class="sidebar-brand-name">${this.t('appName')}</span><span class="sidebar-brand-sub">${this.t('nav_header_sub')}</span></span></div></div><div class="sidebar-nav">`;
     nav.forEach(s => {
       // 按权限过滤
@@ -1054,7 +1197,8 @@ const App = {
     el.click();
   },
   refreshTableScrollHints() {
-    const narrow = window.innerWidth <= 900;
+    // 与侧栏抽屉同档（≤1024）：此宽度起表格必然超出可视区，提示必须同步出现
+    const narrow = window.innerWidth <= 1024;
     // 宽屏下没有任何表格需要标记：跳过全量 DOM 查询与类名写入，
     // 只在从窄屏切回宽屏时清一次旧标记，避免大表格渲染时的无效开销。
     if (!narrow && !this._tblHintNarrow) return;

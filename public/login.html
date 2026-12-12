@@ -9,8 +9,34 @@
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/theme-dark.css">
 <style>
-  body { margin: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; min-height: 100vh; overflow: auto; }
-  .login-wrap { width: 360px; max-width: 92vw; background: var(--card-bg); border-radius: var(--radius); box-shadow: 0 8px 32px rgba(0,0,0,.12); padding: 40px 32px; margin: 24px 0; position: relative; }
+  /* 桌面：左品牌 / 右表单分栏；窄屏回落单卡（品牌栏信息在卡片内已有重复项，直接隐藏） */
+  body { margin: 0; background: var(--bg); min-height: 100vh; overflow: auto; }
+  .login-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 520px); min-height: 100vh; }
+  .login-brand {
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: center;
+    padding: 56px 64px;
+    color: #e8eef7;
+    background: radial-gradient(120% 100% at 0% 0%, #17324e 0%, #0b1a2b 58%, #08131f 100%);
+  }
+  /* 细网格：给深色品牌区一点工业质感，不抢文字可读性 */
+  .login-brand::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+    background-size: 34px 34px;
+    mask-image: radial-gradient(90% 80% at 20% 30%, #000 30%, transparent 100%);
+  }
+  .login-brand-mark { position: absolute; right: -70px; bottom: -80px; opacity: .08; }
+  .login-brand-mark svg { width: 360px; height: 360px; }
+  .login-brand-name { position: relative; font-size: 26px; font-weight: 700; letter-spacing: .02em; }
+  .login-brand-tag { position: relative; margin-top: 8px; color: #9fb3c8; font-size: 14px; }
+  .login-points { position: relative; list-style: none; margin: 36px 0 0; padding: 0; display: grid; gap: 16px; }
+  .login-points li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: #c8d6e5; line-height: 1.55; }
+  .login-points b { display: block; color: #fff; font-weight: 600; margin-bottom: 2px; }
+  .login-points .dot { flex: 0 0 auto; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: #4da3ff; }
+  .login-main { display: flex; align-items: center; justify-content: center; padding: 32px 24px; }
+  .login-wrap { width: 380px; max-width: 100%; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 40px rgba(15,23,42,.08); padding: 40px 32px; margin: 0; position: relative; }
   /* 登录页偏好按钮：与主应用右上角工具栏同款，绝对定位不占品牌位。
      登录页未加载 pages.css，这里内联同款按钮样式，保证外观一致。 */
   .login-tools { position: absolute; top: 12px; right: 12px; }
@@ -42,14 +68,36 @@
   .login-error { color: var(--danger); font-size: 13px; text-align: center; min-height: 18px; margin-top: 12px; }
   .login-hint { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
   .login-notice { display: none; margin-bottom: 16px; padding: 10px 12px; border-radius: 8px; background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); font-size: 13px; line-height: 1.6; text-align: center; }
+  @media (min-width: 901px) {
+    /* 分栏形态下品牌区已承担品名与副标题，卡片内收敛为表单标题，避免两处大字互相竞争 */
+    .login-title { font-size: 18px; }
+    .login-sub { display: none; }
+  }
+  @media (max-width: 900px) {
+    .login-page { grid-template-columns: minmax(0, 1fr); }
+    .login-brand { display: none; }
+  }
   @media (max-width: 480px) {
-    .login-wrap { width: auto; padding: 24px 20px; margin: 12px 16px; }
+    .login-main { padding: 16px; }
+    .login-wrap { width: auto; padding: 24px 20px; }
     .login-logo svg { width: 36px; height: 36px; }
     .login-title { font-size: 18px; }
   }
 </style>
 </head>
 <body>
+<div class="login-page">
+  <aside class="login-brand">
+    <div class="login-brand-mark" id="brand-mark" aria-hidden="true"></div>
+    <div class="login-brand-name" id="brand-name">库存进出库管理系统</div>
+    <div class="login-brand-tag" id="brand-tag">每一笔流转，都清晰可查</div>
+    <ul class="login-points">
+      <li><span class="dot" aria-hidden="true"></span><span><b id="brand-p1t">单据全流程留痕</b><span id="brand-p1d">入库、出库、退货、盘点逐张可追溯</span></span></li>
+      <li><span class="dot" aria-hidden="true"></span><span><b id="brand-p2t">库存与成本同步</b><span id="brand-p2d">过账即更新结存与加权平均成本</span></span></li>
+      <li><span class="dot" aria-hidden="true"></span><span><b id="brand-p3t">权限到字段</b><span id="brand-p3d">价格、成本等敏感信息按角色控制</span></span></li>
+    </ul>
+  </aside>
+  <main class="login-main">
 <div class="login-wrap">
   <div class="toolbar login-tools">
     <button id="login-lang-btn" class="tool-btn tool-btn-sm" type="button" onclick="switchLoginLang()"></button>
@@ -76,16 +124,19 @@
   </div>
   <div class="login-hint" id="hint">初始管理员账号由部署环境配置，请联系系统管理员获取</div>
 </div>
+  </main>
+</div>
 <script src="js/00-icons.js"></script>
 <script>
 (function() {
   document.getElementById('login-logo').innerHTML = window.appIcon('brand', 'icon--brand');
+  document.getElementById('brand-mark').innerHTML = window.appIcon('brand', 'icon--brand');
   // 语言与主题与主应用共用 localStorage 键：登录页切换后，进入主应用自动沿用同一偏好
   var lang = localStorage.getItem('lang') || 'zh';
   var theme = localStorage.getItem('theme') || 'light';
   var i18n = {
-    zh: { title: '库存进出库管理系统', sub: '每一笔流转，都清晰可查', user: '用户名', pass: '密码', btn: '登 录', loading: '登录中…', hint: '初始管理员账号由部署环境配置，请联系系统管理员获取', fail: '登录失败', netfail: '无法连接到服务器，请确认服务已启动', empty: '请输入用户名和密码', notice: '系统已重置，请使用默认管理员登录：{user} / {pass}', kicked: '该账号已在其它终端登录，当前终端已退出，请重新登录', ph_user: '请输入用户名', ph_pass: '请输入密码', lang_tip: '切换语言', theme_tip: '切换主题', show_pw: '显示密码', hide_pw: '隐藏密码', attempts_left: '密码错误，还可尝试 {n} 次', locked: '账号已锁定，请 {wait}后重试', too_many: '尝试过于频繁，请 {wait}后重试', u_sec: '秒', u_min: '分', u_hour: '小时' },
-    en: { title: 'Inventory Management System', sub: 'Every movement, clearly traced', user: 'Username', pass: 'Password', btn: 'Log In', loading: 'Signing in…', hint: 'The initial administrator account is configured at deployment. Contact your system administrator for credentials.', fail: 'Login failed', netfail: 'Cannot reach the server. Make sure the service is running.', empty: 'Please enter username and password', notice: 'The system has been reset. Log in with the default administrator: {user} / {pass}', kicked: 'This account was signed in on another device, so this session ended. Please log in again.', ph_user: 'Enter username', ph_pass: 'Enter password', lang_tip: 'Switch language', theme_tip: 'Switch theme', show_pw: 'Show password', hide_pw: 'Hide password', attempts_left: 'Wrong password. {n} attempt(s) left', locked: 'Account locked. Try again in {wait}.', too_many: 'Too many attempts. Try again in {wait}.', u_sec: 's', u_min: 'm', u_hour: 'h' }
+    zh: { title: '库存进出库管理系统', sub: '每一笔流转，都清晰可查', bt: '每一笔流转，都清晰可查', p1t: '单据全流程留痕', p1d: '入库、出库、退货、盘点逐张可追溯', p2t: '库存与成本同步', p2d: '过账即更新结存与加权平均成本', p3t: '权限到字段', p3d: '价格、成本等敏感信息按角色控制', user: '用户名', pass: '密码', btn: '登 录', loading: '登录中…', hint: '初始管理员账号由部署环境配置，请联系系统管理员获取', fail: '登录失败', netfail: '无法连接到服务器，请确认服务已启动', empty: '请输入用户名和密码', notice: '系统已重置，请使用默认管理员登录：{user} / {pass}', kicked: '该账号已在其它终端登录，当前终端已退出，请重新登录', ph_user: '请输入用户名', ph_pass: '请输入密码', lang_tip: '切换语言', theme_tip: '切换主题', show_pw: '显示密码', hide_pw: '隐藏密码', attempts_left: '密码错误，还可尝试 {n} 次', locked: '账号已锁定，请 {wait}后重试', too_many: '尝试过于频繁，请 {wait}后重试', u_sec: '秒', u_min: '分', u_hour: '小时' },
+    en: { title: 'Inventory Management System', sub: 'Every movement, clearly traced', bt: 'Every movement, clearly traced', p1t: 'Full document trail', p1d: 'Inbound, outbound, returns and stocktakes are traceable document by document', p2t: 'Stock and cost in sync', p2d: 'Posting updates balances and weighted average cost immediately', p3t: 'Field-level permissions', p3d: 'Prices and costs are gated by role', user: 'Username', pass: 'Password', btn: 'Log In', loading: 'Signing in…', hint: 'The initial administrator account is configured at deployment. Contact your system administrator for credentials.', fail: 'Login failed', netfail: 'Cannot reach the server. Make sure the service is running.', empty: 'Please enter username and password', notice: 'The system has been reset. Log in with the default administrator: {user} / {pass}', kicked: 'This account was signed in on another device, so this session ended. Please log in again.', ph_user: 'Enter username', ph_pass: 'Enter password', lang_tip: 'Switch language', theme_tip: 'Switch theme', show_pw: 'Show password', hide_pw: 'Hide password', attempts_left: 'Wrong password. {n} attempt(s) left', locked: 'Account locked. Try again in {wait}.', too_many: 'Too many attempts. Try again in {wait}.', u_sec: 's', u_min: 'm', u_hour: 'h' }
   };
   var t = i18n[lang] || i18n.zh;
 
@@ -149,6 +200,11 @@
     document.title = t.title;
     document.getElementById('title').textContent = t.title;
     document.getElementById('subtitle').textContent = t.sub;
+    document.getElementById('brand-name').textContent = t.title;
+    document.getElementById('brand-tag').textContent = t.bt;
+    ['p1t', 'p1d', 'p2t', 'p2d', 'p3t', 'p3d'].forEach(function(k) {
+      document.getElementById('brand-' + k).textContent = t[k];
+    });
     document.getElementById('lbl-user').textContent = t.user;
     document.getElementById('lbl-pass').textContent = t.pass;
     document.getElementById('btn-login').textContent = t.btn;

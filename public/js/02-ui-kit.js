@@ -233,20 +233,21 @@ Object.assign(App, {
   // 单据号单元格：主单号为主视觉，关联单号压成紧凑角标（title 保留完整单号），
   // 避免「主单号 + 修订徽标 + 多行关联单号」堆叠造成的层级混乱，也不会把行高撑开。
   // 三类关联各有角标：来源单 ←、更正自 ↢、被更正为 ↣。
+  // 角标带短标签（原单/源自/已更正）：纯箭头符号无法自解释，必须靠 title 才能读懂。
   // dataAttrs/openAction 由调用方提供（如 'data-ib="open"'），行为与原先一致。
   docNoCellHtml(row, dataAttrs) {
     const no = this.docEsc(row.doc_no || '');
     const links = [];
-    if (row.ref_no) links.push({ mark: '←', label: this.t('ret_source_doc'), no: row.ref_no });
-    if (row.corrects_doc_no) links.push({ mark: '↢', label: this.t('ibd_corr_from'), no: row.corrects_doc_no });
-    if (row.corrected_by_doc_no) links.push({ mark: '↣', label: this.t('ibd_corr_to'), no: row.corrected_by_doc_no });
+    if (row.ref_no) links.push({ mark: '←', text: this.t('docno_rel_source'), label: this.t('ret_source_doc'), no: row.ref_no });
+    if (row.corrects_doc_no) links.push({ mark: '↢', text: this.t('docno_rel_from'), label: this.t('ibd_corr_from'), no: row.corrects_doc_no });
+    if (row.corrected_by_doc_no) links.push({ mark: '↣', text: this.t('docno_rel_to'), label: this.t('ibd_corr_to'), no: row.corrected_by_doc_no });
     let sub = '';
     if (links.length) {
-      // 列表里只留箭头角标（← 来源 / ↢ 由… / ↣ 改为…），完整单号放 title：
+      // 列表里只留「箭头 + 短标签」角标，完整单号放 title；
       // 横向排布不额外占行高，详情页仍展示完整关联链
       const chips = links.map(l => {
         const full = this.docEsc(String(l.no || ''));
-        return `<span class="docno-rel" title="${this.docEsc(l.label)} ${full}" aria-label="${this.docEsc(l.label)} ${full}">${l.mark}</span>`;
+        return `<span class="docno-rel" title="${this.docEsc(l.label)} ${full}" aria-label="${this.docEsc(l.label)} ${full}">${l.mark}<b>${this.docEsc(l.text)}</b></span>`;
       }).join('');
       sub = `<span class="docno-rels">${chips}</span>`;
     }
@@ -504,6 +505,31 @@ Object.assign(App, {
   // 单据列表页的统一流水线：KPI → 可见行 → 排序 → 分页 → 表格 → 分页器。
   // 各模块只注入差异（命名空间、表 ID、KPI 定义/计数源、列渲染、分页汇总），
   // 流水线本身不再复制四份；kpiRows 必须保留各模块原来的调用顺序与数据源。
+  // ========== 列表批量操作条 ==========
+  // 勾选后浮在工具栏与 KPI 之间，未选时不占位；按钮事件统一走各模块的 [data-ns] 委托。
+  batchBarHtml(ns, count, actions) {
+    if (!count) return '';
+    const btns = (actions || []).map(a =>
+      `<button type="button" class="btn btn-sm ${a.cls || 'btn-outline'}" data-${ns}="${a.act}">${this.docEsc(a.label)}</button>`
+    ).join('');
+    return `<span class="pu-batch-count">${this.t('pu_batch_selected', { n: count })}</span>${btns}` +
+      `<button type="button" class="btn btn-outline btn-sm" data-${ns}="batch-clear">${this.t('pu_batch_clear')}</button>`;
+  },
+
+  batchRender(ns, count, actions) {
+    const box = document.getElementById(ns + '-batch');
+    if (!box) return;
+    box.hidden = !count;
+    box.innerHTML = count ? this.batchBarHtml(ns, count, actions) : '';
+  },
+
+  // 批量失败明细：逐单列出失败原因，避免只报「失败 N 张」查不到是哪张
+  batchFailHtml(errors) {
+    const rows = (errors || []).map(e =>
+      `<tr><td class="u-nowrap">${this.docEsc(e.no)}</td><td>${this.docEsc(e.msg)}</td></tr>`).join('');
+    return `<div class="table-wrap"><table><thead><tr><th>${this.t('pu_batch_fail_doc')}</th><th>${this.t('pu_batch_fail_reason')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  },
+
   renderList(cfg) {
     const { ns, tableId, state, kpiDefs, kpiRows, visibleRows, hasFilter,
       listTable, renderPager, kpiExtraClass, pagerId, serverPaged, kpiCounts,
@@ -1399,22 +1425,9 @@ Object.assign(App, {
     if (withToast) this.toast(msg, 'error');
   },
 
-  // 打印专用 HTML（单据头 + 明细表，表头跨页重复、明细行不跨页断裂）
-  buildDocPrintHtml(doc) {
-    const esc = this.docEsc.bind(this);
-    const cols = doc.columns || [];
-    const rows = doc.rows || [];
-    const head = cols.map(c => `<th${c.align === 'right' ? ' class="text-right"' : ''}>${esc(c.label)}</th>`).join('');
-    const body = rows.length
-      ? rows.map(r => `<tr>${cols.map(c => `<td${c.align === 'right' ? ' class="text-right"' : ''}>${esc(this.docCell(r, c))}</td>`).join('')}</tr>`).join('')
-      : this.emptyRow(cols.length || 1, esc(this.t('noData')), { cls: 'doc-empty' });
-    const meta = (doc.meta || []).filter(m => m && m[0] != null);
-    const metaHtml = meta.length
-      ? `<dl class="doc-meta">${meta.map(m => `<div><dt>${esc(m[0])}</dt><dd>${esc(m[1])}</dd></div>`).join('')}</dl>` : '';
-    return `<!DOCTYPE html><html lang="${this.lang === 'en' ? 'en' : 'zh-CN'}"><head><meta charset="utf-8">
-<title>${esc(doc.title || '')}</title>
-<style>
-  *{box-sizing:border-box}
+  // 打印样式（单张 / 批量共用一份，保证票据外观一致）
+  docPrintCss(doc) {
+    return `*{box-sizing:border-box}
   body{font-family:"Microsoft YaHei","PingFang SC","Helvetica Neue",Arial,sans-serif;color:#1e293b;font-size:12px;margin:0}
   .doc-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2px solid #1e3a8a;padding-bottom:8px;margin-bottom:14px}
   .doc-title{font-size:20px;font-weight:700;line-height:1.3}
@@ -1436,27 +1449,53 @@ Object.assign(App, {
   .doc-sign{display:flex;flex-wrap:wrap;gap:20px 48px;margin-top:30px;font-size:12px;color:#334155}
   .doc-sign span{display:inline-flex;align-items:flex-end;gap:6px}
   .doc-sign i{display:inline-block;width:130px;height:16px;border-bottom:1px solid #94a3b8}
-  @page{margin:14mm${doc.landscape ? ';size:A4 landscape' : ''}}
-</style></head><body>
-  <div class="doc-head">
+  .doc-sheet{page-break-after:always}
+  .doc-sheet:last-child{page-break-after:auto}
+  @page{margin:14mm${doc && doc.landscape ? ';size:A4 landscape' : ''}}`;
+  },
+
+  // 打印正文：单据头 + 元信息 + 明细表 + 签字区（不含 <html> 外壳，供批量拼接）
+  docBodyHtml(doc) {
+    const esc = this.docEsc.bind(this);
+    const cols = doc.columns || [];
+    const rows = doc.rows || [];
+    const head = cols.map(c => `<th${c.align === 'right' ? ' class="text-right"' : ''}>${esc(c.label)}</th>`).join('');
+    const body = rows.length
+      ? rows.map(r => `<tr>${cols.map(c => `<td${c.align === 'right' ? ' class="text-right"' : ''}>${esc(this.docCell(r, c))}</td>`).join('')}</tr>`).join('')
+      : this.emptyRow(cols.length || 1, esc(this.t('noData')), { cls: 'doc-empty' });
+    const meta = (doc.meta || []).filter(m => m && m[0] != null);
+    const metaHtml = meta.length
+      ? `<dl class="doc-meta">${meta.map(m => `<div><dt>${esc(m[0])}</dt><dd>${esc(m[1])}</dd></div>`).join('')}</dl>` : '';
+    return `<div class="doc-head">
     <div><div class="doc-title">${esc(doc.title || '')}</div>${doc.subtitle ? `<div class="doc-sub">${esc(doc.subtitle)}</div>` : ''}</div>
     <div class="doc-time">${esc(this.t('doc_print_time'))} ${esc(this.fmtDateTime(new Date().toISOString()))}</div>
   </div>
   ${metaHtml}
   <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
-  ${(doc.signatures && doc.signatures.length) ? `<div class="doc-sign">${doc.signatures.map(l => `<span>${esc(l)}：<i></i></span>`).join('')}</div>` : ''}
+  ${(doc.signatures && doc.signatures.length) ? `<div class="doc-sign">${doc.signatures.map(l => `<span>${esc(l)}：<i></i></span>`).join('')}</div>` : ''}`;
+  },
+
+  // 打印专用 HTML（单据头 + 明细表，表头跨页重复、明细行不跨页断裂）
+  buildDocPrintHtml(doc) {
+    const esc = this.docEsc.bind(this);
+    return `<!DOCTYPE html><html lang="${this.lang === 'en' ? 'en' : 'zh-CN'}"><head><meta charset="utf-8">
+<title>${esc(doc.title || '')}</title>
+<style>
+  ${this.docPrintCss(doc)}
+</style></head><body>
+  ${this.docBodyHtml(doc)}
 </body></html>`;
   },
 
-  // 打印单据：用隐藏 iframe 打印，避免 window.open 被浏览器拦截
-  printDoc(doc) {
+  // 用隐藏 iframe 打印，避免 window.open 被浏览器拦截
+  printHtml(html) {
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(frame);
     const fdoc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
     if (!fdoc) { frame.remove(); return false; }
-    fdoc.open(); fdoc.write(this.buildDocPrintHtml(doc)); fdoc.close();
+    fdoc.open(); fdoc.write(html); fdoc.close();
     const cleanup = () => { try { frame.remove(); } catch (_) {} };
     setTimeout(() => {
       try {
@@ -1467,6 +1506,23 @@ Object.assign(App, {
       setTimeout(cleanup, 30000); // 兜底：个别浏览器不触发 afterprint
     }, 200);                      // 等排版完成
     return true;
+  },
+
+  // 打印单据
+  printDoc(doc) { return this.printHtml(this.buildDocPrintHtml(doc)); },
+
+  // 批量打印：多张单据合成一次打印任务，每张单据各占一页
+  printDocs(docs) {
+    if (!Array.isArray(docs) || !docs.length) return false;
+    if (docs.length === 1) return this.printDoc(docs[0]);
+    const esc = this.docEsc.bind(this);
+    const sheets = docs.map(d => `<div class="doc-sheet">${this.docBodyHtml(d)}</div>`).join('');
+    const html = `<!DOCTYPE html><html lang="${this.lang === 'en' ? 'en' : 'zh-CN'}"><head><meta charset="utf-8">
+<title>${esc(docs.map(d => d.title || '').join(' / '))}</title>
+<style>
+  ${this.docPrintCss(docs[0])}
+</style></head><body>${sheets}</body></html>`;
+    return this.printHtml(html);
   },
 
   // CSV 单元格转义（含逗号/引号/换行时加引号）
@@ -1488,11 +1544,16 @@ Object.assign(App, {
     out.push('');
     out.push(cols.map(c => this.csvCell(c.label)).join(','));
     rows.forEach(r => out.push(cols.map(c => this.csvCell(this.docCell(r, c))).join(',')));
-    const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    return this.downloadCsv(doc.filename || ((doc.title || 'export') + '.csv'), out.join('\r\n'));
+  },
+
+  // 通用 CSV 下载：UTF-8 BOM 保证 Excel 中文不乱码
+  downloadCsv(filename, text) {
+    const blob = new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = doc.filename || ((doc.title || 'export') + '.csv');
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();

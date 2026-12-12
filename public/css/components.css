@@ -539,7 +539,9 @@ tbody tr:last-child td { border-bottom: none; }
 }
 .dash-mini-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* 指标项数量随权限变化（无价格权限时 3 项），列数由内容自适应：
+     固定 5 列会在 3 项时右侧留下近半屏空白。 */
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: var(--space-2);
 }
 .dash-mini {
@@ -615,10 +617,63 @@ tbody tr:last-child td { border-bottom: none; }
 }
 
 
+/* ========== 命令面板（Ctrl+K） ========== */
+.cmdk {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 14vh var(--space-4) var(--space-4);
+  background: var(--overlay-bg);
+}
+.cmdk-box {
+  width: min(560px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-lg);
+}
+.cmdk-input {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-md);
+  outline: none;
+}
+.cmdk-list { max-height: 46vh; overflow-y: auto; padding: var(--space-1) 0; }
+.cmdk-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+.cmdk-item.on { background: var(--primary-light); }
+.cmdk-label { font-size: var(--fs-sm); color: var(--text); }
+.cmdk-hint { font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
+.cmdk-empty { padding: var(--space-5) var(--space-4); text-align: center; font-size: var(--fs-sm); color: var(--text-muted); }
+.cmdk-foot {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+@media (max-width: 640px) {
+  .cmdk { padding-top: 8vh; }
+}
+
 /* ========== Toast ========== */
 .toast-stack {
   position: fixed;
-  top: 20px;
+  /* 避开页头 60px：原 20px 会盖住语言/主题工具按钮，用户点不到 */
+  top: 68px;
   right: 20px;
   z-index: 2000;
   display: flex;
@@ -691,11 +746,7 @@ tbody tr:last-child td { border-bottom: none; }
   .toast { max-width: 100%; padding: var(--space-2_5) var(--space-3); }
   .toast-action { min-height: 44px; padding: 0 var(--space-3); }
 }
-/* 断网时顶部有 36px 常驻横幅，toast 同步下移，避免两层浮层叠在一起。
-   只作用于桌面：移动端 toast 在底部，不受横幅影响。 */
-@media (min-width: 641px) {
-  body.conn-offline .toast-stack { top: 56px; }
-}
+/* 断网横幅只占顶部 36px，桌面 toast 已固定在 68px，两者不会重叠，无需再下移。 */
 
 /* ========== 连接状态横幅（服务器不可达时常驻顶部，恢复后自动消失） ========== */
 .conn-banner {

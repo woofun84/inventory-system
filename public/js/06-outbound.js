@@ -62,6 +62,7 @@ Object.assign(App, {
         </div>
       </div>
       <div id="ob-kpis" class="pu-kpis" role="group" aria-label="${this.t('obd_status')}"></div>
+      <div id="ob-batch" class="pu-batch" hidden></div>
       <div class="pu-split" id="ob-split">
         <section class="pu-list">
           <div class="data-scroll" id="ob-scroll"></div>
@@ -139,6 +140,8 @@ Object.assign(App, {
     const pages = Math.max(1, Math.ceil(total / st.pageSize));
     if (st.page > pages) { st.page = pages; return this.obFetchList(); }
     this._obList = res.rows || [];
+    // 列表换页/换筛选后清空勾选：避免「看不见的选中」被批量操作误伤
+    this._obPick = new Set();
     this._obListMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
   },
 
@@ -204,6 +207,28 @@ Object.assign(App, {
       columnKey: 'outbound',
       columnCols: rows => this.obListCols(rows),
     });
+    this.obRenderBatch();
+  },
+
+  // ========== 批量选择 ==========
+  obPicks() { if (!this._obPick) this._obPick = new Set(); return this._obPick; },
+  obPickRows() { const p = this.obPicks(); return (this._obList || []).filter(r => p.has(r.doc_no)); },
+  obPickToggle(no, on) {
+    const p = this.obPicks();
+    if (on) p.add(no); else p.delete(no);
+    this.obRenderBatch();
+  },
+  obPickAll(on) {
+    const p = this.obPicks();
+    (this._obList || []).forEach(r => { if (on) p.add(r.doc_no); else p.delete(r.doc_no); });
+    this.obRenderList();
+  },
+  obRenderBatch() {
+    this.batchRender('ob', this.obPicks().size, [
+      { act: 'batch-confirm', label: this.t('pu_batch_confirm'), cls: 'btn-primary' },
+      { act: 'batch-export', label: this.t('pu_batch_export') },
+      { act: 'batch-print', label: this.t('pu_batch_print') },
+    ]);
   },
 
   obListCols(pageData) {
@@ -228,12 +253,16 @@ Object.assign(App, {
     const sel = this.obState().sel;
     const tid = 'outbound';
     const shown = this.visibleCols('outbound', this.obListCols(pageData));
-    const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
+    const picks = this.obPicks();
+    const allOn = pageData.length > 0 && pageData.every(r => picks.has(r.doc_no));
+    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-ob-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''}></th>`;
+    const th = pickCol + shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = sel === r.doc_no;
       const voided = r.status === 'voided';
+      const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-ob-pick="${this.docEsc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''}></td>`;
       return `<tr class="pu-row${on ? ' sel' : ''}${voided ? ' ob-voided-row' : ''}" data-ra="outbound" data-id="${this.docEsc(r.doc_no)}" tabindex="0">` +
-        shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
+        pickTd + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
     }).join('');
     return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
   },
@@ -270,6 +299,8 @@ Object.assign(App, {
 
     document.addEventListener('click', e => {
       if (this.currentPage !== 'outbound') return;
+      // 勾选列与复选框不触发「打开详情」
+      if (e.target.closest('input[type="checkbox"], .pu-batch-col')) return;
       const el = e.target.closest('[data-ob]');
       if (el) { e.preventDefault(); this.obAction(el.dataset.ob, el.dataset.id, el); return; }
       const row = e.target.closest('#ob-root tr[data-ra]');
@@ -315,6 +346,9 @@ Object.assign(App, {
 
     document.addEventListener('change', e => {
       if (this.currentPage !== 'outbound') return;
+      if (e.target.closest('[data-ob-all]')) { this.obPickAll(e.target.checked); return; }
+      const one = e.target.closest('[data-ob-pick]');
+      if (one) { this.obPickToggle(one.dataset.obPick, one.checked); return; }
       const s = this.obState();
       const st = this.getTableState('outbound');
       if (e.target.id === 'ob_f_from') { s.f.from = e.target.value; st.page = 1; this.obRefreshList(); }
@@ -377,6 +411,10 @@ Object.assign(App, {
       case 'confirm': return this.confirmOutboundDoc();
       case 'print': return this.obPrintDoc();
       case 'export': return this.obExportDoc();
+      case 'batch-clear': this._obPick = new Set(); return this.obRenderList();
+      case 'batch-confirm': return this.obBatchConfirm();
+      case 'batch-export': return this.obBatchExport();
+      case 'batch-print': return this.obBatchPrint();
       case 'correct': return this.startOutboundCorrection(s.sel);
       case 'del': return this.deleteOutboundDoc(s.sel);
       case 'to-return': return this.newOutboundDoc('领料退库', s.sel);
@@ -886,9 +924,10 @@ Object.assign(App, {
   },
 
   // ========== 单据打印 / 导出（组装通用 doc，细节由 02-ui-kit 统一处理） ==========
-  obDocModel() {
+  // detail 可选：批量打印时直接传入已拉取的详情
+  obDocModel(detail) {
     const s = this.obState();
-    const rec = this._obDetailCache[s.sel];
+    const rec = detail ? { d: detail } : this._obDetailCache[s.sel];
     if (!rec || !rec.d) return null;
     const d = rec.d;
     const lines = d.lines || [];
@@ -940,6 +979,69 @@ Object.assign(App, {
     if (!doc) { this.toast(this.t('requestFailed'), 'error'); return; }
     this.exportDocCsv(doc);
     this.toast(this.t('doc_export_done', { name: doc.filename }));
+  },
+
+  // ========== 批量操作 ==========
+  async obBatchConfirm() {
+    const rows = this.obPickRows().filter(r => r.status === 'draft');
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    this.confirmDialog(this.t('pu_batch_confirm_title'), this.t('pu_batch_confirm_msg', { n: rows.length }), async () => {
+      let ok = 0;
+      const errors = [];
+      for (const r of rows) {
+        try {
+          await this.api('/api/outbound-docs/' + encodeURIComponent(r.doc_no) + '/confirm', 'POST', {});
+          ok++;
+        } catch (e) { errors.push({ no: r.doc_no, msg: e.message }); }
+      }
+      this.toast(this.t('pu_batch_done', { ok, fail: errors.length }), errors.length ? 'warning' : 'success');
+      this._obPick = new Set();
+      await this.obRefreshList();
+      if (errors.length) {
+        this.showModal(`<h3>${this.t('pu_batch_confirm_title')}</h3>`, this.batchFailHtml(errors),
+          this.t('close'), () => this.closeModal(), null, errors.length > 6);
+      }
+    }, null, 'primary');
+  },
+
+  // 导出所选：单据清单（不含明细）
+  obBatchExport() {
+    const rows = this.obPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const vp = this.hasField(rows[0], 'total_amount');
+    const head = [this.t('obd_no'), this.t('obd_date'), this.t('obd_type'), this.t('obd_destination'),
+      this.t('obd_lines'), this.t('obd_qty'), vp ? this.t('obd_amount') : '', this.t('obd_handler'), this.t('obd_status'), this.t('obd_remarks')]
+      .filter(Boolean);
+    const statusText = {
+      draft: this.t('obd_status_draft'), posted: this.t('obd_status_posted'), voided: this.t('ibd_status_voided'),
+    };
+    const out = [head.map(h => this.csvCell(h)).join(',')];
+    rows.forEach(r => {
+      const cells = [r.doc_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), this.obTypeLabel(r.txn_type),
+        r.destination || '', r.line_count || 0, this.qtyAbs(r.total_qty)];
+      if (vp) cells.push(r.total_amount == null ? '' : r.total_amount);
+      cells.push(r.handler || '', statusText[r.status] || r.status || '', r.remarks || '');
+      out.push(cells.map(v => this.csvCell(v)).join(','));
+    });
+    const name = 'outbound-batch-' + this.today() + '.csv';
+    this.downloadCsv(name, out.join('\r\n'));
+    this.toast(this.t('doc_export_done', { name }));
+  },
+
+  // 打印所选：逐单拉详情后合并成一次打印任务，每单各占一页
+  async obBatchPrint() {
+    const rows = this.obPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const docs = [];
+    for (const r of rows) {
+      try {
+        const d = await this.api('/api/outbound-docs/' + encodeURIComponent(r.doc_no));
+        const m = this.obDocModel(d);
+        if (m) docs.push(m);
+      } catch (_) { /* 单张失败不影响其余单据 */ }
+    }
+    if (!docs.length) { this.toast(this.t('requestFailed'), 'error'); return; }
+    this.printDocs(docs);
   },
 
   // 详情子页签内容：明细 / 关联退库单 / 操作日志（日志永远最后）
