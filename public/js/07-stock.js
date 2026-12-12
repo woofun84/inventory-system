@@ -3,6 +3,20 @@
  * 物料详情是「库存查询」右侧的页签卡片（基本信息 / 库存流水），展开为原地放大，不是独立页面。
  * 四个板块共用 query 权限；页签右侧的全局搜索跨库存 / 单据 / 领用人，结果就地展开（不浮层）。
  */
+// 流水业务类型展示口径：列表徽标与打印共用，避免两处映射漂移
+const FLOW_BIZ_LABELS = {
+  '采购入库': ['↑', 'in_purchase'],
+  '零星入库': ['↑', 'in_other'],
+  '采购退货': ['↓', 'in_return'],
+  '零星退货': ['↓', 'in_misc_return'],
+  '正常出库': ['↓', 'out_normal'],
+  '领料退库': ['↑', 'out_return'],
+  '盘盈': ['+', 'ledger_adj_gain'],
+  '盘亏': ['−', 'ledger_adj_loss'],
+  '其它': ['', 'ledger_adj_other'],
+  '期初结存': ['', 'ledger_opening_flow'],
+};
+
 Object.assign(App, {
   // ========== 查询中心：四个板块骨架 ==========
   qBoards() {
@@ -796,10 +810,14 @@ Object.assign(App, {
     // 操作按钮走全站统一的详情卡底栏（与单据详情「打开单据」同形态），不塞在正文末尾
     const foot = this.can('materials', 'create')
       ? `<div class="pu-insp-foot"><button class="btn btn-primary" onclick="App.qEditMaterial()">${this.t('q_edit_material')}</button></div>` : '';
+    // 流水页签提供打印入口（收起/展开态都在卡头可见）；打印取当前筛选的全部流水，不受当前页限制
+    const headExtra = st.tab === 'flow'
+      ? `<button type="button" class="btn btn-outline btn-sm" title="${this.t('doc_print')}" onclick="App.qCardFlowPrint()">${this.t('doc_print')}</button>` : '';
     box.innerHTML = '<div class="pu-insp-body">' + this.qInsShell('stock', {
       title: this.docEsc(m.name || st.key),
       badge: status ? this.statusBadge(status) : '',
       sub: this.docEsc(sub),
+      headExtra,
       tabs: [
         { k: 'info', label: this.t('q_tab_info') },
         { k: 'flow', label: this.t('q_tab_flow'), n: this._qCardTotal || 0 },
@@ -990,6 +1008,105 @@ Object.assign(App, {
     this.qCardFlowRender();
   },
 
+  // 展开态筛选参数：列表与打印共用一套，避免打印口径与屏幕不一致
+  qCardFlowParams(page, pageSize) {
+    const st = this.getTableState('qcard');
+    const p = new URLSearchParams();
+    p.set('page', String(page));
+    p.set('pageSize', String(pageSize));
+    const from = document.getElementById('q_c_start')?.value || '';
+    const to = document.getElementById('q_c_end')?.value || '';
+    const btype = document.getElementById('q_c_type')?.value || '';
+    const dir = document.getElementById('q_c_dir')?.value || '';
+    const withVoid = !!document.getElementById('q_c_voided')?.checked;
+    if (from) p.set('startDate', from);
+    if (to) p.set('endDate', to);
+    if (btype) p.set('bizType', btype);
+    if (dir) p.set('direction', dir);
+    p.set('includeVoided', withVoid ? '1' : '0');
+    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
+    return p;
+  },
+
+  // 打印用：服务端上限 500/页，按页取完当前筛选的全部流水（与当前页无关）
+  async qCardFlowAllRows() {
+    const code = this._qCard && this._qCard.key;
+    if (!code) return null;
+    const url = '/api/ledger/' + encodeURIComponent(code) + '?';
+    const p = this.qCardFlowParams(1, 500);
+    const first = await this.api(url + p.toString());
+    const rows = (first.rows || []).slice();
+    const total = Number(first.total || rows.length);
+    const pages = Math.ceil(total / 500);
+    for (let page = 2; page <= pages && rows.length < total; page++) {
+      p.set('page', String(page));
+      const d = await this.api(url + p.toString());
+      const batch = d.rows || [];
+      if (!batch.length) break;
+      rows.push(...batch);
+    }
+    return { rows, total, material: first.material || {}, vp: 'closing_amount' in first };
+  },
+
+  // 单个物料的库存流水打印：沿用公共打印版式，打印当前筛选的全量流水
+  async qCardFlowPrint() {
+    const code = this._qCard && this._qCard.key;
+    if (!code) return;
+    let d;
+    try { d = await this.qCardFlowAllRows(); } catch (e) { this.toast(e.message); return; }
+    if (!d) return;
+    const m = d.material || {};
+    const val = id => (document.getElementById(id)?.value || '').trim();
+    const optText = id => {
+      const el = document.getElementById(id);
+      return el && el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : '';
+    };
+    const withVoid = !!document.getElementById('q_c_voided')?.checked;
+    const meta = this.qExportMeta([
+      [this.t('ledger_start'), val('q_c_start')],
+      [this.t('ledger_end'), val('q_c_end')],
+      [this.t('ledger_type'), val('q_c_type') ? optText('q_c_type') : ''],
+      [this.t('q_direction'), val('q_c_dir') ? optText('q_c_dir') : ''],
+      [this.t('ledger_status'), withVoid ? `${this.t('ledger_active')}+${this.t('ledger_voided')}` : this.t('ledger_active')]
+    ], d.rows.length);
+    const cols = [
+      { key: 'date', label: this.t('q_col_time'), value: r => this.ledgerDateCell(r) },
+      { key: 'doc_no', label: this.t('ledger_doc') },
+      { key: 'business_type', label: this.t('q_col_biz'), value: r => this.qFlowBizText(r) },
+      { key: 'qty', label: this.t('q_qty'), align: 'right', value: r => this.qFlowQtyText(r) },
+    ];
+    if (d.vp) cols.push(
+      { key: 'price', label: this.t('q_col_price'), align: 'right', value: r => r.price ? this.fmtMoney(r.price) : '' },
+      { key: 'amount', label: this.t('ledger_amount'), align: 'right', value: r => r.amount ? this.fmtMoney(r.amount) : '' }
+    );
+    cols.push({ key: 'balance', label: this.t('q_col_balance'), align: 'right', value: r => r.balance == null ? '' : r.balance });
+    if (d.vp) cols.push(
+      { key: 'balance_amount', label: this.t('q_col_bal_amt'), align: 'right', value: r => this.fmtMoney(r.balance_amount) },
+      { key: 'balance_avg', label: this.t('q_col_bal_avg'), align: 'right', value: r => this.fmtMoney(r.balance_avg) }
+    );
+    cols.push(
+      { key: 'cost_basis', label: this.t('q_col_basis'), align: 'center', value: r => r.cost_basis || '' },
+      { key: 'status', label: this.t('ledger_status'), align: 'center', value: r => r.voided ? this.t('ledger_voided') : this.t('ledger_active') },
+      { key: 'party', label: this.t('ledger_party'), value: r => r.party || '' },
+      { key: 'handler', label: this.t('in_handler'), value: r => r.handler || '' },
+      { key: 'remarks', label: this.t('in_remarks'), value: r => r.remarks || '' }
+    );
+    this.printDoc({
+      title: this.t('q_tab_flow'),
+      subtitle: [m.name || '', code, m.spec || ''].filter(Boolean).join(' · '),
+      meta,
+      columns: cols,
+      rows: d.rows,
+      landscape: cols.length > 10,
+    });
+  },
+
+  // 无 HTML 的业务类型文案，供打印（printDoc 会自行转义）使用
+  qFlowBizText(r) {
+    const cfg = FLOW_BIZ_LABELS[r.business_type || ''];
+    return cfg ? this.t(cfg[1]) : (r.business_type || '');
+  },
+
   // 展开态：筛选 / 排序 / 分页全部下推服务端，每次交互只发一次台账请求
   async qCardFlowRender() {
     const d = this._qCardData;
@@ -1001,11 +1118,6 @@ Object.assign(App, {
     // 无价格权限时台账行不带 price / amount / balance_amount / balance_avg
     const vp = 'closing_amount' in d;
     const esc = this.docEsc.bind(this);
-    const from = document.getElementById('q_c_start')?.value || '';
-    const to = document.getElementById('q_c_end')?.value || '';
-    const btype = document.getElementById('q_c_type')?.value || '';
-    const dir = document.getElementById('q_c_dir')?.value || '';
-    const withVoid = !!document.getElementById('q_c_voided')?.checked;
 
     // 列：方向已由业务类型徽标表达，不再单列（14 列 / 无价格权限 10 列）
     const cols = [
@@ -1045,15 +1157,7 @@ Object.assign(App, {
       return c.tight ? th.replace('<th ', '<th data-tight="1" ') : th;
     }).join('');
 
-    const p = new URLSearchParams();
-    p.set('page', String(st.page));
-    p.set('pageSize', String(st.pageSize));
-    if (from) p.set('startDate', from);
-    if (to) p.set('endDate', to);
-    if (btype) p.set('bizType', btype);
-    if (dir) p.set('direction', dir);
-    p.set('includeVoided', withVoid ? '1' : '0');
-    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
+    const p = this.qCardFlowParams(st.page, st.pageSize);
 
     const code = this._qCard.key;
     this._qCardFlowSeq = (this._qCardFlowSeq || 0) + 1;
@@ -2289,19 +2393,7 @@ Object.assign(App, {
 
   ledgerTypeBadge(r) {
     const bt = r.business_type || '';
-    const map = {
-      '采购入库': ['↑', 'in_purchase'],
-      '零星入库': ['↑', 'in_other'],
-      '采购退货': ['↓', 'in_return'],
-      '零星退货': ['↓', 'in_misc_return'],
-      '正常出库': ['↓', 'out_normal'],
-      '领料退库': ['↑', 'out_return'],
-      '盘盈': ['+', 'ledger_adj_gain'],
-      '盘亏': ['−', 'ledger_adj_loss'],
-      '其它': ['', 'ledger_adj_other'],
-      '期初结存': ['', 'ledger_opening_flow'],
-    };
-    const cfg = map[bt];
+    const cfg = FLOW_BIZ_LABELS[bt];
     // 空值与未知业务类型统一显示占位，不回退粗方向
     if (!cfg) return '<span class="badge badge-muted">-</span>';
     const arrow = cfg[0] ? `<span style="opacity:.7;margin-right:3px">${cfg[0]}</span>` : '';
