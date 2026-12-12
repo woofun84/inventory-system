@@ -1106,7 +1106,6 @@ Object.assign(App, {
       { key: 'balance_avg', label: this.t('q_col_bal_avg'), align: 'right', value: r => this.fmtMoney(r.balance_avg) }
     );
     cols.push(
-      { key: 'cost_basis', label: this.t('q_col_basis'), align: 'center', value: r => r.cost_basis || '' },
       { key: 'status', label: this.t('ledger_status'), align: 'center', value: r => r.voided ? this.t('ledger_voided') : this.t('ledger_active') },
       { key: 'party', label: this.t('ledger_party'), value: r => r.party || '' },
       { key: 'handler', label: this.t('in_handler'), value: r => r.handler || '' },
