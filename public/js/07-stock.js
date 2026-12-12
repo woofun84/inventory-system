@@ -807,17 +807,16 @@ Object.assign(App, {
     const row = (this._stockData || []).find(x => x.code === st.key) || {};
     const status = row.stock_status || m.status || '';
     const sub = [st.key, m.spec].filter(Boolean).join(' · ');
-    // 操作按钮走全站统一的详情卡底栏（与单据详情「打开单据」同形态），不塞在正文末尾
-    const foot = this.can('materials', 'create')
-      ? `<div class="pu-insp-foot"><button class="btn btn-primary" onclick="App.qEditMaterial()">${this.t('q_edit_material')}</button></div>` : '';
-    // 流水页签提供打印入口（收起/展开态都在卡头可见）；打印取当前筛选的全部流水，不受当前页限制
-    const headExtra = st.tab === 'flow'
-      ? `<button type="button" class="btn btn-outline btn-sm" title="${this.t('doc_print')}" onclick="App.qCardFlowPrint()">${this.t('doc_print')}</button>` : '';
+    // 操作按钮走全站统一的详情卡底栏：打印（次要）在左、编辑物料（主操作）在右；无编辑权限时仍保留打印
+    const foot = `<div class="pu-insp-foot">
+      <button type="button" class="btn btn-outline" onclick="App.qCardFlowExport()">${this.t('doc_export')}</button>
+      <button type="button" class="btn btn-outline" onclick="App.qCardFlowPrint()">${this.t('doc_print')}</button>
+      ${this.can('materials', 'create') ? `<button type="button" class="btn btn-primary" onclick="App.qEditMaterial()">${this.t('q_edit_material')}</button>` : ''}
+    </div>`;
     box.innerHTML = '<div class="pu-insp-body">' + this.qInsShell('stock', {
       title: this.docEsc(m.name || st.key),
       badge: status ? this.statusBadge(status) : '',
       sub: this.docEsc(sub),
-      headExtra,
       tabs: [
         { k: 'info', label: this.t('q_tab_info') },
         { k: 'flow', label: this.t('q_tab_flow'), n: this._qCardTotal || 0 },
@@ -1045,30 +1044,52 @@ Object.assign(App, {
       if (!batch.length) break;
       rows.push(...batch);
     }
-    return { rows, total, material: first.material || {}, vp: 'closing_amount' in first };
+    // 保留首次响应里的结存 / 本月入出等汇总字段，报表基本信息要用
+    return { ...first, rows, total, material: first.material || {}, vp: 'closing_amount' in first };
   },
 
-  // 单个物料的库存流水打印：沿用公共打印版式，打印当前筛选的全量流水
-  async qCardFlowPrint() {
+  // 单个物料流水报表（打印 / 导出共用）：基本信息 + 当前筛选的全量流水
+  async qCardFlowDoc() {
     const code = this._qCard && this._qCard.key;
     if (!code) return;
     let d;
     try { d = await this.qCardFlowAllRows(); } catch (e) { this.toast(e.message); return; }
     if (!d) return;
     const m = d.material || {};
+    const srow = (this._stockData || []).find(x => x.code === code) || {};
+    const vp = !!d.vp;
     const val = id => (document.getElementById(id)?.value || '').trim();
     const optText = id => {
       const el = document.getElementById(id);
       return el && el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : '';
     };
     const withVoid = !!document.getElementById('q_c_voided')?.checked;
-    const meta = this.qExportMeta([
+    // 与「基本信息」页签同口径：档案字段 + 当前结存 + 本月入/出（金额字段按价格权限取舍）
+    const info = [
+      [this.t('mat_code'), code],
+      [this.t('mat_name'), m.name || ''],
+      [this.t('mat_spec'), m.spec || ''],
+      [this.t('mat_category'), m.category || ''],
+      [this.t('mat_brand'), m.brand || ''],
+      [this.t('mat_unit'), m.unit || ''],
+      [this.t('ledger_status'), srow.stock_status || m.status || ''],
+      [this.t('stock_on_hand'), d.closing_qty == null ? '' : d.closing_qty],
+      [this.t('stock_min'), srow.min_stock == null ? '' : srow.min_stock],
+      ...(vp ? [
+        [this.t('ledger_balance_avg'), this.fmtMoney(d.closing_avg)],
+        [this.t('stock_value'), this.fmtMoney(d.closing_amount)],
+      ] : []),
+      [this.t('q_month_in_qty'), d.month_in || 0],
+      [this.t('q_month_out_qty'), d.month_out || 0],
+    ];
+    const filters = [
       [this.t('ledger_start'), val('q_c_start')],
       [this.t('ledger_end'), val('q_c_end')],
       [this.t('ledger_type'), val('q_c_type') ? optText('q_c_type') : ''],
       [this.t('q_direction'), val('q_c_dir') ? optText('q_c_dir') : ''],
-      [this.t('ledger_status'), withVoid ? `${this.t('ledger_active')}+${this.t('ledger_voided')}` : this.t('ledger_active')]
-    ], d.rows.length);
+      [this.t('q_flow_status'), withVoid ? `${this.t('ledger_active')}+${this.t('ledger_voided')}` : this.t('ledger_active')]
+    ];
+    const meta = this.qExportMeta(info.concat(filters), d.rows.length);
     const cols = [
       { key: 'date', label: this.t('q_col_time'), value: r => this.ledgerDateCell(r) },
       { key: 'doc_no', label: this.t('ledger_doc') },
@@ -1091,14 +1112,27 @@ Object.assign(App, {
       { key: 'handler', label: this.t('in_handler'), value: r => r.handler || '' },
       { key: 'remarks', label: this.t('in_remarks'), value: r => r.remarks || '' }
     );
-    this.printDoc({
+    return {
       title: this.t('q_tab_flow'),
       subtitle: [m.name || '', code, m.spec || ''].filter(Boolean).join(' · '),
       meta,
       columns: cols,
       rows: d.rows,
       landscape: cols.length > 10,
-    });
+      filename: `${this.t('q_tab_flow')}_${code}_${this.today().replace(/-/g, '')}.csv`,
+    };
+  },
+
+  async qCardFlowPrint() {
+    const doc = await this.qCardFlowDoc();
+    if (doc) this.printDoc(doc);
+  },
+
+  async qCardFlowExport() {
+    const doc = await this.qCardFlowDoc();
+    if (!doc) return;
+    this.qListCsv(doc);
+    this.toast(this.t('doc_export_done', { name: doc.filename }));
   },
 
   // 无 HTML 的业务类型文案，供打印（printDoc 会自行转义）使用
