@@ -121,6 +121,11 @@
   /* 移动端直接抬升统一令牌，所有引用 --control-h 的按钮/输入/下拉/日期区间一起到 44px。
      只给部分控件加 min-height 会让同一行出现 34 / 44 两种高度（工具栏换行后尤其明显）。 */
   :root { --control-h: 44px; }
+  /* 详情头：按钮组（上一条/下一条 + 展开 + 关闭）换到标题上方一行右对齐。
+     原先与标题并排，390px 下右列吃掉 216px，单号被挤成「GRN-202612- / 0003」两行。 */
+  .pu-insp-head { flex-wrap: wrap; row-gap: var(--space-2); }
+  .pu-insp-head > div:last-child { order: -1; flex: 1 1 100%; justify-content: flex-end; }
+  .pu-insp-head > div:first-child { flex: 1 1 100%; min-width: 0; }
   .btn, .tool-btn, .nav-toggle, .nav-item,
   .pu-pager select, .st-load-tab, .pu-viewtab, .pu-dtab, .pu-chip,
   .pu-kpi, .q-an-class > button, .modal-close, .modal-max-btn,
