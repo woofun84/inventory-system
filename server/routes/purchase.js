@@ -31,10 +31,33 @@ const docno = require('../services/docno');
 const { maskRows, requirePriceEdit } = require('../services/price-mask');
 const { kwClause, kwClauseExpr } = require('../utils/search');
 const { paging, orderBy, kpiScopeQuery, listResponse } = require('../utils/doc-list');
+const { isBusy, busyBody } = require('../services/errors');
 
 const { clientIp } = require('../utils/client-ip');
 
 const router = express.Router();
+
+// 采购写路径统一错误出口。
+// 过账/改价会连锁重算库存流水，并发实例同时写时 SQLite 抛 SQLITE_BUSY，
+// 必须转成 409 + 可读提示，不能把 "database is locked" 原文甩给用户。
+// 业务错误保留 code / details，前端据此做行内红框（如 PO_LAST_LINE、PO_QTY_BELOW_RECEIVED）。
+function writeFail(res, e) {
+  if (isBusy(e)) return res.status(409).json(busyBody());
+  const raw = String((e && e.code) || '');
+  // 不把 SQLite 内部约束码（SQLITE_CONSTRAINT_FOREIGNKEY 等）直接甩给前端，
+  // 转成可读提示；原始堆栈仍由全局错误中间件与审计留痕。
+  if (raw.startsWith('SQLITE_')) {
+    return res.status(400).json({
+      error: '数据校验未通过：引用的物料 / 供应商 / 采购单不存在，或字段超出允许范围',
+      code: 'DATA_CONSTRAINT',
+    });
+  }
+  return res.status(400).json({
+    error: (e && e.message) || '操作失败',
+    ...(e && e.code ? { code: e.code } : {}),
+    ...(e && e.details !== undefined ? { details: e.details } : {}),
+  });
+}
 
 // 采购明细行的统一投影：带出采购单头信息、有效合同号、已到货数量、物料档案
 const LINE_SEL = `
@@ -279,7 +302,7 @@ router.get('/api/purchase/orders/next-no', requirePerm('purchase', 'view'), (req
   try {
     res.json({ po_no: docno.genDocNo('po', req.query.date || '') });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -502,10 +525,10 @@ router.post('/api/purchase/orders', requirePerm('purchase', 'manage'), requirePr
       ensureContract(b.contract_no, b.supplier);
       if (Array.isArray(b.lines) && b.lines.length) insertLines(tx, poNo, b.lines, b.supplier);
     });
-    tx();
+    tx.immediate();
     res.json({ success: true, po_no: poNo });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -554,14 +577,14 @@ router.put('/api/purchase/orders/:poNo', requirePriceEdit, (req, res) => {
         priceSync = syncPoPriceChanges(poNo, priceChanges, operator);
       }
     });
-    tx();
+    tx.immediate();
     const after = orderSnapshot(poNo);
     if (before) recordModifyAudit(req, poNo, diffOrder(before, after));
     if (priceChanges.length) recordPriceSyncAudit(req, poNo, priceSync, priceChanges);
     res.json({ success: true, price_sync: priceSync ? priceSyncSummary(priceSync) : null });
   } catch (e) {
     // 行级校验错误带 code / details，前端据此做行内红框与提示
-    res.status(400).json({ error: e.message, code: e.code, details: e.details });
+    return writeFail(res, e);
   }
 });
 
@@ -577,7 +600,7 @@ router.post('/api/purchase/orders/:poNo/confirm', requirePerm('purchase', 'post'
     db.prepare("UPDATE purchase_orders SET status='posted' WHERE po_no = ?").run(poNo);
     res.json({ success: true, line_count: cnt });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -599,10 +622,10 @@ router.delete('/api/purchase/orders/:poNo', requirePerm('purchase', 'delete'), (
       db.prepare("DELETE FROM order_lines WHERE po_no = ?").run(poNo);
       db.prepare("DELETE FROM purchase_orders WHERE po_no = ?").run(poNo);
     });
-    tx();
+    tx.immediate();
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -881,11 +904,11 @@ router.post('/api/purchase/lines', requirePriceEdit, (req, res) => {
   const before = po.status === 'posted' ? orderSnapshot(l.po_no) : null;
   try {
     const tx = db.transaction(() => { insertLines(tx, l.po_no, [l]); });
-    tx();
+    tx.immediate();
     if (before) recordModifyAudit(req, l.po_no, diffOrder(before, orderSnapshot(l.po_no)));
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -934,12 +957,12 @@ router.put('/api/purchase/lines/:id', requirePriceEdit, (req, res) => {
         }
       }
     });
-    tx();
+    tx.immediate();
     if (before) recordModifyAudit(req, targetPo, diffOrder(before, orderSnapshot(targetPo)));
     if (priceChanges.length) recordPriceSyncAudit(req, targetPo, priceSync, priceChanges);
     res.json({ success: true, price_sync: priceSync ? priceSyncSummary(priceSync) : null });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -964,7 +987,7 @@ router.delete('/api/purchase/lines/:id', requirePriceEdit, (req, res) => {
     if (before) recordModifyAudit(req, line.po_no, diffOrder(before, orderSnapshot(line.po_no)));
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -1093,13 +1116,13 @@ router.get('/api/purchase/lines/:id/inbound', requirePerm('purchase', 'view'), (
 router.get('/api/purchase/lines/by-po/:poNo', requirePerm('purchase', 'view'), (req, res) => {
   try {
     res.json(maskRows(req, getOrderLinesForInbound(req.params.poNo, { excludeDocNo: req.query.excludeInboundDoc || '' }), ['order_price', 'order_amount']));
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { return writeFail(res, e); }
 });
 
 router.get('/api/purchase/lines/by-contract/:contractNo', requirePerm('purchase', 'view'), (req, res) => {
   try {
     res.json(maskRows(req, getOrderLinesByContract(req.params.contractNo, { excludeDocNo: req.query.excludeInboundDoc || '' }), ['order_price', 'order_amount']));
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { return writeFail(res, e); }
 });
 
 // ==================== 采购入库单头来源（2026-11 第八批） ====================
@@ -1327,7 +1350,7 @@ router.post('/api/purchase/contracts', requirePerm('purchase', 'manage'), requir
       });
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -1348,7 +1371,7 @@ router.put('/api/purchase/contracts/:contractNo', requirePerm('purchase', 'manag
       });
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
@@ -1366,7 +1389,7 @@ router.delete('/api/purchase/contracts/:contractNo', requirePerm('purchase', 'de
     db.prepare("DELETE FROM contracts WHERE contract_no = ?").run(no);
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeFail(res, e);
   }
 });
 
