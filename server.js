@@ -26,7 +26,7 @@ const audit = require('./server/services/audit');
 const { clientIp } = require('./server/utils/client-ip');
 
 // 加载数据库（执行迁移）
-require('./server/db');
+const db = require('./server/db');
 // 期初结存纳入流水，保证库存余额可由流水完整推导
 require('./server/services/costing').ensureOpeningBalances();
 // 自动覆盖式备份：按「参数设置」里保存的频率定时执行（设置存库，重启后仍生效）
@@ -206,7 +206,7 @@ process.on('unhandledRejection', reason => {
   process.exit(1);
 });
 
-app.listen(PORT, HOST, () => {
+const server = app.listen(PORT, HOST, () => {
   const lan = getLanIPs();
   console.log(`\n========================================`);
   console.log(`  库存进出库管理系统已启动`);
@@ -221,3 +221,27 @@ app.listen(PORT, HOST, () => {
   }
   console.log(`========================================\n`);
 });
+
+// ==================== 优雅关闭 ====================
+// systemd restart / 手工 Ctrl+C 时先停止接收新请求、等当前请求结束，再关库。
+// 直接 SIGKILL 不会损坏数据（WAL 下次打开会自动恢复），但正在写的请求会拿到 502，
+// 且 WAL 来不及 checkpoint。10 秒兜底强制退出，避免卡死部署流程。
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[server] 收到 ${signal}，正在关闭（等待进行中的请求）...`);
+  const force = setTimeout(() => {
+    console.error('[server] 关闭超时，强制退出');
+    process.exit(0);
+  }, 10000);
+  if (force.unref) force.unref();
+  server.close(() => {
+    try { db.close(); } catch (e) { console.error('[server] 关闭数据库失败:', e.message); }
+    console.log('[server] 已关闭');
+    clearTimeout(force);
+    process.exit(0);
+  });
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

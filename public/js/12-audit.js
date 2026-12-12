@@ -389,7 +389,7 @@
           <button class="btn btn-outline btn-sm" onclick="App.exportAuditLogs(this)">${this.t('audit_export_btn')}</button>
           <button class="btn btn-outline btn-sm" onclick="App.verifyAuditChain(this)">${this.t('audit_verify_btn')}</button>
           ${this.can('audit', 'delete')
-            ? `<span class="audit-danger-sep" aria-hidden="true"></span><button class="btn btn-danger-outline btn-sm" onclick="App.confirmClearAuditLogs()">${this.t('audit_clear_btn')}</button>`
+            ? `<span class="audit-danger-sep" aria-hidden="true"></span><button class="btn btn-outline btn-sm" onclick="App.confirmPruneAuditLogs()">${this.t('audit_prune_btn')}</button><button class="btn btn-danger-outline btn-sm" onclick="App.confirmClearAuditLogs()">${this.t('audit_clear_btn')}</button>`
             : ''}
         </div>
       </div>`;
@@ -485,6 +485,53 @@
       };
       const input = document.getElementById('audit-clear-phrase');
       if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('audit-clear-ok').click(); }; }
+    },
+
+    // 清理旧日志：选择截止日期 + 确认短语（保留哈希链锚点，剩余日志仍可校验）
+    confirmPruneAuditLogs() {
+      if (!this.can('audit', 'delete')) { this.toast(this.t('audit_verify_need_admin'), 'error'); return; }
+      const d = new Date(Date.now() - 180 * 86400000);
+      const def = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const overlay = document.createElement('div');
+      overlay.className = 'confirm-overlay';
+      overlay.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true">
+        <div class="confirm-icon confirm-icon--warn">${this.icon('alert')}</div>
+        <div class="confirm-title">${this.t('audit_prune_confirm_title')}</div>
+        <div class="confirm-msg">${this.t('audit_prune_confirm_msg')}
+          <label style="display:block;margin-top:10px">${this.t('audit_prune_date_label')}</label>
+          <input id="audit-prune-date" type="date" value="${def}" style="margin-top:6px;width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border);border-radius:5px;background:var(--card-bg);color:var(--text)">
+          <div style="margin-top:10px">${this.t('audit_prune_phrase_hint')}</div>
+          <input id="audit-prune-phrase" type="text" autocomplete="off" style="margin-top:6px;width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border);border-radius:5px;background:var(--card-bg);color:var(--text)">
+        </div>
+        <div class="confirm-actions">
+          <button class="btn btn-outline" id="audit-prune-cancel">${this.t('cancel')}</button>
+          <button class="btn btn-danger" id="audit-prune-ok">${this.t('confirm')}</button>
+        </div></div>`;
+      document.body.appendChild(overlay);
+      const close = () => overlay.remove();
+      overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+      document.getElementById('audit-prune-cancel').onclick = close;
+      document.getElementById('audit-prune-ok').onclick = () => {
+        const before = (document.getElementById('audit-prune-date') || {}).value || '';
+        const phrase = (document.getElementById('audit-prune-phrase') || {}).value || '';
+        if (!before) { this.toast(this.t('audit_prune_date_bad'), 'error'); return; }
+        if (String(phrase).trim() !== '清理日志') { this.toast(this.t('audit_prune_phrase_bad'), 'error'); return; }
+        close();
+        this.doPruneAuditLogs(before);
+      };
+      const input = document.getElementById('audit-prune-phrase');
+      if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('audit-prune-ok').click(); }; }
+    },
+
+    async doPruneAuditLogs(before) {
+      try {
+        const data = await this.api('/api/audit-logs/prune', 'POST', { before, confirm: '清理日志' });
+        this.toast(this.t('audit_prune_done', { n: data.deleted || 0 }));
+        this.getTableState('audit').page = 1;
+        await this.renderAuditLogs();
+      } catch (e) {
+        this.toast(e.message, 'error');
+      }
     },
 
     async doClearAuditLogs() {

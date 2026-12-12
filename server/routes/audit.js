@@ -13,6 +13,7 @@ const { clientIp } = require('../utils/client-ip');
 const router = express.Router();
 
 const CLEAR_PHRASE = '清空日志';
+const PRUNE_PHRASE = '清理日志';
 const EXPORT_LIMIT = 5000;
 
 function actor(req, extra = {}) {
@@ -112,6 +113,44 @@ router.get('/api/audit-logs/export', requirePerm('audit', 'view'), (req, res) =>
   } catch (e) {
     console.error('[audit] export failed:', e);
     res.status(500).json({ error: '导出日志失败，请稍后重试' });
+  }
+});
+
+// 按日期清理早期日志（保留截止日及之后）：audit:delete + admin + 确认短语。
+// 与「清空全部」不同，这是长期运行的常规运维动作，因此保留哈希链可校验性：
+// 被删的最后一条 hash 会写成链锚点，剩余日志的完整性校验从锚点接续。
+router.post('/api/audit-logs/prune', requirePerm('audit', 'delete'), (req, res) => {
+  if (req.user && req.user.role !== 'admin') {
+    return res.status(403).json({ error: '仅管理员可清理系统日志', error_en: 'Only administrators can prune system logs.' });
+  }
+  const before = String((req.body && req.body.before) || '').slice(0, 10);
+  if (String((req.body && req.body.confirm) || '') !== PRUNE_PHRASE) {
+    return res.status(400).json({
+      error: `请输入确认短语「${PRUNE_PHRASE}」后重试`,
+      error_en: `Type the confirmation phrase "${PRUNE_PHRASE}" to continue.`,
+    });
+  }
+  try {
+    const r = audit.pruneBefore(before);
+    // 清理会删掉早期日志（含可能的审计记录），先落独立留痕再补写一条操作审计
+    audit.appendEvidence({
+      event: 'prune-audit-logs',
+      actor: req.user ? req.user.username : '',
+      ip: clientIp(req),
+      before,
+      deleted: r.deleted,
+      anchor: r.anchor,
+    });
+    audit.record({
+      ...actor(req), module: 'audit', action: 'prune', target: before, status: 200,
+      detail: { key: 'audit_detail_prune_logs', params: { before, n: r.deleted } },
+    });
+    req.skipGenericAudit = true;
+    res.json({ success: true, deleted: r.deleted, before, anchor: r.anchor });
+  } catch (e) {
+    if (e.invalid) return res.status(400).json({ error: e.message, code: 'INVALID_DATE' });
+    console.error('[audit] prune failed:', e);
+    res.status(500).json({ error: '清理日志失败，请稍后重试', error_en: 'Failed to prune logs. Please retry.' });
   }
 });
 

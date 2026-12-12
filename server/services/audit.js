@@ -77,6 +77,46 @@ function appendEvidence(entry) {
   }
 }
 
+// ==================== 链锚点（按日期清理后仍可校验） ====================
+// 删除早期日志会让后续记录的 prev_hash 指向已不存在的行，链看起来就「断」了。
+// 清理时把被删的最后一条 hash 存成锚点，校验从这里接续：
+// 锚点之后第一条带 hash 的记录，其 prev_hash 必须等于锚点 hash。
+const ANCHOR_KEY = 'audit_chain_anchor';
+
+function chainAnchor() {
+  try {
+    const row = db.prepare('SELECT value FROM params WHERE key=?').get(ANCHOR_KEY);
+    const v = row && row.value ? JSON.parse(row.value) : null;
+    return v && typeof v.hash === 'string' ? v : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function setChainAnchor(id, hash) {
+  db.prepare(`INSERT INTO params (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
+    .run(ANCHOR_KEY, JSON.stringify({ id: Number(id) || 0, hash: String(hash || ''), pruned_at: new Date().toISOString() }));
+}
+
+// ==================== prepared statement 缓存 ====================
+// record() 是高频写路径（每个写操作一条），每次 db.prepare 都有解析开销。
+// better-sqlite3 的 statement 可安全复用，这里惰性建一次。
+let stmtLastHash = null;
+let stmtInsertLog = null;
+function lastHashStmt() {
+  if (!stmtLastHash) stmtLastHash = db.prepare('SELECT hash FROM audit_logs ORDER BY id DESC LIMIT 1');
+  return stmtLastHash;
+}
+function insertLogStmt() {
+  if (!stmtInsertLog) {
+    stmtInsertLog = db.prepare(`INSERT INTO audit_logs
+      (created_at,user_id,username,name,role,module,action,target,method,path,ip,status,level,source,detail,detail_json,prev_hash,hash)
+      VALUES (@created_at,@user_id,@username,@name,@role,@module,@action,@target,@method,@path,@ip,@status,@level,@source,@detail,@detail_json,@prev_hash,@hash)`);
+  }
+  return stmtInsertLog;
+}
+
 // 当前链尾（最后一条有 hash 的记录）；用于清空前存档
 function chainHead() {
   try {
@@ -100,14 +140,11 @@ function record(entry) {
       detail: d.text,
       detail_json: d.json,
     };
-    const last = db.prepare('SELECT hash FROM audit_logs ORDER BY id DESC LIMIT 1').get();
+    const last = lastHashStmt().get();
     const prevHash = last && last.hash ? last.hash : '';
     base.prev_hash = prevHash;
     base.hash = computeHash(base, prevHash);
-    db.prepare(`INSERT INTO audit_logs
-      (created_at,user_id,username,name,role,module,action,target,method,path,ip,status,level,source,detail,detail_json,prev_hash,hash)
-      VALUES (@created_at,@user_id,@username,@name,@role,@module,@action,@target,@method,@path,@ip,@status,@level,@source,@detail,@detail_json,@prev_hash,@hash)`)
-      .run(base);
+    insertLogStmt().run(base);
   } catch (e) {
     // 审计失败不能影响主流程
     console.error('审计日志写入失败:', e.message);
@@ -115,21 +152,56 @@ function record(entry) {
 }
 
 // 完整性校验：按 id 顺序逐行重算 hash，并检查 prev_hash 与上一行是否衔接。
-// 返回第一个断点；hash 为空的历史记录按「链前遗留」跳过，但参与 prev_hash 衔接判断。
+// 用 iterate 逐行处理（而不是 .all() 一次性载入），几十万条日志时内存保持 O(1)；
+// 有链锚点时从锚点接续。hash 为空的历史记录按「链前遗留」跳过，但参与 prev_hash 衔接判断。
 function verifyChain() {
-  const rows = db.prepare('SELECT id,created_at,user_id,username,name,role,module,action,target,method,path,ip,status,level,source,detail,detail_json,prev_hash,hash FROM audit_logs ORDER BY id').all();
-  let prev = '';
+  const anchor = chainAnchor();
+  const startPrev = anchor && anchor.hash ? anchor.hash : '';
+  const stmt = db.prepare(`SELECT id,created_at,user_id,username,name,role,module,action,target,method,path,ip,status,level,source,detail,detail_json,prev_hash,hash
+    FROM audit_logs ORDER BY id`);
+  let prev = startPrev;
   let checked = 0;
   let legacy = 0;
-  for (const r of rows) {
+  let total = 0;
+  let firstHashed = true;
+  for (const r of stmt.iterate()) {
+    total++;
     if (!r.hash) { legacy++; continue; }
+    // 锚点之后的第一条有效记录必须接在锚点上
+    if (firstHashed && startPrev && r.prev_hash !== startPrev) {
+      return { ok: false, total, checked, legacy, brokenId: r.id, anchor };
+    }
     if (r.prev_hash !== prev || computeHash(r, r.prev_hash) !== r.hash) {
-      return { ok: false, total: rows.length, checked, legacy, brokenId: r.id };
+      return { ok: false, total, checked, legacy, brokenId: r.id, anchor };
     }
     prev = r.hash;
     checked++;
+    firstHashed = false;
   }
-  return { ok: true, total: rows.length, checked, legacy, brokenId: null };
+  return { ok: true, total, checked, legacy, brokenId: null, anchor };
+}
+
+/**
+ * 按日期清理早期日志（保留 before 当天及之后的记录）。
+ * 调用方需已通过 audit:delete 与管理员校验，并校验确认短语。
+ * 清理前把被删的最后一条 hash 写成链锚点，保证剩余日志仍可校验；
+ * 同时由调用方写一条独立留痕，即使日志表被删也能追溯。
+ * @param {string} before 截止日期（'YYYY-MM-DD'，按 created_at 的 UTC 日期比较）
+ * @returns {{deleted:number, anchor:object|null}}
+ */
+function pruneBefore(before) {
+  const day = String(before || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    const e = new Error('清理截止日期格式应为 YYYY-MM-DD');
+    e.invalid = true;
+    throw e;
+  }
+  const cutoff = day + ' 00:00:00';
+  const last = db.prepare('SELECT id, hash FROM audit_logs WHERE created_at < ? ORDER BY id DESC LIMIT 1').get(cutoff);
+  if (!last) return { deleted: 0, anchor: chainAnchor() };
+  const info = db.prepare('DELETE FROM audit_logs WHERE created_at < ?').run(cutoff);
+  if (last.hash) setChainAnchor(last.id, last.hash);
+  return { deleted: info.changes, anchor: chainAnchor() };
 }
 
 // 排序列白名单：与前端 sortTh 的 key 对齐，未知键统一回落到 id DESC（最新在前）。
@@ -180,4 +252,7 @@ function list(q = {}, opts = {}) {
   return listResponse(rows, total, pg.page, pg.size, null, null);
 }
 
-module.exports = { record, list, verifyChain, chainHead, appendEvidence, EVIDENCE_FILE, summarize, maskRowDetail };
+module.exports = {
+  record, list, verifyChain, chainHead, appendEvidence, EVIDENCE_FILE, summarize, maskRowDetail,
+  chainAnchor, pruneBefore,
+};
