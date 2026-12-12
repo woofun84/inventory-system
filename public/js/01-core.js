@@ -187,7 +187,7 @@ const App = {
       'submitMaterialBatch', 'submitMaterialImport', 'deleteMaterial',
       // 入库
       'createInboundDoc', 'loadInboundCorrectionPending', 'ibDoConfirmCorrection',
-      'ibDoSaveDraft', 'ibDoConfirmFromEdit', 'confirmInboundDoc', 'deleteInboundDoc',
+      'ibDoSaveDraft', 'ibDoConfirm', 'confirmInboundDoc', 'deleteInboundDoc',
       // 出库
       'createOutboundDoc', 'fillOutboundOriginLines', 'saveOutboundDraft',
       'obConfirmStockData', 'confirmOutboundDocFromEdit', 'confirmOutboundCorrection',

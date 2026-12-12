@@ -13,8 +13,7 @@ const { requirePerm } = require('../middleware/auth');
 const { kwClause } = require('../utils/search');
 const { paging, orderBy, summary, listResponse } = require('../utils/doc-list');
 const {
-  getPurchaseReturnOriginOptions,
-  getMiscReturnOriginOptions,
+  getReturnOriginOptions,
   getPurchaseReturnOriginLines,
   getPurchaseReturnScopeLines,
 } = require('../services/stock');
@@ -309,12 +308,12 @@ function sendOutboundDetail(req, res, doc) {
 // ==================== 采购退货三档只读接口（2026-11 第五批） ====================
 // 档 1：可选原入库单 + 其可退明细
 router.get('/api/returns/purchase/origins', requirePerm('returns', 'view'), (req, res) => {
-  res.json(getPurchaseReturnOriginOptions());
+  res.json(getReturnOriginOptions('采购入库'));
 });
 
 // 零星退货：只列零星入库原单，party 即来源单位
 router.get('/api/returns/misc/origins', requirePerm('returns', 'view'), (req, res) => {
-  res.json(getMiscReturnOriginOptions());
+  res.json(getReturnOriginOptions('零星入库'));
 });
 
 router.get('/api/returns/misc/origin-lines', requirePerm('returns', 'view'), (req, res) => {

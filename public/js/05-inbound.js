@@ -2697,10 +2697,11 @@ Object.assign(App, {
     this.ibOverConfirm(force => this.ibDoSaveDraft(docNo, lines, force));
   },
 
-  async ibDoSaveDraft(docNo, lines, force) {
+  // 编辑页提交的载荷（保存草稿与确认过账共用）：单头 + 明细 + 超收放行标记
+  // 草稿允许暂时没有明细；只有确认过账时才强制要求至少一行有效物料。
+  ibEditPayload(lines, force) {
     const h = this.ibSourceHeader();
     const isMiscReturn = this._ibDetail?.txn_type === '零星退货';
-    // 草稿允许暂时没有明细；只有确认过账时才强制要求至少一行有效物料。
     const body = {
       lines: this.ibLinesPayload(lines),
       date: document.getElementById('ib_e_date')?.value,
@@ -2714,6 +2715,11 @@ Object.assign(App, {
     if (this._ibNoOrigin) {
       body.return_reason = document.getElementById('ib_e_return_reason')?.value?.trim() || '';
     }
+    return body;
+  },
+
+  async ibDoSaveDraft(docNo, lines, force) {
+    const body = this.ibEditPayload(lines, force);
 
     try {
       await this.api('/api/inbound-docs/' + encodeURIComponent(docNo) + '/lines', 'PUT', body);
@@ -2729,7 +2735,7 @@ Object.assign(App, {
     }
   },
 
-  // ========== 确认入库（从编辑页面） ==========
+  // ========== 确认入库入口（编辑页：校验 → 超收确认 → 共用过账） ==========
   confirmInboundDocFromEdit() {
     const docNo = this._ibDocNo;
     const d = this._ibDetail;
@@ -2764,61 +2770,44 @@ Object.assign(App, {
       return;
     }
 
-    this.ibOverConfirm(force => this.ibDoConfirmFromEdit(docNo, lines, force, isReturn));
+    this.ibOverConfirm(force => this.ibShowConfirmDialog({
+      docNo, lines, isReturn, isMiscReturn: d?.txn_type === '零星退货', saveFirst: true, force
+    }));
   },
 
-  async ibDoConfirmFromEdit(docNo, lines, force, isReturn) {
-    this.confirmDialog(this.t(isReturn ? 'ibd_confirm_return' : 'ibd_confirm'),
-      `${this.t(isReturn ? 'ibd_confirm_return_hint' : 'ibd_confirm_hint')}\n\n${this.t('ibd_line_count', { n: lines.length })} | ${this.t(isReturn ? 'ret_qty_return' : 'in_total_qty')}: ${lines.reduce((s, l) => s + Math.abs(Number(l.qty) || 0), 0)}`,
-      async () => {
-        const h = this.ibSourceHeader();
-        const isMiscReturn = this._ibDetail?.txn_type === '零星退货';
-        // 先保存明细，再确认
-        const body = {
-          lines: this.ibLinesPayload(lines),
-          date: document.getElementById('ib_e_date')?.value,
-          supplier: isMiscReturn ? '' : document.getElementById('ib_e_supplier')?.value,
-          handler: document.getElementById('ib_e_handler')?.value,
-          po_no: h.po_no,
-          contract_no: h.contract_no,
-          remarks: document.getElementById('ib_e_remarks')?.value
-        };
-        if (force) body.over_receipt_confirm = true;
-        if (this._ibNoOrigin) {
-          body.return_reason = document.getElementById('ib_e_return_reason')?.value?.trim() || '';
-        }
-        try {
-          await this.api('/api/inbound-docs/' + encodeURIComponent(docNo) + '/lines', 'PUT', body);
-          // 确认入库
-          try {
-            const r = await this.api('/api/inbound-docs/' + encodeURIComponent(docNo) + '/confirm', 'POST',
-              force ? { over_receipt_confirm: true } : {});
-            this.toast(this.t(isReturn ? 'ibd_confirm_return_ok' : 'ibd_confirm_ok', { n: r.line_count }));
-            // 单据已过账落库：清除编辑页脏标记，避免随后打开详情时误弹「放弃未保存的修改」
-            this.clearFormDirty();
-            if (isReturn) {
-              this.retState().tab = isMiscReturn ? '零星退货' : '采购退货';
-              await this.openReturnDoc(docNo);
-            } else {
-              await this.openInboundDoc(docNo);
-            }
-          } catch (e) {
-            if (e.code === 'OVER_RECEIPT') {
-              this.ibShowOverReceiptError(e, () => this.ibDoConfirmFromEdit(docNo, lines, true, isReturn));
-            } else if (e.code === 'INSUFFICIENT_STOCK') {
-              this.handleInboundDocStockError(e, docNo);
-            } else {
-              this.toast(e.message, 'error');
-            }
-          }
-        } catch (e) {
-          if (e.code === 'OVER_RECEIPT') {
-            this.ibShowOverReceiptError(e, () => this.ibDoConfirmFromEdit(docNo, lines, true, isReturn));
-            return;
-          }
-          this.toast(e.message, 'error');
-        }
-      }, null, 'primary');
+  // 确认弹窗：编辑页与详情页共用（差异只在「是否先保存明细」）
+  ibShowConfirmDialog({ docNo, lines, isReturn, isMiscReturn, saveFirst, force }) {
+    const qty = lines.reduce((s, l) => s + Math.abs(Number(l.qty) || 0), 0);
+    const tip = `${this.t(isReturn ? 'ibd_confirm_return_hint' : 'ibd_confirm_hint')}\n\n${this.t('ibd_line_count', { n: lines.length })} | ${this.t(isReturn ? 'ret_qty_return' : 'in_total_qty')}: ${qty}`;
+    this.confirmDialog(this.t(isReturn ? 'ibd_confirm_return' : 'ibd_confirm'), tip,
+      () => this.ibDoConfirm({ docNo, lines, isReturn, isMiscReturn, saveFirst, force }), null, 'primary');
+  },
+
+  // 具体过账：saveFirst=true 时先 PUT 明细再确认；force=true 表示已获超收放行（PUT/POST 都要带上）
+  async ibDoConfirm({ docNo, lines, isReturn, isMiscReturn, saveFirst, force }) {
+    const url = '/api/inbound-docs/' + encodeURIComponent(docNo);
+    try {
+      // 编辑页需要先把当前明细落库，再确认过账（详情页的明细已经在库里）
+      if (saveFirst) await this.api(url + '/lines', 'PUT', this.ibEditPayload(lines, force));
+      const r = await this.api(url + '/confirm', 'POST', force ? { over_receipt_confirm: true } : {});
+      this.toast(this.t(isReturn ? 'ibd_confirm_return_ok' : 'ibd_confirm_ok', { n: r.line_count }));
+      // 单据已过账落库：清除编辑页脏标记，避免随后打开详情时误弹未保存提示
+      this.clearFormDirty();
+      if (isReturn) {
+        this.retState().tab = isMiscReturn ? '零星退货' : '采购退货';
+        await this.openReturnDoc(docNo);
+      } else {
+        await this.openInboundDoc(docNo);
+      }
+    } catch (e) {
+      if (e.code === 'OVER_RECEIPT') {
+        this.ibShowOverReceiptError(e, () => this.ibDoConfirm({ docNo, lines, isReturn, isMiscReturn, saveFirst, force: true }));
+      } else if (e.code === 'INSUFFICIENT_STOCK') {
+        this.handleInboundDocStockError(e, docNo);
+      } else {
+        this.toast(e.message, 'error');
+      }
+    }
   },
 
   // 确认入库（从详情页面，草稿已有明细行）
@@ -2840,28 +2829,7 @@ Object.assign(App, {
       return;
     }
 
-    this.confirmDialog(this.t(isReturn ? 'ibd_confirm_return' : 'ibd_confirm'),
-      `${this.t(isReturn ? 'ibd_confirm_return_hint' : 'ibd_confirm_hint')}\n\n${this.t('ibd_line_count', { n: lines.length })} | ${this.t(isReturn ? 'ret_qty_return' : 'in_total_qty')}: ${lines.reduce((s, l) => s + Math.abs(Number(l.qty) || 0), 0)}`,
-      async () => {
-        try {
-          const r = await this.api('/api/inbound-docs/' + encodeURIComponent(docNo) + '/confirm', 'POST', {});
-          this.toast(this.t(isReturn ? 'ibd_confirm_return_ok' : 'ibd_confirm_ok', { n: r.line_count }));
-          // 单据已过账落库：清除编辑页脏标记，避免随后打开详情时误弹未保存提示
-          this.clearFormDirty();
-          if (isReturn) {
-            this.retState().tab = d?.txn_type === '零星退货' ? '零星退货' : '采购退货';
-            await this.openReturnDoc(docNo);
-          } else {
-            await this.openInboundDoc(docNo);
-          }
-        } catch (e) {
-          if (e.code === 'INSUFFICIENT_STOCK') {
-            this.handleInboundDocStockError(e, docNo);
-          } else {
-            this.toast(e.message, 'error');
-          }
-        }
-      }, null, 'primary');
+    this.ibShowConfirmDialog({ docNo, lines, isReturn, isMiscReturn: d?.txn_type === '零星退货', saveFirst: false, force: false });
   },
 
   // 采购退货库存不足：负库存硬拦，直接提示错误，不提供强制放行

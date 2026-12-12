@@ -34,7 +34,7 @@ function waitText(sec) {
   return s + ' 秒';
 }
 
-router.post('/api/auth/login', (req, res) => {
+router.post('/api/auth/login', async (req, res) => {
   const { username, password } = req.body || {};
   if (!username || !password) return res.status(400).json({ error: '请输入用户名和密码' });
   // 用户名不区分大小写：库里保留原始大小写用于显示，登录时按 NOCASE 匹配。
@@ -64,7 +64,8 @@ router.post('/api/auth/login', (req, res) => {
       authAudit(req, 'login-failed', { key: 'audit_detail_login_failed', params: { target: name, reason: 'not-found' } }, 401, name);
       return res.status(401).json({ error: '用户名或密码错误' });
     }
-    if (!bcrypt.compareSync(String(password), u.password_hash)) {
+    // 异步比较：bcrypt 是刻意的慢哈希，同步版本会把单线程事件循环占住
+    if (!(await bcrypt.compare(String(password), u.password_hash))) {
       loginGuard.noteIpFailure(ip);
       const r = loginGuard.registerFailure(name);
       authAudit(req, 'login-failed', { key: 'audit_detail_login_failed', params: { target: u.username, reason: 'bad-password' } }, 401, u.username);
@@ -121,18 +122,19 @@ router.post('/api/auth/logout', (req, res) => {
 });
 
 // 修改自己的密码
-router.post('/api/auth/change-password', (req, res) => {
+router.post('/api/auth/change-password', async (req, res) => {
   const { oldPassword, newPassword } = req.body || {};
   if (!oldPassword || !newPassword) return res.status(400).json({ error: '请填写原密码和新密码' });
   if (String(newPassword).length < 6) return res.status(400).json({ error: '新密码至少 6 位' });
   try {
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
-    if (!bcrypt.compareSync(String(oldPassword), u.password_hash)) {
+    if (!(await bcrypt.compare(String(oldPassword), u.password_hash))) {
       authAudit(req, 'password-change-failed', { key: 'audit_detail_pwd_change_failed' }, 400, u.username);
       return res.status(400).json({ error: '原密码不正确' });
     }
+    const pwdHash = await bcrypt.hash(String(newPassword), 10);
     db.prepare('UPDATE users SET password_hash=?, must_change_pwd=0 WHERE id=?')
-      .run(bcrypt.hashSync(String(newPassword), 10), req.user.id);
+      .run(pwdHash, req.user.id);
     // 轮换会话：其它终端的旧 token 立即失效；前端用返回的新 token 续上当前会话
     const sid = rotateSession(req.user.id, req);
     const token = jwt.sign(

@@ -1782,8 +1782,13 @@ Object.assign(App, {
       if (this._obPriceVisibleByStock === null || this._obPriceVisibleByStock === undefined) {
         this._obPriceVisibleByStock = rows.length > 0 ? this.hasField(rows[0], 'avg_price') : null;
       }
-    } catch (e) {}
-    return { stockMap, avgMap };
+      return { stockMap, avgMap, ok: true };
+    } catch (e) {
+      // 预校验失败不能当成「均价为 0」：服务端仍会硬拦负库存与无成本依据，
+      // 但这里必须显式告知，否则确认弹窗会把缺失的均价算成 0，每次都误报成本差异。
+      this.toast(this.t('ob_confirm_precheck_failed'), 'error');
+      return { stockMap, avgMap, ok: false };
+    }
   },
 
   obConfirmPriceVisible() {
@@ -1849,14 +1854,15 @@ Object.assign(App, {
         + `</tbody></table>`;
       if (sum.shortages.length) html += `<div class="ob-confirm-warn">${t('ob_confirm_stock_short')}</div>`;
     }
-    if (this.obConfirmPriceVisible()) html += this.obConfirmCostHtml(sum);
+    if (sum.precheckOk !== false && this.obConfirmPriceVisible()) html += this.obConfirmCostHtml(sum);
     return html;
   },
 
   // 差异非 0 时二次确认；库存不足时确认按钮禁用
   obShowConfirm(sum, doPost) {
     const blocked = sum.shortages.length > 0;
-    const vp = this.obConfirmPriceVisible();
+    // 预校验未取到数据时跳过成本差异判断：缺失的均价会被当成 0，否则每次确认都会误报差异
+    const vp = sum.precheckOk !== false && this.obConfirmPriceVisible();
     this.confirmDialog(this.t(sum.isReturn ? 'obd_confirm_return' : 'obd_confirm'), this.obConfirmHtml(sum), () => {
       if (blocked) return;
       if (vp && Math.abs(sum.diff) >= 0.005) {
@@ -1900,6 +1906,7 @@ Object.assign(App, {
     const fresh = await this.obConfirmStockData();
     this.renderOutboundEditTable();
     const sum = this.obBuildConfirmSummary(lines, fresh.stockMap, fresh.avgMap, displayed, isReturn);
+    sum.precheckOk = fresh.ok;
 
     const body = {
       lines: lines.map(l => ({
@@ -2092,6 +2099,7 @@ Object.assign(App, {
       return s + qty * price;
     }, 0);
     const sum = this.obBuildConfirmSummary(lines, fresh.stockMap, fresh.avgMap, stored > 0 ? stored : refAmount, isReturn);
+    sum.precheckOk = fresh.ok;
 
     this.obShowConfirm(sum, async () => {
       try {

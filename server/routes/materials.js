@@ -4,7 +4,7 @@
 const express = require('express');
 const db = require('../db');
 const { requirePerm, hasGrant } = require('../middleware/auth');
-const { genMaterialCode } = require('../services/stock');
+const { genMaterialCode, invalidateStockSummaryCache } = require('../services/stock');
 const { maskRows, requirePriceEdit } = require('../services/price-mask');
 const { syncOpeningLedger, hasNonOpeningLedger } = require('../services/costing');
 const units = require('../services/units');
@@ -13,6 +13,15 @@ const materialImages = require('../services/material-images');
 const { clientIp } = require('../utils/client-ip');
 
 const router = express.Router();
+
+// 物料档案的增删改会改变库存汇总的展示字段（名称/规格/安全库存/停用状态），
+// 写成功后统一让汇总缓存失效，避免紧接着的列表请求读到旧档案。
+router.use((req, res, next) => {
+  if (req.method !== 'GET') {
+    res.on('finish', () => { if (res.statusCode < 400) invalidateStockSummaryCache(); });
+  }
+  next();
+});
 
 // ==================== 唯一性校验（类别+名称+规格+品牌） ====================
 // 与 db.js 中的 uq_materials_identity 保持一致：trim + 忽略大小写，空值按空串。

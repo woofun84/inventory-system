@@ -6,7 +6,7 @@ const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { requirePerm } = require('../middleware/auth');
 const { ROLE_PERMISSIONS, actionsOf, grantsOf } = require('../permissions');
-const { GRANTABLE_MODULES, normalizeGrants, grantsForUser, writeGrants } = require('../services/user-permissions');
+const { GRANTABLE_MODULES, normalizeGrants, grantsForUser, writeGrants, invalidateGrantsCache } = require('../services/user-permissions');
 const { revokeAllSessions } = require('../services/session');
 const loginGuard = require('../services/login-guard');
 const audit = require('../services/audit');
@@ -81,7 +81,7 @@ router.get('/api/permissions/catalog', requirePerm('users', 'view'), (req, res) 
   });
 });
 
-router.post('/api/users', requirePerm('users', 'create'), (req, res) => {
+router.post('/api/users', requirePerm('users', 'create'), async (req, res) => {
   const { username, password, name, role, permissions } = req.body || {};
   if (!username || !password) return res.status(400).json({ error: '请填写用户名和密码' });
   const unErr = validateUsername(username);
@@ -93,9 +93,11 @@ router.post('/api/users', requirePerm('users', 'create'), (req, res) => {
   try {
     const dup = db.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE').get(String(username).trim());
     if (dup) return res.status(400).json({ error: '用户名已存在' });
+    // 哈希放在事务外：bcrypt 是异步的，better-sqlite3 的事务回调必须保持同步
+    const pwdHash = await bcrypt.hash(String(password), 10);
     const id = db.transaction(() => {
       const info = db.prepare(`INSERT INTO users (username,password_hash,name,role) VALUES (?,?,?,?)`)
-        .run(String(username).trim(), bcrypt.hashSync(String(password), 10), String(name || '').trim(), role);
+        .run(String(username).trim(), pwdHash, String(name || '').trim(), role);
       // 管理员恒定全量；其他角色默认按角色矩阵初始化，页面显式提交时以提交值为准
       const grants = role === 'admin' ? grantsOf('admin')
         : (permissions !== undefined ? normalizeGrants(permissions) : grantsOf(role));
@@ -111,7 +113,7 @@ router.post('/api/users', requirePerm('users', 'create'), (req, res) => {
   }
 });
 
-router.put('/api/users/:id', requirePerm('users', 'edit'), (req, res) => {
+router.put('/api/users/:id', requirePerm('users', 'edit'), async (req, res) => {
   const id = Number(req.params.id);
   const { name, role, status, password, permissions } = req.body || {};
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
@@ -131,6 +133,8 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), (req, res) => {
     const roleChanged = !!role && role !== u.role;
     const effectiveRole = role || u.role;
     const before = { name: u.name, role: u.role, status: u.status, grants: grantsForUser(u) };
+    // 哈希放在事务外：bcrypt 是异步的，better-sqlite3 的事务回调必须保持同步
+    const pwdHash = password ? await bcrypt.hash(String(password), 10) : '';
     db.transaction(() => {
       if (name !== undefined) db.prepare('UPDATE users SET name=? WHERE id=?').run(String(name).trim(), id);
       if (role) db.prepare('UPDATE users SET role=? WHERE id=?').run(role, id);
@@ -141,7 +145,7 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), (req, res) => {
         // 撤销会把自己直接踢下线。重置「他人」仍撤销全部会话强制重新登录。
         const isSelf = Number(id) === Number(req.user.id);
         db.prepare('UPDATE users SET password_hash=?, must_change_pwd=? WHERE id=?')
-          .run(bcrypt.hashSync(String(password), 10), isSelf ? 0 : 1, id);
+          .run(pwdHash, isSelf ? 0 : 1, id);
         if (!isSelf) revokeAllSessions(id);
         // 重置密码意味着「帮用户恢复访问」，锁定一并解除，否则用户改完密码仍然进不来
         loginGuard.clear(u.username);
@@ -195,6 +199,8 @@ router.delete('/api/users/:id', requirePerm('users', 'delete'), (req, res) => {
     if (admins <= 1) return res.status(400).json({ error: '系统至少需要保留一个启用的管理员' });
   }
   db.prepare('DELETE FROM users WHERE id=?').run(id);
+  // 授权行随用户级联删除，读缓存里的旧授权要一并清掉
+  invalidateGrantsCache(id);
   revokeAllSessions(id);
   userAudit(req, 'delete', { key: 'audit_detail_user_delete', params: { target: u.username, role: u.role } }, u.username);
   res.json({ success: true });

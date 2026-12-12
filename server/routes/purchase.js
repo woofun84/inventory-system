@@ -591,14 +591,36 @@ router.put('/api/purchase/orders/:poNo', requirePriceEdit, (req, res) => {
 // 确认采购单 —— 草稿 → 已确认
 router.post('/api/purchase/orders/:poNo/confirm', requirePerm('purchase', 'post'), (req, res) => {
   const poNo = req.params.poNo;
-  const po = db.prepare("SELECT status FROM purchase_orders WHERE po_no = ?").get(poNo);
-  if (!po) return res.status(404).json({ error: '采购单不存在' });
-  if (po.status !== 'draft') return res.status(400).json({ error: '只有草稿状态的采购单可以确认', code: 'PO_NOT_DRAFT' });
-  const cnt = db.prepare("SELECT COUNT(*) AS c FROM order_lines WHERE po_no = ?").get(poNo).c;
-  if (cnt === 0) return res.status(400).json({ error: '采购单没有明细行，无法确认' });
   try {
-    db.prepare("UPDATE purchase_orders SET status='posted' WHERE po_no = ?").run(poNo);
-    res.json({ success: true, line_count: cnt });
+    // 状态条件写进 UPDATE 并校验影响行数：与入库/出库过账保持同一套并发守卫，
+    // 避免「另一个终端刚删掉/已确认」时仍然返回成功。
+    const lineCount = db.transaction(() => {
+      const po = db.prepare('SELECT status FROM purchase_orders WHERE po_no = ?').get(poNo);
+      if (!po) {
+        const err = new Error('采购单不存在');
+        err.code = 'PO_NOT_FOUND';
+        throw err;
+      }
+      if (po.status !== 'draft') {
+        const err = new Error('只有草稿状态的采购单可以确认');
+        err.code = 'PO_NOT_DRAFT';
+        throw err;
+      }
+      const cnt = db.prepare('SELECT COUNT(*) AS c FROM order_lines WHERE po_no = ?').get(poNo).c;
+      if (!cnt) {
+        const err = new Error('采购单没有明细行，无法确认');
+        err.code = 'PO_EMPTY';
+        throw err;
+      }
+      const info = db.prepare("UPDATE purchase_orders SET status='posted' WHERE po_no = ? AND status='draft'").run(poNo);
+      if (!info.changes) {
+        const err = new Error('采购单已被其它操作修改，请刷新后重试');
+        err.code = 'PO_NOT_DRAFT';
+        throw err;
+      }
+      return cnt;
+    }).immediate();
+    res.json({ success: true, line_count: lineCount });
   } catch (e) {
     return writeFail(res, e);
   }

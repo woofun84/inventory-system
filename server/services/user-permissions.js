@@ -34,10 +34,6 @@ function rowsToGrants(rows) {
   return g;
 }
 
-function readGrants(userId) {
-  return rowsToGrants(db.prepare('SELECT module, action FROM user_permissions WHERE user_id=?').all(userId));
-}
-
 // 整表覆盖写入（与调用方的用户写入可嵌套为 savepoint）
 function writeGrants(userId, grants) {
   const del = db.prepare('DELETE FROM user_permissions WHERE user_id=?');
@@ -50,6 +46,19 @@ function writeGrants(userId, grants) {
     }
     mark.run(userId);
   })();
+  // 授权变更后立即失效，避免缓存里留着旧权限
+  invalidateGrantsCache(userId);
+}
+
+// ==================== 授权读取缓存 ====================
+// 鉴权中间件每个请求都要解析一次授权。授权只会经由本模块的写路径变更（writeGrants），
+// 因此按用户缓存解析结果并在写后立即失效；另加短 TTL 兜住外部直接改库的情形。
+const GRANTS_TTL_MS = 5000;
+const grantsCache = new Map(); // userId -> { at, grants }
+
+function invalidateGrantsCache(userId) {
+  if (userId === undefined) grantsCache.clear();
+  else grantsCache.delete(Number(userId));
 }
 
 // 按角色默认矩阵初始化/重置
@@ -60,21 +69,30 @@ function seedGrants(user) {
 function grantsForUser(user) {
   if (!user) return {};
   if (user.role === 'admin') return grantsOf('admin');
-  const rows = db.prepare('SELECT module, action FROM user_permissions WHERE user_id=?').all(user.id);
-  if (rows.length) return rowsToGrants(rows);
-  // 空授权：可能是从未初始化，也可能是管理员把所有权限都取消了
-  if (!db.prepare('SELECT 1 FROM user_perm_state WHERE user_id=?').get(user.id)) {
-    seedGrants(user);
-    return readGrants(user.id);
+  const uid = Number(user.id);
+  const cached = grantsCache.get(uid);
+  if (cached && Date.now() - cached.at < GRANTS_TTL_MS) return cached.grants;
+  const rows = db.prepare('SELECT module, action FROM user_permissions WHERE user_id=?').all(uid);
+  let grants;
+  if (rows.length) {
+    grants = rowsToGrants(rows);
+  } else if (!db.prepare('SELECT 1 FROM user_perm_state WHERE user_id=?').get(uid)) {
+    // 从未初始化：返回角色默认授权，但**不在读路径写库**。
+    // 落库发生在建号、改角色与启动时的补齐逻辑里；只读请求不该触发写事务。
+    grants = grantsOf(user.role);
+  } else {
+    // 已初始化且当前为空 = 管理员把权限全部取消了
+    grants = {};
   }
-  return {};
+  grantsCache.set(uid, { at: Date.now(), grants });
+  return grants;
 }
 
 module.exports = {
   GRANTABLE_MODULES,
   normalizeGrants,
-  readGrants,
   writeGrants,
   seedGrants,
   grantsForUser,
+  invalidateGrantsCache,
 };

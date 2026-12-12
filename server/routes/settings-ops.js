@@ -29,7 +29,7 @@ const costing = require('../services/costing');
 const autoBackupSvc = require('../services/auto-backup');
 const backupPackage = require('../services/backup-package');
 const materialImages = require('../services/material-images');
-const { seedGrants } = require('../services/user-permissions');
+const { seedGrants, invalidateGrantsCache } = require('../services/user-permissions');
 const { hasGrant } = require('../permissions');
 const { INITIAL_ADMIN_USERNAME, INITIAL_ADMIN_PASSWORD } = require('../config');
 const { clientIp } = require('../utils/client-ip');
@@ -640,6 +640,8 @@ router.post('/api/settings/data/reset', requireAdmin, (req, res) => {
       recordOp(req, 'reset', { key: 'audit_detail_reset', params: { file: backupName } });
     });
     tx();
+    // 授权表被整体清空：让鉴权层缓存的授权立即失效，不等 TTL 到期
+    invalidateGrantsCache();
     // 物料档案已被清空，参考图片一并清理，避免孤儿文件
     materialImages.clearImages();
     try { db.exec('VACUUM'); } catch (e) { console.error('重置后 VACUUM 失败:', e.message); }

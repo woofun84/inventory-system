@@ -54,19 +54,32 @@ function pickFallbackCost(balQty, avg, lastPositiveAvg) {
 }
 
 /** 重算改写历史流水单价时留痕（不新增表，写入 inventory_recalc_logs） */
-const logCostChangeStmt = () => db.prepare(`INSERT INTO inventory_recalc_logs
-  (task_id, kind, original_doc, new_doc, code, start_sequence, end_sequence,
-   qty_before, amount_before, qty_after, amount_after, affected_rows, operator, status, message)
-  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+// inventory_recalc_logs 的唯一写入入口：成本变更 / 更正 / 补价三类日志共用一份列清单，
+// 参数顺序与列顺序一致，避免同一张表维护三份近似 INSERT（列名与定点换算保持同源）。
+function writeRecalcLog(row) {
+  db.prepare(`INSERT INTO inventory_recalc_logs
+    (task_id, kind, original_doc, new_doc, code, start_sequence, end_sequence,
+     qty_before, amount_before, qty_after, amount_after, affected_rows, operator, status, message)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    row.task_id, row.kind, row.original_doc || '', row.new_doc || '', row.code,
+    row.start_sequence, row.end_sequence,
+    row.qty_before, row.amount_before, row.qty_after, row.amount_after,
+    row.affected_rows, row.operator || '', row.status || 'ok', row.message || '',
+  );
+}
+
 function logCostChange(row, seq, oldCost, newCost, oldQty, oldAmount, newQty, newAmount, basis, triggerDoc, operator = '') {
   const taskId = `cost-change:${row.code}:${seq}:${oldCost}->${newCost}`;
   if (db.prepare('SELECT 1 AS ok FROM inventory_recalc_logs WHERE task_id=? LIMIT 1').get(taskId)) return;
-  logCostChangeStmt().run(
-    taskId, 'cost-change', row.source_doc_id || '', triggerDoc || '', row.code, seq, seq,
-    fromQtyInt(oldQty), fromAmountInt(oldAmount), fromQtyInt(newQty), fromAmountInt(newAmount), 1,
-    operator || '', 'ok',
-    `成本依据 ${basis || '-'}：单价 ${fromPriceInt(oldCost)} → ${fromPriceInt(newCost)}`,
-  );
+  writeRecalcLog({
+    task_id: taskId, kind: 'cost-change',
+    original_doc: row.source_doc_id || '', new_doc: triggerDoc || '', code: row.code,
+    start_sequence: seq, end_sequence: seq,
+    qty_before: fromQtyInt(oldQty), amount_before: fromAmountInt(oldAmount),
+    qty_after: fromQtyInt(newQty), amount_after: fromAmountInt(newAmount),
+    affected_rows: 1, operator, status: 'ok',
+    message: `成本依据 ${basis || '-'}：单价 ${fromPriceInt(oldCost)} → ${fromPriceInt(newCost)}`,
+  });
 }
 
 function materialIdOf(code) {
@@ -199,15 +212,33 @@ function renumberFrom(code, fromSequence = 1) {
  * opts.triggerDoc：触发本次重算的来源单据号（写变更留痕用）
  */
 function recomputeFrom(code, fromSequence = 1, opts = {}) {
+  const start = Math.max(1, Number(fromSequence) || 1);
+  // 只取起点及之后的流水：起点之前的结存状态用一条查询取回，
+  // 不再把该物料的全部历史读进内存再逐条跳过（流水量大时这是过账耗时的主要来源）。
   const rows = db.prepare(`SELECT * FROM stock_ledger
-    WHERE code=? AND status='active' ORDER BY posting_sequence, id`).all(code);
+    WHERE code=? AND status='active' AND posting_sequence >= ?
+    ORDER BY posting_sequence, id`).all(code, start);
 
-  let balQty = 0n;
-  let balAmount = 0n;
-  let lastSeq = 0;
+  // 起点之前的结存与最近一次正库存均价（与逐行回放得到的值等价）
+  const before = start > 1
+    ? db.prepare(`SELECT balance_qty, balance_amount, balance_avg_cost FROM stock_ledger
+        WHERE code=? AND status='active' AND posting_sequence < ?
+        ORDER BY posting_sequence DESC, id DESC LIMIT 1`).get(code, start)
+    : null;
+  let balQty = before ? toQtyInt(before.balance_qty) : 0n;
+  let balAmount = before ? toAmountInt(before.balance_amount) : 0n;
+  let lastSeq = start - 1;
   let affected = 0;
   // 最近一次结存数量 > 0 时的结存均价：结存归零后回退取价用
   let lastPositiveAvg = null;
+  if (before && balQty > 0n) {
+    lastPositiveAvg = toPriceInt(before.balance_avg_cost);
+  } else if (before) {
+    const pos = db.prepare(`SELECT balance_avg_cost FROM stock_ledger
+      WHERE code=? AND status='active' AND posting_sequence < ? AND balance_qty > 0
+      ORDER BY posting_sequence DESC, id DESC LIMIT 1`).get(code, start);
+    if (pos) lastPositiveAvg = toPriceInt(pos.balance_avg_cost);
+  }
   const strictIds = opts.strictIds || null;
   const acceptNoBasis = opts.acceptNoBasis === true;
   const triggerDoc = opts.triggerDoc || '';
@@ -239,17 +270,9 @@ function recomputeFrom(code, fromSequence = 1, opts = {}) {
       .map(x => Number(x.ledger_id))
   );
 
-  const start = Math.max(1, Number(fromSequence) || 1);
   for (const r of rows) {
     const seq = Number(r.posting_sequence);
     lastSeq = seq;
-    if (seq < start) {
-      balQty = toQtyInt(r.balance_qty);
-      balAmount = toAmountInt(r.balance_amount);
-      // 起点之前的历史：记住最近一次正库存均价，供结存归零后回退取价
-      if (balQty > 0n) lastPositiveAvg = toPriceInt(r.balance_avg_cost);
-      continue;
-    }
 
     const prevQtyBefore = balQty;
     const prevAmountBefore = balAmount;
@@ -412,6 +435,10 @@ function recomputeFrom(code, fromSequence = 1, opts = {}) {
       updated_at=datetime('now')`)
     .run(code, materialIdOf(code), fromQtyInt(balQty), fromAmountInt(balAmount),
       fromPriceInt(balQty > 0n ? amountDivQtyToPrice(balAmount, balQty) : 0n), lastSeq);
+
+  // 余额快照已改变：让库存汇总缓存失效，下一个请求重新聚合。
+  // 延迟 require：汇总缓存在 stock.js 里，这里只借它一个失效通知，避免加载期循环依赖。
+  require('./stock').invalidateStockSummaryCache();
 
   return {
     code, affected,
@@ -766,11 +793,6 @@ function logCorrection({ kind, originalDoc, newDoc = '', operator = '', before =
     FROM stock_ledger WHERE source_doc_id IN (?, ?) GROUP BY code`).all(originalDoc, newDoc || '');
   if (codes.length === 0) return 0;
   const beforeMap = new Map((before || []).map(b => [b.code, b]));
-  const ins = db.prepare(`INSERT INTO inventory_recalc_logs
-    (task_id, kind, original_doc, new_doc, code, start_sequence, end_sequence,
-     qty_before, amount_before, qty_after, amount_after, affected_rows, operator, status, message)
-    VALUES (@task_id, @kind, @original_doc, @new_doc, @code, @start_sequence, @end_sequence,
-     @qty_before, @amount_before, @qty_after, @amount_after, @affected_rows, @operator, @status, @message)`);
   const taskId = `${originalDoc}->${newDoc || 'void'}`;
   let n = 0;
   for (const c of codes) {
@@ -779,7 +801,7 @@ function logCorrection({ kind, originalDoc, newDoc = '', operator = '', before =
     const b = beforeMap.get(c.code) || { qty: 0, amount: 0 };
     const maxSeq = db.prepare("SELECT COALESCE(MAX(posting_sequence),0) AS m FROM stock_ledger WHERE code=? AND status='active'").get(c.code).m;
     const affected = db.prepare("SELECT COUNT(*) AS c FROM stock_ledger WHERE code=? AND status='active' AND posting_sequence>=?").get(c.code, c.s).c;
-    ins.run({
+    writeRecalcLog({
       task_id: taskId, kind, original_doc: originalDoc, new_doc: newDoc || '', code: c.code,
       start_sequence: c.s, end_sequence: maxSeq || c.e,
       qty_before: b.qty, amount_before: b.amount, qty_after: bal.qty, amount_after: bal.amount,
@@ -795,10 +817,6 @@ function logPriceRecalc({ docNo, codes = [], before = [], after = [], operator =
   if (!codes.length) return 0;
   const beforeMap = new Map((before || []).map(b => [b.code, b]));
   const afterMap = new Map((after || []).map(a => [a.code, a]));
-  const ins = db.prepare(`INSERT INTO inventory_recalc_logs
-    (task_id, kind, original_doc, new_doc, code, start_sequence, end_sequence,
-     qty_before, amount_before, qty_after, amount_after, affected_rows, operator, status, message)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   let n = 0;
   for (const code of codes) {
     const pos = db.prepare(`SELECT MIN(posting_sequence) AS s, MAX(posting_sequence) AS e
@@ -809,12 +827,14 @@ function logPriceRecalc({ docNo, codes = [], before = [], after = [], operator =
     const a = afterMap.get(code) || { qty: 0, amount: 0 };
     const detail = (changes || []).filter(c => c.code === code)
       .map(c => `${fromPriceInt(toPriceInt(c.oldPrice))}→${fromPriceInt(toPriceInt(c.newPrice))}`).join(', ');
-    ins.run(
-      `price-recalc:${docNo}:${code}:${Date.now()}:${n}`, 'price-recalc', docNo, triggerDoc || docNo, code,
-      start, Number(pos && pos.e) || start,
-      b.qty, b.amount, a.qty, a.amount, affected, operator || '', 'ok',
-      message || (detail ? `补价重算：单价 ${detail}` : '补价重算'),
-    );
+    writeRecalcLog({
+      task_id: `price-recalc:${docNo}:${code}:${Date.now()}:${n}`, kind: 'price-recalc',
+      original_doc: docNo, new_doc: triggerDoc || docNo, code,
+      start_sequence: start, end_sequence: Number(pos && pos.e) || start,
+      qty_before: b.qty, amount_before: b.amount, qty_after: a.qty, amount_after: a.amount,
+      affected_rows: affected, operator, status: 'ok',
+      message: message || (detail ? `补价重算：单价 ${detail}` : '补价重算'),
+    });
     n++;
   }
   return n;

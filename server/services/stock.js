@@ -36,6 +36,30 @@ function getAvailableStock(code, excludeOutboundId, excludeInboundId) {
   return qty;
 }
 
+// 批量取可用库存：一次查回多个物料的结存，避免在校验循环里逐物料查库。
+// 返回 Map<code, qty>；未建余额行的物料按 0 处理（与 getAvailableStock 口径一致）。
+// excludeOutboundId / excludeInboundId 的语义与 getAvailableStock 完全相同。
+function getAvailableStockMap(codes, excludeOutboundId, excludeInboundId) {
+  const list = [...new Set((codes || []).filter(Boolean))];
+  const map = new Map();
+  if (!list.length) return map;
+  const ph = list.map(() => '?').join(',');
+  db.prepare(`SELECT code, stock_qty FROM stock_balance WHERE code IN (${ph})`).all(...list)
+    .forEach(r => map.set(r.code, r.stock_qty || 0));
+
+  // 编辑出库：排除本条出库记录自身的扣减
+  if (excludeOutboundId) {
+    const old = db.prepare('SELECT code, qty FROM outbound WHERE id=?').get(excludeOutboundId);
+    if (old) map.set(old.code, (map.get(old.code) || 0) + (old.qty || 0));
+  }
+  // 编辑入库：排除本条入库记录自身的贡献（采购退货为负，排除后相当于加回）
+  if (excludeInboundId) {
+    const old = db.prepare('SELECT code, qty, status FROM inbound WHERE id=?').get(excludeInboundId);
+    if (old && old.status === 'posted') map.set(old.code, (map.get(old.code) || 0) - (old.qty || 0));
+  }
+  return map;
+}
+
 // 校验一批出库请求是否超出可用库存
 // 同一批次内同一物料的多行需累计扣减
 // 超量时抛出带 stockError 标记的错误，由调用方转成 400 响应。
@@ -52,9 +76,10 @@ function validateOutboundStock(items, excludeOutboundId) {
   });
 
   const errors = [];
+  // 可用量一次批量取回（编辑场景同样排除本条记录自身的扣减）
+  const availMap = getAvailableStockMap([...demand.keys()], excludeOutboundId);
   demand.forEach((needQty, code) => {
-    // 编辑场景：排除本条记录自身的扣减后，可用额度才是这条记录能占用的上限
-    const available = excludeOutboundId ? getAvailableStock(code, excludeOutboundId) : getAvailableStock(code);
+    const available = availMap.get(code) || 0;
     // 负库存硬拦：可用量不足即拒绝，不提供强制放行
     if (needQty > available) {
       errors.push({
@@ -89,10 +114,10 @@ function validateInboundReturnStock(items, excludeInboundId) {
   });
 
   const errors = [];
+  // 可用量一次批量取回（编辑场景同样排除本条记录自身）
+  const availMap = getAvailableStockMap([...demand.keys()], null, excludeInboundId);
   demand.forEach((needQty, code) => {
-    const available = excludeInboundId
-      ? getAvailableStock(code, null, excludeInboundId)
-      : getAvailableStock(code);
+    const available = availMap.get(code) || 0;
     // 负库存硬拦：可用量不足即拒绝，不提供强制放行
     if (needQty > available) {
       errors.push({
@@ -188,39 +213,57 @@ function getReturnableLines(originDocNo, excludeDocNo, originDoc) {
   });
 }
 
+// 退货行级校验内核：领料退库（对原出库单）与采购退货（对入库来源范围）共用。
+// resolve(line, srcId) 返回 { code, doc_no, available, ... }；来源行不可用时由它自行抛业务错误。
+// 两侧的差异（错误码、文案、是否比对物料）全部由 opts 传入，内核只负责「累计 + 容差比较」。
+function checkReturnLines(lines, resolve, opts) {
+  const seen = new Map();
+  (lines || []).forEach(l => {
+    const srcId = Number(l.origin_line_id) || 0;
+    if (!srcId) throw bizError(opts.requiredCode, opts.requiredMsg(l));
+    const src = resolve(l, srcId);
+    // 只有提供了 mismatchCode 的一侧才比对物料（历史行为：领料退库不比对）
+    if (opts.mismatchCode && l.code && l.code !== src.code) {
+      throw bizError(opts.mismatchCode, opts.mismatchMsg(srcId, src));
+    }
+    const qty = sign.absQty(l.qty);
+    const inBatch = (seen.get(srcId) || 0) + qty;
+    seen.set(srcId, inBatch);
+    // 容差对齐数量最小精度 1e-6（units.js）：原 1e-4 会放行单笔 0.0001 件的超退
+    if (inBatch > src.available + 1e-6) {
+      throw bizError('RETURN_QTY_EXCEEDED', opts.exceededMsg(src, inBatch, qty),
+        opts.details ? opts.details(src, inBatch) : undefined);
+    }
+  });
+}
+
 // 校验退库明细：必须关联原行，且 累计已退 + 本次退 <= 原出库量
 // lines: [{ origin_line_id, code, qty }]，qty 为正数
 function validateReturnAgainstOrigin(lines, originDocNo, excludeDocNo) {
   loadReturnableOrigin(originDocNo);
-  const seen = new Map();
-  // 已退量一次批量预取，避免 N+1（行级校验 SQL 保持原样，只替换退库量查询）
-  const allLineIds = lines.map(l => Number(l.origin_line_id) || 0).filter(id => id > 0);
-  const returnedMap = getReturnedQtyMap(allLineIds, excludeDocNo);
-
-  lines.forEach(l => {
-    const lineId = Number(l.origin_line_id) || 0;
-    if (!lineId) {
-      throw bizError('ORIGIN_LINE_REQUIRED', `物料 ${l.code || '-'} 未关联原出库明细，不能退库`);
-    }
-    const orig = db.prepare('SELECT id, doc_no, code, qty FROM outbound WHERE id=?').get(lineId);
+  // 已退量与原出库行都一次批量取回，避免逐行查库
+  const ids = [...new Set((lines || []).map(l => Number(l.origin_line_id) || 0).filter(id => id > 0))];
+  const returnedMap = getReturnedQtyMap(ids, excludeDocNo);
+  const originMap = new Map();
+  if (ids.length) {
+    db.prepare(`SELECT id, doc_no, code, qty FROM outbound WHERE id IN (${ids.map(() => '?').join(',')})`)
+      .all(...ids).forEach(o => originMap.set(Number(o.id), o));
+  }
+  checkReturnLines(lines, (l, srcId) => {
+    const orig = originMap.get(srcId);
     if (!orig || orig.doc_no !== originDocNo) {
-      throw bizError('ORIGIN_LINE_INVALID', `明细行 ${lineId} 不属于原出库单 ${originDocNo}`);
+      throw bizError('ORIGIN_LINE_INVALID', `明细行 ${srcId} 不属于原出库单 ${originDocNo}`);
     }
     if (Number(orig.qty) <= 0) {
-      throw bizError('ORIGIN_LINE_INVALID', `明细行 ${lineId} 不是正常出库行，不能退库`);
+      throw bizError('ORIGIN_LINE_INVALID', `明细行 ${srcId} 不是正常出库行，不能退库`);
     }
-
-    const qty = sign.absQty(l.qty);
-    const used = returnedMap.get(lineId) || 0;
-    const inBatch = (seen.get(lineId) || 0) + qty;
-    seen.set(lineId, inBatch);
-
     const origQty = sign.absQty(orig.qty);
-    // 容差对齐数量最小精度 1e-6（units.js）：原 1e-4 会放行单笔 0.0001 件的超退
-    if (used + inBatch > origQty + 1e-6) {
-      throw bizError('RETURN_QTY_EXCEEDED',
-        `物料 ${orig.code}：本次退库 ${used + inBatch} 超过可退量 ${origQty}（最多还可退 ${Math.max(0, origQty - used)}）`);
-    }
+    const used = returnedMap.get(srcId) || 0;
+    return { code: orig.code, doc_no: orig.doc_no, available: origQty - used, used, origQty };
+  }, {
+    requiredCode: 'ORIGIN_LINE_REQUIRED',
+    requiredMsg: l => `物料 ${l.code || '-'} 未关联原出库明细，不能退库`,
+    exceededMsg: (src, inBatch) => `物料 ${src.code}：本次退库 ${src.used + inBatch} 超过可退量 ${src.origQty}（最多还可退 ${Math.max(0, src.origQty - src.used)}）`,
   });
 }
 
@@ -260,8 +303,28 @@ function stripSummaryPrice(row) {
   return out;
 }
 
+// ==================== 库存汇总缓存 ====================
+// 汇总要读全部物料、全部余额，并对 stock_ledger 做一次全量按 code 聚合，属于全库计算。
+// 库存页、打印导出、出库确认前的预校验都会调它，同一轮操作里可能重复算好几遍。
+// 缓存按「库存版本号」生效：记账重算与物料档案变更都会让版本号 +1 使其失效；
+// 另加一个短 TTL，兜住其它写入路径，保证最坏情况下也只陈旧几秒。
+const SUMMARY_TTL_MS = 5000;
+let summaryVersion = 0;
+let summaryCache = null; // { version, includePrice, at, rows }
+
+function invalidateStockSummaryCache() {
+  summaryVersion += 1;
+  summaryCache = null;
+}
+
 function getStockSummary(opts = {}) {
   const includePrice = opts.includePrice !== false;
+  const cached = summaryCache;
+  if (cached && cached.version === summaryVersion && cached.includePrice === includePrice
+    && Date.now() - cached.at < SUMMARY_TTL_MS) {
+    // 返回浅拷贝：调用方会按关键字过滤、按列排序，不能污染缓存里的行
+    return cached.rows.map(r => ({ ...r }));
+  }
   const materials = db.prepare(`
     SELECT m.code, m.name, m.spec, m.category, m.unit,
            m.opening_qty, m.opening_price, m.min_stock, m.brand, m.status
@@ -278,7 +341,7 @@ function getStockSummary(opts = {}) {
   // 累计入/出/调整：与物料台账共用 getFlowTotalsMap，期初不计入累计
   const flowMap = getFlowTotalsMap();
 
-  return materials.map(m => {
+  const rows = materials.map(m => {
     const bal = balMap.get(m.code);
     const flow = flowMap.get(m.code);
     // 没有余额行 = 该物料从未有过流水（含期初），库存一律按 0 展示
@@ -308,6 +371,8 @@ function getStockSummary(opts = {}) {
     };
     return includePrice ? row : stripSummaryPrice(row);
   });
+  summaryCache = { version: summaryVersion, includePrice, at: Date.now(), rows };
+  return rows.map(r => ({ ...r }));
 }
 
 // ==================== 库存盘点 ====================
@@ -517,6 +582,23 @@ function getPurchaseReturnedQtyByLine(lineId, excludeDocNo) {
   return Number(db.prepare(sql).get(...args).qty || 0);
 }
 
+// 批量版：一次 IN 查询拿齐这批原入库行各自的已退占用量，避免按行 N+1。
+// 返回 Map<originLineId, returnedQty>；没命中的行不在 Map 中（按 0 处理）。
+function getPurchaseReturnedQtyMap(lineIds, excludeDocNo) {
+  const ids = [...new Set((lineIds || []).map(Number).filter(id => id > 0))];
+  const map = new Map();
+  if (!ids.length) return map;
+  let sql = `SELECT r.origin_line_id AS id, COALESCE(SUM(ABS(r.qty)),0) AS qty FROM inbound r
+    JOIN inbound_docs d ON d.doc_no = r.doc_no
+    WHERE r.txn_type IN (?,?) AND r.origin_line_id IN (${ids.map(() => '?').join(',')})
+      AND ${CONFIRMED_DOC_STATUS_SQL}`;
+  const args = [PURCHASE_RETURN_TYPE, MISC_RETURN_TYPE, ...ids];
+  if (excludeDocNo) { sql += ' AND r.doc_no <> ?'; args.push(excludeDocNo); }
+  sql += ' GROUP BY r.origin_line_id';
+  db.prepare(sql).all(...args).forEach(r => map.set(Number(r.id), Number(r.qty || 0)));
+  return map;
+}
+
 // 单条原入库行的可退量 = 原入库量 − 已过账退货净占用量（由调用方按需计算，见 mapSourceLine）
 
 // 校验原入库单可作为采购退货来源
@@ -539,7 +621,11 @@ const RETURN_SOURCE_SELECT = `SELECT i.id, i.doc_no, i.date, i.code, i.qty, i.pr
   JOIN inbound_docs d ON d.doc_no = i.doc_no
   LEFT JOIN materials m ON m.code = i.code`;
 
-function mapSourceLine(l, excludeDocNo) {
+// returnedMap 由调用方批量预取（见 getPurchaseReturnedQtyMap）；不传时回退单行查询
+function mapSourceLine(l, excludeDocNo, returnedMap) {
+  const returned = returnedMap
+    ? (returnedMap.get(Number(l.id)) || 0)
+    : getPurchaseReturnedQtyByLine(l.id, excludeDocNo);
   return {
     id: l.id,
     doc_no: l.doc_no,
@@ -554,7 +640,7 @@ function mapSourceLine(l, excludeDocNo) {
     material_spec: l.material_spec,
     material_unit: l.material_unit,
     material_brand: l.material_brand,
-    available: Math.max(0, sign.absQty(l.qty) - getPurchaseReturnedQtyByLine(l.id, excludeDocNo)),
+    available: Math.max(0, sign.absQty(l.qty) - returned),
   };
 }
 
@@ -565,7 +651,9 @@ function getPurchaseReturnOriginLines(originDocNo, excludeDocNo) {
     WHERE i.doc_no = ? AND i.status = 'posted' AND i.qty > 0
       AND i.txn_type IN ('采购入库','零星入库')
     ORDER BY i.id ASC`).all(originDocNo);
-  return lines.map(l => mapSourceLine(l, excludeDocNo));
+  // 已退占用量一次批量预取，避免按行 N+1
+  const returnedMap = getPurchaseReturnedQtyMap(lines.map(l => l.id), excludeDocNo);
+  return lines.map(l => mapSourceLine(l, excludeDocNo, returnedMap));
 }
 
 // 档 2 范围合法性：采购单必须存在；合同必须存在于档案或明细行中
@@ -606,27 +694,22 @@ function getPurchaseReturnScopeLines(scope, refNo, excludeDocNo) {
     args = [refNo, refNo];
   }
   sql += ' ORDER BY i.id ASC';
-  return db.prepare(sql).all(...args).map(l => mapSourceLine(l, excludeDocNo));
+  const lines = db.prepare(sql).all(...args);
+  // 已退占用量一次批量预取，避免按行 N+1（采购单/合同范围可能跨多张入库单）
+  const returnedMap = getPurchaseReturnedQtyMap(lines.map(l => l.id), excludeDocNo);
+  return lines.map(l => mapSourceLine(l, excludeDocNo, returnedMap));
 }
 
-// 档 1 下拉候选：采购退货只列采购入库
-function getPurchaseReturnOriginOptions() {
-  return db.prepare(`SELECT doc_no, date, txn_type, supplier,
+// 档 1 下拉候选：采购退货只列采购入库；零星退货只列零星入库
+// 两者只差业务类型与字段别名（零星库的 supplier 即原单来源单位，对外叫 source_unit）
+function getReturnOriginOptions(txnType) {
+  const supplierCol = txnType === '零星入库' ? 'supplier AS source_unit' : 'supplier';
+  return db.prepare(`SELECT doc_no, date, txn_type, ${supplierCol},
       (SELECT COUNT(*) FROM inbound i WHERE i.doc_no = d.doc_no AND i.qty > 0) AS line_count
     FROM inbound_docs d
-    WHERE txn_type = '采购入库'
+    WHERE txn_type = ?
       AND status = 'posted'
-    ORDER BY date DESC, created_at DESC`).all();
-}
-
-// 档 1 下拉候选：零星退货只列零星入库，supplier 即原单的来源单位
-function getMiscReturnOriginOptions() {
-  return db.prepare(`SELECT doc_no, date, txn_type, supplier AS source_unit,
-      (SELECT COUNT(*) FROM inbound i WHERE i.doc_no = d.doc_no AND i.qty > 0) AS line_count
-    FROM inbound_docs d
-    WHERE txn_type = '零星入库'
-      AND status = 'posted'
-    ORDER BY date DESC, created_at DESC`).all();
+    ORDER BY date DESC, created_at DESC`).all(txnType);
 }
 
 // 汇总某范围/原单的可退明细：Map<origin_line_id, source line>
@@ -647,30 +730,23 @@ function validatePurchaseReturnLines(docLike, lines, excludeDocNo) {
   const tier = String(docLike.return_tier || '');
   if (!INBOUND_RETURN_TYPES.includes(docLike.txn_type) || tier === 'none' || !tier) return new Map();
   const sources = collectPurchaseReturnSources(docLike, excludeDocNo);
-  const seen = new Map();
-
-  (lines || []).forEach(l => {
-    const srcId = Number(l.origin_line_id) || 0;
-    if (!srcId) {
-      throw bizError('RETURN_ORIGIN_LINE_REQUIRED', `物料 ${l.code || '-'} 未关联原入库明细，不能退货`);
-    }
+  checkReturnLines(lines, (l, srcId) => {
     const src = sources.get(String(srcId));
     if (!src) {
       throw bizError('RETURN_ORIGIN_LINE_INVALID', `明细行 ${srcId} 不属于当前退货关联范围`);
     }
-    if (l.code && l.code !== src.code) {
-      throw bizError('RETURN_MATERIAL_MISMATCH', `明细行 ${srcId} 的物料应为 ${src.code}`);
-    }
-    const qty = sign.absQty(l.qty);
-    const inBatch = (seen.get(String(srcId)) || 0) + qty;
-    seen.set(String(srcId), inBatch);
-    // 容差对齐数量最小精度 1e-6（units.js）
-    if (inBatch > src.available + 1e-6) {
-      throw bizError('RETURN_QTY_EXCEEDED',
-        `物料 ${src.code}：本次退货 ${inBatch} 超过原入库单 ${src.doc_no} 的可退量 ${src.available}` +
-        `（最多还可退 ${Math.max(0, src.available - (inBatch - qty))}）`,
-        { code: src.code, origin_doc_no: src.doc_no, origin_line_id: src.id, available: src.available, requested: inBatch });
-    }
+    return src;
+  }, {
+    requiredCode: 'RETURN_ORIGIN_LINE_REQUIRED',
+    requiredMsg: l => `物料 ${l.code || '-'} 未关联原入库明细，不能退货`,
+    mismatchCode: 'RETURN_MATERIAL_MISMATCH',
+    mismatchMsg: (srcId, src) => `明细行 ${srcId} 的物料应为 ${src.code}`,
+    exceededMsg: (src, inBatch, qty) => `物料 ${src.code}：本次退货 ${inBatch} 超过原入库单 ${src.doc_no} 的可退量 ${src.available}` +
+      `（最多还可退 ${Math.max(0, src.available - (inBatch - qty))}）`,
+    details: (src, inBatch) => ({
+      code: src.code, origin_doc_no: src.doc_no, origin_line_id: src.id,
+      available: src.available, requested: inBatch
+    }),
   });
   return sources;
 }
@@ -684,6 +760,7 @@ module.exports = {
   getReturnableLines,
   validateReturnAgainstOrigin,
   getStockSummary,
+  invalidateStockSummaryCache,
   stripSummaryPrice,
   getFlowTotalsMap,
   genStocktakeNo,
@@ -706,8 +783,7 @@ module.exports = {
   getPurchaseReturnOriginLines,
   loadPurchaseReturnScope,
   getPurchaseReturnScopeLines,
-  getPurchaseReturnOriginOptions,
-  getMiscReturnOriginOptions,
+  getReturnOriginOptions,
   collectPurchaseReturnSources,
   validatePurchaseReturnLines,
 };
