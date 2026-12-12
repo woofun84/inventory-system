@@ -10,19 +10,51 @@ const db = require('../db');
 const { requirePerm } = require('../middleware/auth');
 const stockSvc = require('../services/stock');
 const { matchKeywords } = require('../utils/search');
+const { paging, listResponse } = require('../utils/doc-list');
 const { getStockSummary } = stockSvc;
 
 const router = express.Router();
 
 // --- 库存汇总 ---
-// 查询中心「库存查询」板块的数据源，权限归到查询中心的 query:view（旧 stockSummary 键已下线）
+// 查询中心「库存查询」板块的数据源，权限归到查询中心的 query:view（旧 stockSummary 键已下线）。
+// 传 pageSize 时按 doc-list 契约返回分页对象（筛选/排序/分页/KPI 全部服务端算）；
+// 不传 pageSize 仍返回全量裸数组，打印/导出/老调用点继续兼容。
+const SUMMARY_SORT_KEYS = new Set(['code', 'name', 'spec', 'category', 'brand', 'unit',
+  'on_hand', 'min_stock', 'opening_qty', 'total_in', 'total_out', 'total_adj', 'stock_status']);
+const summaryCollator = new Intl.Collator('zh-CN');
+function sortSummaryRows(rows, key, dir) {
+  if (!SUMMARY_SORT_KEYS.has(key)) return rows;
+  const sign = String(dir || '').toLowerCase() === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const va = a[key], vb = b[key];
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * sign;
+    const sa = va == null ? '' : String(va), sb = vb == null ? '' : String(vb);
+    if (/^[\d.]+$/.test(sa) && /^[\d.]+$/.test(sb)) return (Number(sa) - Number(sb)) * sign;
+    return summaryCollator.compare(sa.toLowerCase(), sb.toLowerCase()) * sign;
+  });
+}
+
 router.get('/api/stock-summary', requirePerm('query', 'view'), (req, res) => {
   const { keyword, category, status } = req.query;
-  let summary = getStockSummary({ includePrice: req.canViewPrice });
-  if (keyword) summary = summary.filter(m => matchKeywords([m.code, m.name, m.spec, m.brand], keyword));
-  if (category) summary = summary.filter(m => m.category === category);
-  if (status) summary = summary.filter(m => m.stock_status === status);
-  res.json(summary);
+  let rows = getStockSummary({ includePrice: req.canViewPrice });
+  // 关键字口径与前端原 filterByKeywords 一致（含数量、状态等展示字段）
+  if (keyword) rows = rows.filter(m => matchKeywords([
+    m.code, m.name, m.spec, m.category, m.unit, m.brand, m.stock_status,
+    m.on_hand, m.min_stock, m.opening_qty, m.total_in, m.total_out, m.total_adj,
+  ], keyword));
+  if (category) rows = rows.filter(m => m.category === category);
+  if (status) rows = rows.filter(m => m.stock_status === status);
+  const summary = {
+    types: rows.length,
+    total_value: Math.round(rows.reduce((s, m) => s + Number(m.stock_value || 0), 0) * 100) / 100,
+    alerts: rows.filter(m => m.stock_status === '补货' || m.stock_status === '缺货').length,
+  };
+  const pg = paging(req.query);
+  if (!pg.paged) return res.json(rows);
+  rows = sortSummaryRows(rows, String(req.query.sortKey || ''), req.query.sortDir);
+  const body = listResponse(rows.slice(pg.offset, pg.offset + pg.size), rows.length, pg.page, pg.size, summary, null);
+  body.price_visible = !!req.canViewPrice;
+  res.json(body);
 });
 
 // 台账类型：与 stock_ledger.source_type 对应
@@ -232,6 +264,10 @@ router.get('/api/ledger/:code', requirePerm('query', 'view'), (req, res) => {
     || { total_in: 0, total_out: 0 };
 
   const material = { ...m };
+  // 详情卡改为服务端分页后，列表不再常驻全量汇总；这里补一个同口径库存状态供卡片回退
+  material.stock_status = m.status === '停用' ? '停用'
+    : closingQty <= 0 ? (Number(m.min_stock) > 0 ? '缺货' : '正常')
+      : (closingQty <= Number(m.min_stock) ? '补货' : '正常');
   if (!vp) delete material.opening_price;
 
   const body = {

@@ -388,6 +388,8 @@ function initSchema() {
     db.exec("CREATE INDEX IF NOT EXISTS idx_ledger_srcline ON stock_ledger(source_type, source_line_id, status, posting_sequence)");
     db.exec("CREATE INDEX IF NOT EXISTS idx_ledger_date ON stock_ledger(business_date)");
     db.exec("CREATE INDEX IF NOT EXISTS idx_ledger_status_date ON stock_ledger(status, business_date)");
+    // getFlowTotalsMap 每次按 status + source_type 汇总 code，索引避免随流水量线性全表扫
+    db.exec("CREATE INDEX IF NOT EXISTS idx_ledger_status_type_code ON stock_ledger(status, source_type, code)");
 
     db.exec(`CREATE TABLE IF NOT EXISTS stock_balance (
       code TEXT PRIMARY KEY,

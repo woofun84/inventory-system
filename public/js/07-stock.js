@@ -147,7 +147,8 @@ Object.assign(App, {
       </div>
     </div>`;
     this._tableRenderers = this._tableRenderers || {};
-    this._tableRenderers['stock'] = () => this.qStockTable();
+    // 翻页/排序/每页条数都重新向服务端取数（onSort/onPage/onPageSize 通过此回调触发）
+    this._tableRenderers['stock'] = () => this.qLoadStock();
     // 库存分析预警行：切到库存查询后按编码过滤并打开详情卡
     if (this._qAlertCode) {
       const code = this._qAlertCode;
@@ -156,14 +157,16 @@ Object.assign(App, {
       const kw = document.getElementById('q_keyword');
       if (kw) kw.value = code;
     }
-    // 库存汇总每次进入板块都强制重取，避免命中会话级旧快照
+    // 库存汇总每次进入板块都强制重取，避免命中会话级旧快照；进入板块回到第一页
+    this.getTableState('stock').page = 1;
     this.qLoadStock();
   },
 
-  // 筛选变化时回到第一页，避免结果变少后停留在空页
+  // 筛选变化时回到第一页并重新向服务端取数（防抖，避免连续输入打满请求）
   qStockFilter() {
     this.getTableState('stock').page = 1;
-    this.qStockTable();
+    clearTimeout(this._stockTimer);
+    this._stockTimer = setTimeout(() => this.qLoadStock(), 220);
   },
 
   // 重置库存查询筛选
@@ -172,37 +175,66 @@ Object.assign(App, {
     this.qStockFilter();
   },
 
+  // 库存请求参数：筛选/排序/分页全部下推服务端；paged=false 时打印/导出取全量裸数组
+  qStockParams(paged) {
+    const st = this.getTableState('stock');
+    const p = new URLSearchParams();
+    if (paged) {
+      p.set('page', String(st.page));
+      p.set('pageSize', String(st.pageSize));
+      if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
+    }
+    const kw = (document.getElementById('q_keyword')?.value || '').trim();
+    const cat = document.getElementById('q_category')?.value || '';
+    const stat = document.getElementById('q_status')?.value || '';
+    if (kw) p.set('keyword', kw);
+    if (cat) p.set('category', cat);
+    if (stat) p.set('status', stat);
+    return p;
+  },
+
   async qLoadStock() {
     const scroll = document.getElementById('q_stock_scroll');
     if (scroll) scroll.innerHTML = `${this.emptyState(this.t('q_loading'))}`;
+    const seq = (this._stockSeq || 0) + 1;
+    this._stockSeq = seq;
     try {
-      this._stockData = await this.api('/api/stock-summary');
-      this.getTableState('stock').page = 1;
+      const d = await this.api('/api/stock-summary?' + this.qStockParams(true).toString());
+      if (seq !== this._stockSeq) return;
+      this._stockData = d.rows || [];
+      this._stockTotal = d.total == null ? this._stockData.length : Number(d.total);
+      this._stockSummary = d.summary || null;
+      this._stockVp = d.price_visible != null ? !!d.price_visible
+        : (this._stockData.length ? ('stock_value' in this._stockData[0]) : false);
+      if (this._stockData.length) this._qPriceOn = this._stockVp;
       this.qStockTable();
     } catch (e) {
+      if (seq !== this._stockSeq) return;
       if (scroll) scroll.innerHTML = this.emptyState(this.docEsc(e.message));
     }
   },
 
-  // 库存查询当前筛选 + 排序的全量行（列表渲染与导出/打印共用，保证口径一致）
+  // 打印/导出用：当前筛选的全量行（不带 pageSize，服务端仍返回裸数组）
+  async qStockAllRows() {
+    const d = await this.api('/api/stock-summary?' + this.qStockParams(false).toString());
+    return Array.isArray(d) ? d : (d.rows || []);
+  },
+
+  // 列表渲染用的当前页数据：服务端已筛选/排序，前端不再本地过滤与切片
   qStockRows() {
     const data = this._stockData || [];
-    // 价格可见性由服务端决定：无价格权限时 stock_value 字段不存在
-    const vp = data.length ? ('stock_value' in data[0]) : false;
-    if (data.length) this._qPriceOn = vp;
-    const st = this.getTableState('stock');
-    // 多关键字 + 类别 + 状态筛选（前端），口径与旧「库存汇总」一致
-    const keywords = document.getElementById('q_keyword')?.value || '';
-    const category = document.getElementById('q_category')?.value || '';
-    const status = document.getElementById('q_status')?.value || '';
-    const filterFields = ['code','name','spec','category','unit','brand','stock_status','on_hand','min_stock','opening_qty','total_in','total_out','total_adj'];
-    let filtered = this.filterByKeywords(data, keywords, filterFields);
-    if (category) filtered = filtered.filter(m => m.category === category);
-    if (status) filtered = filtered.filter(m => m.stock_status === status);
-    const sorted = this.sortData(filtered, st.sortKey, st.sortDir);
-    const totalValue = sorted.reduce((s, m) => s + Number(m.stock_value || 0), 0);
-    const alerts = sorted.filter(m => m.stock_status === '补货' || m.stock_status === '缺货').length;
-    return { st, sorted, vp, totalValue, alerts, keywords, category, status };
+    const sum = this._stockSummary || {};
+    return {
+      st: this.getTableState('stock'),
+      sorted: data,
+      vp: !!this._stockVp,
+      totalValue: Number(sum.total_value || 0),
+      alerts: Number(sum.alerts || 0),
+      total: this._stockTotal == null ? data.length : this._stockTotal,
+      keywords: (document.getElementById('q_keyword')?.value || '').trim(),
+      category: document.getElementById('q_category')?.value || '',
+      status: document.getElementById('q_status')?.value || '',
+    };
   },
 
   // 列表导出/打印共用：筛选条件 + 导出行数
@@ -277,9 +309,11 @@ Object.assign(App, {
     this.exportDocCsv(d);
   },
 
-  qStockDoc() {
-    const { st, sorted, vp, keywords, category, status } = this.qStockRows();
-    const scope = this.qResolveScope('stock', 'stock', sorted, this.paginate(sorted, st.page, st.pageSize));
+  async qStockDoc() {
+    const all = await this.qStockAllRows();
+    const vp = all.length ? ('stock_value' in all[0]) : !!this._stockVp;
+    const { keywords, category, status } = this.qStockRows();
+    const scope = this.qResolveScope('stock', 'stock', all, this._stockData || []);
     const rows = scope.rows;
     const meta = this.qExportMeta([
       [this.t('q_print_scope'), scope.label],
@@ -314,16 +348,16 @@ Object.assign(App, {
     return this.t(map[s] || s);
   },
 
-  qStockExport() {
+  async qStockExport() {
     let doc;
-    try { doc = this.qStockDoc(); } catch (e) { this.toast(e.message, 'error'); return; }
+    try { doc = await this.qStockDoc(); } catch (e) { this.toast(e.message, 'error'); return; }
     this.qListCsv(doc);
     this.toast(this.t('doc_export_done', { name: doc.filename }));
   },
 
-  qStockPrint() {
+  async qStockPrint() {
     let doc;
-    try { doc = this.qStockDoc(); } catch (e) { this.toast(e.message, 'error'); return; }
+    try { doc = await this.qStockDoc(); } catch (e) { this.toast(e.message, 'error'); return; }
     if (this.qScopeGuard(doc)) this.printDoc(doc);
   },
 
@@ -338,8 +372,8 @@ Object.assign(App, {
       return;
     }
     const tid = 'stock';
-    const { st, sorted, vp, totalValue, alerts } = this.qStockRows();
-    const pageData = this.paginate(sorted, st.page, st.pageSize);
+    const { sorted, vp, totalValue, alerts, total } = this.qStockRows();
+    const pageData = sorted;
     const headers = [
       ['code', this.t('mat_code')], ['name', this.t('mat_name')], ['spec', this.t('mat_spec')],
       ['category', this.t('mat_category')], ['brand', this.t('mat_brand')], ['unit', this.t('mat_unit')],
@@ -363,14 +397,14 @@ Object.assign(App, {
         return `<tr class="pu-row" data-key="${this.docEsc(m.code)}" onclick="App.qCardOpen(${codeArg})"><td class="cell-code">${this.docEsc(m.code)}</td><td class="q-ell" title="${esc(m.name)}">${this.docEsc(m.name)}</td><td class="q-ell" title="${esc(m.spec)}">${this.docEsc(m.spec || '')}</td><td>${this.docEsc(m.category)}</td><td class="q-ell q-static-col" title="${esc(m.brand)}">${this.docEsc(m.brand || '')}</td><td>${this.docEsc(m.unit)}</td><td class="text-right q-live-col"><strong>${this.docEsc(m.on_hand)}</strong></td><td class="text-right">${this.docEsc(m.min_stock)}</td><td class="text-center">${this.statusBadge(m.stock_status)}</td></tr>`;
       }).join('');
     }
-    const kpis = [[this.t('stock_types'), sorted.length], ...(vp ? [[this.t('stock_total_value'), this.fmtMoney(totalValue)]] : []), [this.t('stock_alerts'), alerts]];
+    const kpis = [[this.t('stock_types'), total], ...(vp ? [[this.t('stock_total_value'), this.fmtMoney(totalValue)]] : []), [this.t('stock_alerts'), alerts]];
     document.getElementById('q_stock_kpis').innerHTML = kpis.map(k => `<div class="pu-kpi"><small>${k[0]}</small><strong>${k[1]}</strong></div>`).join('');
     // 列宽用像素固定并给表格一个最小宽度：窄屏由 #q_stock_scroll 横向滚动，
     // 不再用百分比列把「编码/名称/规格」压扁串列
     const colW = [96, 220, 160, 96, 104, 56, 80, 80, 84];
     const minW = colW.reduce((s, w) => s + w, 0);
     document.getElementById('q_stock_scroll').innerHTML = `<div class="table-wrap"><table style="table-layout:fixed;min-width:${minW}px"><colgroup>${colW.map(w => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
-    document.getElementById('q_stock_pager').innerHTML = this.puPagerHtml(tid, sorted.length);
+    document.getElementById('q_stock_pager').innerHTML = this.puPagerHtml(tid, total);
     this.pinPager('q_stock_pager');
     this.qInsRemark('stock');
     // 从库存分析预警清单 / 深链进入：列表渲染完再打开详情卡，保证行能高亮
@@ -869,7 +903,8 @@ Object.assign(App, {
     const d = this._qCardData;
     const m = (d && d.material) || {};
     const row = (this._stockData || []).find(x => x.code === st.key) || {};
-    const status = row.stock_status || m.status || '';
+    // 深链/跨板块进入时目标行不在当前页，回退到台账响应里带出的物料状态
+    const status = row.stock_status || m.stock_status || m.status || '';
     const sub = [st.key, m.spec].filter(Boolean).join(' · ');
     // 操作按钮走全站统一的详情卡底栏：打印（次要）在左、编辑物料（主操作）在右；无编辑权限时仍保留打印
     const foot = `<div class="pu-insp-foot">
@@ -904,7 +939,7 @@ Object.assign(App, {
     const m = d.material || {};
     const row = (this._stockData || []).find(x => x.code === (this._qCard && this._qCard.key)) || {};
     const esc = this.docEsc.bind(this);
-    const status = row.stock_status || m.status || '';
+    const status = row.stock_status || m.stock_status || m.status || '';
     // 无价格权限时服务端不下发 close_amount / close_avg
     const vp = 'closing_amount' in d;
     const meta = [
@@ -918,7 +953,7 @@ Object.assign(App, {
     ];
     const stats = [
       [this.t('stock_on_hand'), d.closing_qty == null ? '–' : d.closing_qty],
-      [this.t('stock_min'), row.min_stock == null ? '–' : row.min_stock],
+      [this.t('stock_min'), (row.min_stock == null ? m.min_stock : row.min_stock) ?? '–'],
       ...(vp ? [
         [this.t('ledger_balance_avg'), this.fmtMoney(d.closing_avg)],
         [this.t('stock_value'), this.fmtMoney(d.closing_amount)],
@@ -1136,9 +1171,9 @@ Object.assign(App, {
       [this.t('mat_category'), m.category || ''],
       [this.t('mat_brand'), m.brand || ''],
       [this.t('mat_unit'), m.unit || ''],
-      [this.t('ledger_status'), srow.stock_status || m.status || ''],
+      [this.t('ledger_status'), srow.stock_status || m.stock_status || m.status || ''],
       [this.t('stock_on_hand'), d.closing_qty == null ? '' : d.closing_qty],
-      [this.t('stock_min'), srow.min_stock == null ? '' : srow.min_stock],
+      [this.t('stock_min'), (srow.min_stock == null ? m.min_stock : srow.min_stock) ?? ''],
       ...(vp ? [
         [this.t('ledger_balance_avg'), this.fmtMoney(d.closing_avg)],
         [this.t('stock_value'), this.fmtMoney(d.closing_amount)],
