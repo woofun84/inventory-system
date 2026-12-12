@@ -334,6 +334,20 @@ router.get('/api/query/receivers/:name', requirePerm('query', 'view'), (req, res
       AND origin.doc_no IN (SELECT doc_no FROM outbound_docs WHERE txn_type='正常出库' AND receiver=? AND status='posted')
     GROUP BY origin.doc_no`).all(name).forEach(r => back.set(r.base_doc, Math.abs(Number(r.total_qty || 0))));
 
+  // 领料退库单：退库行指向的原出库行归属到该领用人（与上面「已退数量」同口径）。
+  // 之前清单一律只查正常出库，导致领用人的退库单查不出来。
+  const retDocs = db.prepare(`SELECT rd.doc_no AS doc_no, rd.date AS date,
+      rd.destination AS destination, rd.handler AS handler, rd.status AS status,
+      COUNT(r.id) AS line_count, COALESCE(SUM(r.qty),0) AS total_qty,
+      COALESCE(SUM(r.cost_amount),0) AS total_amount
+    FROM outbound_docs rd
+    JOIN outbound r ON r.doc_no = rd.doc_no AND r.txn_type='领料退库' AND r.status='posted'
+    JOIN outbound origin ON origin.id = r.origin_line_id
+    JOIN outbound_docs od ON od.doc_no = origin.doc_no
+    WHERE rd.txn_type='领料退库' AND rd.status='posted'
+      AND origin.status='posted' AND od.txn_type='正常出库' AND od.receiver=? AND od.status='posted'
+    GROUP BY rd.doc_no`).all(name);
+
   const rows = docs.map(d => {
     const row = {
       doc_no: d.doc_no,
@@ -343,12 +357,32 @@ router.get('/api/query/receivers/:name', requirePerm('query', 'view'), (req, res
       status: d.status || '',
       line_count: Number(d.line_count || 0),
       qty: d.total_qty || 0,
+      kind: 'out',
     };
     if (vp) row.amount = d.total_amount || 0;
     row.returned_qty = back.get(d.doc_no) || 0;
     return row;
-  });
+  }).concat(retDocs.map(d => {
+    const row = {
+      doc_no: d.doc_no,
+      date: d.date || '',
+      destination: d.destination || '',
+      handler: d.handler || '',
+      status: d.status || '',
+      line_count: Number(d.line_count || 0),
+      qty: d.total_qty || 0,
+      kind: 'return',
+      returned_qty: 0,
+    };
+    if (vp) row.amount = d.total_amount || 0;
+    return row;
+  }));
+  rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.doc_no).localeCompare(String(a.doc_no)));
+
   const summary = rows.reduce((s, d) => {
+    // 退库单只进清单，不计入单据数/出库量：那部分已由 returned_qty 扣减，
+    // 再累加会重复扣、并与列表页 doc_count 口径分裂
+    if (d.kind === 'return') return s;
     const next = {
       doc_count: s.doc_count + 1,
       qty: s.qty + d.qty,

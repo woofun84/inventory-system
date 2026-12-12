@@ -2109,6 +2109,7 @@ Object.assign(App, {
       const vp = 'amount' in sum;
       const cols = [
         { key: 'doc_no', label: this.t('ledger_doc') },
+        { key: 'kind', label: this.t('q_col_biz'), value: x => x.kind === 'return' ? this.t('out_return') : this.t('out_normal') },
         { key: 'date', label: this.t('ledger_date'), value: x => this.fmtDocDate(x.date, x.created_at, x.confirmed_at) },
         { key: 'qty', label: this.t('q_qty'), align: 'right' },
       ];
@@ -2289,15 +2290,16 @@ Object.assign(App, {
     }
     const body = shown.length ? shown.map(x => `<tr${x.status === 'voided' ? ' class="is-voided"' : ''}>
         <td><button class="pu-lk${x.status === 'voided' ? ' is-voided' : ''}" onclick="App.qCardDocOpen('${esc(x.doc_no)}',{source:'outbound'})">${esc(x.doc_no)}</button></td>
+        <td class="text-center">${x.kind === 'return' ? `<span class="badge badge-warning">${this.t('out_return')}</span>` : `<span class="badge badge-muted">${this.t('out_normal')}</span>`}</td>
         <td>${esc(this.fmtDocDate(x.date, x.created_at, x.confirmed_at))}</td>
         <td class="text-right">${x.qty}</td>
         ${vp ? `<td class="text-right">${this.fmtMoney(x.amount || 0)}</td>` : ''}
         <td class="text-center">${this.qDocStatusBadge(x.status)}</td>
-      </tr>`).join('') : `${this.emptyRow(vp ? 5 : 4, this.t('q_no_data'), { cls: 'text-center' })}`;
+      </tr>`).join('') : `${this.emptyRow(vp ? 6 : 5, this.t('q_no_data'), { cls: 'text-center' })}`;
     const more = limit && rows.length > limit
       ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('receivers','docs')">${this.t('q_view_all_count', { n: rows.length })}</button>` : '';
     return `<div class="u-block-title-sm">${this.t('q_rcv_docs_title')}</div>
-      <div class="table-wrap"><table class="q-flow"><thead><tr><th>${this.t('ledger_doc')}</th><th>${this.t('ledger_date')}</th><th class="text-right">${this.t('q_qty')}</th>${vp ? `<th class="text-right">${this.t('ledger_amount')}</th>` : ''}<th class="text-center">${this.t('ledger_status')}</th></tr></thead><tbody>${body}</tbody></table></div>${more}${pager}`;
+      <div class="table-wrap"><table class="q-flow"><thead><tr><th>${this.t('ledger_doc')}</th><th class="text-center">${this.t('q_col_biz')}</th><th>${this.t('ledger_date')}</th><th class="text-right">${this.t('q_qty')}</th>${vp ? `<th class="text-right">${this.t('ledger_amount')}</th>` : ''}<th class="text-center">${this.t('ledger_status')}</th></tr></thead><tbody>${body}</tbody></table></div>${more}${pager}`;
   },
 
   qRcvMatsHtml(mats, limit) {
