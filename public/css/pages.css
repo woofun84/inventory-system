@@ -1043,16 +1043,16 @@ button.pu-kpi { cursor: pointer; }
   gap: 6px;
   margin-bottom: 4px;
   color: var(--primary);
-  font-size: var(--fs-xxs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: .08em;
-  line-height: 1.4;
+  letter-spacing: .04em;
+  line-height: 1.35;
 }
 .pu-insp-head small:has(+ h2)::before {
   content: '';
   flex: none;
   width: 3px;
-  height: 10px;
+  height: 12px;
   border-radius: 1px;
   background: currentColor;
 }
