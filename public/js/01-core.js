@@ -358,8 +358,7 @@ const App = {
   },
 
   // ========== 全局快捷键：/ 聚焦当前页搜索框 ==========
-  // 以前只有入库/出库/采购/盘点四页支持，物料/供应商/用户/日志/查询中心都不响应，
-  // 快捷键的价值在于「不用先想这页能不能用」，所以统一成一条：找当前页可见的搜索框。
+  // 不做按页注册：快捷键的价值在于「不用先想这页能不能用」，统一成一条 —— 找当前页可见的搜索框。
   initGlobalShortcuts() {
     if (this._globalKeysReady) return;
     this._globalKeysReady = true;
@@ -613,7 +612,7 @@ const App = {
         this.user.must_change_pwd = false;
         sessionStorage.setItem('user', JSON.stringify(this.user));
         this.toast(this.t('pwd_changed'));
-        // hashchange 监听在 init() 中已全局注册一次，这里不再重复注册（原来每次改密都叠加一个）
+        // hashchange 监听已在 init() 中全局注册，这里不能再注册，否则每次改密都会叠加一个
         if (force) { await this.loadParams(); this.router(); }
       } catch (e) { this.toast(e.message, 'error'); }
     }, null, null, force ? { force: true } : null);

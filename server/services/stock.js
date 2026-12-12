@@ -5,8 +5,6 @@ const db = require('../db');
 const docno = require('./docno');
 const sign = require('./sign');
 
-// ==================== 辅助函数 ====================
-
 // ==================== 库存计算统一口径 ====================
 // 库存数量一律取 stock_balance（由 stock_ledger 推导），
 // 与库存汇总、物料台账、看板同源，不再用「期初 + Σ入库 - Σ出库 + Σ调整」另算一套。
@@ -290,13 +288,10 @@ function getFlowTotalsMap(opts = {}) {
   return map;
 }
 
-// 计算库存汇总
-// 口径：数量 / 金额 / 均价一律直接取 stock_balance（由 stock_ledger 推导），
-// 与物料台账、看板同源；这里不再用「期初 + Σ入库 - Σ出库 + Σ调整」现算。
-// opts.includePrice=false 时不下发价格类字段（金额 / 均价 / 期初单价），
-// 数量、累计入出、库存状态等非价格口径保持不变。
+// 库存汇总里属于价格口径的字段：includePrice=false 时整体剥离
 const SUMMARY_PRICE_FIELDS = ['opening_price', 'avg_price', 'stock_value'];
 
+// 剥离价格字段（浅拷贝，不改动调用方持有的行对象）
 function stripSummaryPrice(row) {
   const out = { ...row };
   SUMMARY_PRICE_FIELDS.forEach(k => { delete out[k]; });
@@ -317,6 +312,11 @@ function invalidateStockSummaryCache() {
   summaryCache = null;
 }
 
+// 计算库存汇总
+// 口径：数量 / 金额 / 均价一律直接取 stock_balance（由 stock_ledger 推导），
+// 与物料台账、看板同源；这里不再用「期初 + Σ入库 - Σ出库 + Σ调整」现算。
+// opts.includePrice=false 时不下发价格类字段（金额 / 均价 / 期初单价），
+// 数量、累计入出、库存状态等非价格口径保持不变。
 function getStockSummary(opts = {}) {
   const includePrice = opts.includePrice !== false;
   const cached = summaryCache;

@@ -1591,8 +1591,8 @@ Object.assign(App, {
     this.renderInboundEdit();
   },
 
-  // 编辑页数据加载：保留原实现的状态写入顺序、归一化口径与并发守卫位置。
-  // 返回 false 表示加载途中当前单据已被新的切单请求取代，调用方必须放弃渲染。
+  // 编辑页数据加载：写回 _ibDetail / _ibSupplierList 等模块态，调用方据此渲染。
+  // 并发守卫来自调用方传入的 alive：加载途中被切单时返回 false，调用方必须放弃渲染。
   async ibLoadEditDetail(detail, suppliers, docNo, preloadLines, alive) {
     this._ibDetail = detail;
     this._ibSupplierList = suppliers || [];

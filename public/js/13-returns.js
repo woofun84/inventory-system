@@ -442,7 +442,6 @@ Object.assign(App, {
     }
     s.sel = '';
     this.getTableState('returns').page = 1;
-    // 筛选变化必须重新向后端取数（列表已改为后端分页）
     this.retCloseInspector().then(() => this.retLoadList());
   },
 
@@ -451,7 +450,6 @@ Object.assign(App, {
     s.kw = ''; s.from = ''; s.to = ''; s.kpi = ''; s.sel = ''; s.noOrigin = false; s.type = '';
     this.getTableState('returns').page = 1;
     this.retRenderFilters();
-    // 筛选变化必须重新向后端取数（列表已改为后端分页）
     this.retCloseInspector().then(() => this.retLoadList());
   },
 
@@ -460,7 +458,6 @@ Object.assign(App, {
     s.kpi = s.kpi === kpi ? '' : kpi;
     s.sel = '';
     this.getTableState('returns').page = 1;
-    // 筛选变化必须重新向后端取数（列表已改为后端分页）
     this.retCloseInspector().then(() => this.retLoadList());
   },
 
@@ -839,7 +836,7 @@ Object.assign(App, {
   },
 
   retBackToList() {
-    // 筛选变化必须重新向后端取数（列表已改为后端分页）
+    // 返回列表需重新取数：详情期间可能已改过单据
     this.retCloseInspector().then(() => this.retLoadList());
   },
 
