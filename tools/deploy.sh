@@ -15,15 +15,15 @@
 #   DEPLOY_PASS=密码 NO_RESTART=1 bash tools/deploy.sh     # 仅同步文件，不重启服务
 #
 # 可用环境变量覆盖：
-#   DEPLOY_HOST   默认 woo@172.28.20.16
+#   DEPLOY_HOST   默认 woo@192.168.100.10
 #   DEPLOY_DIR    默认 /home/woo/inventory-system
-#   DEPLOY_HEALTH 默认 https://172.28.20.16
+#   DEPLOY_HEALTH 默认 https://192.168.100.10
 #
 set -euo pipefail
 
-HOST=${DEPLOY_HOST:-woo@172.28.20.16}
+HOST=${DEPLOY_HOST:-woo@192.168.100.10}
 APP_DIR=${DEPLOY_DIR:-/home/woo/inventory-system}
-HEALTH_URL=${DEPLOY_HEALTH:-https://172.28.20.16}
+HEALTH_URL=${DEPLOY_HEALTH:-https://192.168.100.10}
 MANIFEST=/home/woo/.deploy-manifest        # 放在代码目录外，避免被清理逻辑误删
 DRY_RUN=${DRY_RUN:-0}
 NO_RESTART=${NO_RESTART:-0}
