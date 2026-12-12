@@ -1430,7 +1430,8 @@ Object.assign(App, {
   th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}
   th{background:#f1f5f9;font-weight:700}
   tbody tr:nth-child(even) td{background:#fafbfd}
-  .text-right{text-align:right;font-variant-numeric:tabular-nums}
+  /* 数量/金额列：保持数字与单位在同一行，避免窄列折行后难以核对 */
+  .text-right{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;word-break:normal}
   .doc-empty{text-align:center;color:#94a3b8;padding:24px}
   .doc-sign{display:flex;flex-wrap:wrap;gap:20px 48px;margin-top:30px;font-size:12px;color:#334155}
   .doc-sign span{display:inline-flex;align-items:flex-end;gap:6px}
