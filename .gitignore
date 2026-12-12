@@ -55,6 +55,8 @@ id_rsa.pub
 .claude/
 .workbuddy-ai/
 .trae/
+# 代码审查报告导出包（HTML 分享产物）
+.trae-html-share-packages/
 
 # ---------- 操作系统 ----------
 .DS_Store
