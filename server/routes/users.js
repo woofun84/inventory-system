@@ -27,6 +27,29 @@ function userAudit(req, action, detail, target) {
 
 const USER_COLS = 'id,username,name,role,status,must_change_pwd,last_login,created_at';
 
+// 用户名与姓名的字符白名单。
+// 用户名参与登录、唯一索引与审计展示；姓名只用于显示。两者都会出现在前端 innerHTML 里，
+// 只要有一处忘了 docEsc 就是存储型 XSS，因此在入口直接拒绝 HTML 元字符与尖括号，
+// 让「即使前端漏转义也不会执行脚本」。存量数据不做回填（避免改坏已有账号）。
+const USERNAME_RE = /^[A-Za-z0-9_.@-]{1,32}$/;
+const DISPLAY_NAME_RE = /^[\u4e00-\u9fa5A-Za-z0-9_.@()（）\-\s]{0,32}$/;
+
+function validateUsername(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!USERNAME_RE.test(s)) {
+    return '用户名只能包含字母、数字、下划线、点、@ 或连字符，长度 1-32';
+  }
+  return null;
+}
+
+function validateDisplayName(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!DISPLAY_NAME_RE.test(s)) {
+    return '姓名只能包含中英文、数字、空格与常见分隔符，长度不超过 32';
+  }
+  return null;
+}
+
 function userOut(u) {
   return { ...u, must_change_pwd: !!u.must_change_pwd, grants: grantsForUser(u) };
 }
@@ -61,6 +84,10 @@ router.get('/api/permissions/catalog', requirePerm('users', 'view'), (req, res) 
 router.post('/api/users', requirePerm('users', 'create'), (req, res) => {
   const { username, password, name, role, permissions } = req.body || {};
   if (!username || !password) return res.status(400).json({ error: '请填写用户名和密码' });
+  const unErr = validateUsername(username);
+  if (unErr) return res.status(400).json({ error: unErr, code: 'INVALID_USERNAME' });
+  const nameErr = validateDisplayName(name);
+  if (nameErr) return res.status(400).json({ error: nameErr, code: 'INVALID_NAME' });
   if (String(password).length < 6) return res.status(400).json({ error: '密码至少 6 位' });
   if (!ROLE_PERMISSIONS[role]) return res.status(400).json({ error: '无效的角色' });
   try {
@@ -89,6 +116,10 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), (req, res) => {
   const { name, role, status, password, permissions } = req.body || {};
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
   if (!u) return res.status(404).json({ error: '用户不存在' });
+  if (name !== undefined) {
+    const nameErr = validateDisplayName(name);
+    if (nameErr) return res.status(400).json({ error: nameErr, code: 'INVALID_NAME' });
+  }
   if (role && !ROLE_PERMISSIONS[role]) return res.status(400).json({ error: '无效的角色' });
   if (password && String(password).length < 6) return res.status(400).json({ error: '密码至少 6 位' });
   try {

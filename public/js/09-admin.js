@@ -156,7 +156,8 @@ Object.assign(App, {
   unlockUser(id) {
     if (!this.can('users', 'edit')) { this.toast(this.t('no_perm_msg'), 'error'); return; }
     const u = (this._usersData || []).find(d => d.id === id);
-    this.confirmDialog(this.t('user_unlock'), this.t('cf_unlock_user_msg').replace('{name}', (u && u.username) || ''), async () => {
+    // 用户名来自库里的用户输入，必须转义后再拼进 confirmDialog 的 innerHTML
+    this.confirmDialog(this.t('user_unlock'), this.t('cf_unlock_user_msg').replace('{name}', this.docEsc((u && u.username) || '')), async () => {
       try {
         await this.api('/api/users/' + id + '/unlock', 'POST');
         this.toast(this.t('user_unlocked'));

@@ -33,6 +33,33 @@ require('./server/services/costing').ensureOpeningBalances();
 require('./server/services/auto-backup').start();
 
 const app = express();
+
+// ==================== 基础安全响应头 ====================
+// 本系统是同源 SPA，脚本/样式/图表全部来自本站，因此 CSP 可以收得比较紧。
+// 不引入 helmet：只有这几条头，自己写更可控，也少一个依赖。
+// 注意：前端大量使用内联 onclick 与打印页内联 <style>，所以必须保留 'unsafe-inline'；
+// 真正防 XSS 靠的是转义（见 users.js 的字符白名单与各处 docEsc），CSP 是第二道防线。
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "frame-src 'self' data: blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join('; '));
+  next();
+});
+
 app.use(express.json({ limit: '10mb' }));
 
 // 请求体解析失败兜底 —— 必须紧跟 express.json() 注册
@@ -115,6 +142,13 @@ app.use(require('./server/routes/purchase'));
 app.use(require('./server/routes/params'));
 app.use(require('./server/routes/settings-ops'));
 app.use(require('./server/routes/audit'));
+
+// 未匹配的 /api 请求必须返回 JSON 404，不能落到下面的 SPA 兜底。
+// 否则前端 fetch 一个写错的接口会拿到 200 + HTML，res.json() 解析失败后
+// 只能显示「请求失败」，排查时看不到真实原因。
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: '接口不存在', code: 'API_NOT_FOUND' });
+});
 
 // 前端 SPA 兜底
 app.get('*', (req, res) => {

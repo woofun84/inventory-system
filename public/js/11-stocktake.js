@@ -1646,7 +1646,7 @@ Object.assign(App, {
         const items = (e.details && e.details.items) || [];
         const n = (e.details && e.details.changed_count) || items.length;
         const rows = items.slice(0, 10).map(it =>
-          `· ${it.code}${it.name ? ' ' + it.name : ''}：${self.t('st_book_qty')} ${self.fmtQty(it.snapshot_book)} → ${self.fmtQty(it.current_book)}`
+          `· ${self.docEsc(it.code)}${it.name ? ' ' + self.docEsc(it.name) : ''}：${self.t('st_book_qty')} ${self.fmtQty(it.snapshot_book)} → ${self.fmtQty(it.current_book)}`
         ).join('\n');
         const more = items.length > 10 ? `\n${self.t('st_changed_more', { n: items.length - 10 })}` : '';
         self.confirmDialog(self.t('st_confirm'),
@@ -1654,7 +1654,7 @@ Object.assign(App, {
           () => self.doConfirmStocktake(no, true, acceptNoBasis), null, 'primary');
       } else if (e.code === 'NO_COST_BASIS') {
         // 盘盈物料从未有过正库存：0 成本入账需管理员显式确认
-        const codes = (e.details || []).map(d => d.code).join('、');
+        const codes = (e.details || []).map(d => self.docEsc(d.code)).join('、');
         self.confirmDialog(self.t('cost_basis_none'),
           `${self.t('cost_basis_none_tip')}\n\n${codes}`,
           () => self.doConfirmStocktake(no, force, true), null, 'primary');

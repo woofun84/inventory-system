@@ -665,7 +665,7 @@ Object.assign(App, {
     } catch (e) { this.toast(e.message, 'error'); el.value = prev; return; }
     const mismatch = this.ibMismatchLines(lines);
     if (!mismatch.length) { this.ibApplySource(next, lines); return; }
-    const text = mismatch.map(({ l, i }) => `${i + 1}. ${l.code || '—'} × ${this.fmtQty(l.qty)}`).join('<br>');
+    const text = mismatch.map(({ l, i }) => `${i + 1}. ${this.docEsc(l.code || '—')} × ${this.fmtQty(l.qty)}`).join('<br>');
     this.confirmDialog(this.t('ibd_switch_mismatch_title'),
       `${this.t('ibd_switch_mismatch')}<br>${text}`,
       () => this.ibApplySource(next, lines, mismatch),
@@ -2658,7 +2658,7 @@ Object.assign(App, {
     const overs = this.ibOverReceiptDetails();
     if (!overs.length) return onDecided(false);
     const text = overs.map(o => this.t('ibd_over_receipt_line', {
-      n: o.line_no, code: o.code,
+      n: o.line_no, code: this.docEsc(o.code),
       unreceived: this.fmtQty(o.unreceived),
       requested: this.fmtQty(o.requested),
       over: this.fmtQty(o.over)
@@ -2670,7 +2670,7 @@ Object.assign(App, {
 
   ibShowOverReceiptError(e, retry) {
     const details = (e.details || []).map(o => this.t('ibd_over_receipt_line', {
-      n: o.line_no, code: o.code,
+      n: o.line_no, code: this.docEsc(o.code),
       unreceived: this.fmtQty(o.unreceived),
       requested: this.fmtQty(o.requested),
       over: this.fmtQty(o.over)
