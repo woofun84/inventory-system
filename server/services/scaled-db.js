@@ -56,13 +56,29 @@ function toApiValue(col, value) {
   return units.fromScaled(BigInt(value), d);
 }
 
-// 解析位置参数对应的列名（仅覆盖 INSERT ... VALUES(...) 与 UPDATE ... SET ...）
+// 解析位置参数对应的列名（覆盖 INSERT ... VALUES(...) [+ ON CONFLICT DO UPDATE SET] 与 UPDATE ... SET ...）
 function positionalColumns(sql) {
   const ins = /^\s*INSERT\s+(?:OR\s+\w+\s+)?INTO\s+["`\[]?(\w+)["`\]]?\s*\(([^)]*)\)\s*VALUES\s*\(([^)]*)\)/i.exec(sql);
   if (ins) {
     const cols = ins[2].split(',').map(s => s.trim().replace(/["`\[\]]/g, ''));
     const vals = ins[3].split(',').map(s => s.trim());
-    return vals.map((v, i) => (v === '?' ? cols[i] : null));
+    const out = vals.map((v, i) => (v === '?' ? cols[i] : null));
+    // ON CONFLICT ... DO UPDATE SET 里的 ? 也是位置参数，且排在 VALUES 之后。
+    // 以前只解析 VALUES 段，upsert 语句后半段的 ? 会被静默跳过 —— 数值不换算就直接写库，
+    // 属于「静默写错数据」级别的坑。这里补上；遇到无法识别的写法直接报错，不再沉默。
+    const upsert = /ON\s+CONFLICT\s*\([^)]*\)\s*DO\s+UPDATE\s+SET\s+([\s\S]*?)(?:\s+WHERE\s+|$)/i.exec(sql);
+    if (upsert) {
+      for (const part of upsert[1].split(',')) {
+        if (part.indexOf('?') < 0) continue;          // 如 avg_cost=excluded.avg_cost，不占参数位
+        const m = /^\s*["`\[]?(\w+)["`\]]?\s*=\s*\?\s*$/.exec(part);
+        if (!m) {
+          throw new Error('scaled-db: 无法解析 ON CONFLICT DO UPDATE 中的位置参数，请改用命名参数：'
+            + sql.replace(/\s+/g, ' ').slice(0, 120));
+        }
+        out.push(m[1]);
+      }
+    }
+    return out;
   }
   const upd = /^\s*UPDATE\s+["`\[]?(\w+)["`\]]?\s+SET\s+([\s\S]*?)(?:\s+WHERE\s+|$)/i.exec(sql);
   if (upd) {

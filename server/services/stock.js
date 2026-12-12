@@ -300,6 +300,8 @@ function getStockSummary(opts = {}) {
       total_out: flow ? flow.total_out : 0,
       total_adj: flow ? flow.total_adj : 0,
       on_hand: onHand,
+      // 库内是定点整数，scaled-db 转成元/单价后可能带浮点噪声（如 3.1399999999999997），
+      // 按存储精度归整一次再返回，避免前端直接显示噪声位
       avg_price: Math.round(avgPrice * 100000000) / 100000000,
       stock_value: Math.round(stockValue * 100) / 100,
       stock_status: stockStatus

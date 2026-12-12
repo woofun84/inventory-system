@@ -219,11 +219,81 @@ router.get('/api/settings/backup/download', requireAdmin, (req, res) => {
 // 兼容两种输入：
 //   .zip（新格式）：数据库快照 + 物料图片 + manifest，图片与记录一起还原；
 //   .db（旧格式）：只有数据库。旧库没有图片字段，恢复后图片为空并在界面明确提示。
-router.post('/api/settings/backup/restore', requireAdmin,
-  express.raw({ type: 'application/octet-stream', limit: '512mb' }),
+
+// 备份文件接收：流式落盘，不把整个请求体读进内存。
+// express.raw 会把 512MB 全量读成 Buffer，恢复大备份时堆直接吃满导致进程退出；
+// 这里边收边写临时文件，内存占用与文件大小无关，超限立即中断。
+const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
+
+function receiveBackupFile(req, res, next) {
+  // 短语校验放在最前面：不合法就不落盘（请求体仍读完，否则连接被重置前端拿不到错误）
+  if (String(req.query.confirm || '') !== CONFIRM_PHRASES.restore) {
+    req.resume();
+    return confirmMismatch(res);
+  }
+  const token = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const file = path.join(os.tmpdir(), `inventory-restore-${token}.upload`);
+  let bytes = 0;
+  let settled = false;
+  // 统一收尾：只要没被 handler 接手（rename 后 req.uploadFile 置空），响应结束就删临时文件
+  res.on('close', () => {
+    if (!req.uploadFile) return;
+    const f = req.uploadFile;
+    req.uploadFile = null;
+    fs.unlink(f, () => {});
+  });
+
+  const out = fs.createWriteStream(file);
+  const abort = (status, body) => {
+    if (settled) return;
+    settled = true;
+    try { out.destroy(); } catch (e) { /* 忽略 */ }
+    fs.unlink(file, () => {});
+    if (!res.headersSent) res.status(status).json(body);
+    req.resume();               // 让剩余请求体自然流失，避免连接挂起
+  };
+
+  req.on('data', chunk => {
+    if (settled) return;
+    bytes += chunk.length;
+    if (bytes > MAX_BACKUP_BYTES) {
+      return abort(413, {
+        error: '备份文件超过 512MB 上限，请先在来源环境精简数据后再试',
+        error_en: 'The backup file exceeds the 512MB limit; reduce the data at the source first',
+        code: 'BACKUP_TOO_LARGE',
+      });
+    }
+    if (!out.write(chunk)) {    // 背压：磁盘慢时先暂停读取，避免内存堆积
+      req.pause();
+      out.once('drain', () => req.resume());
+    }
+  });
+  req.on('aborted', () => {
+    if (settled) return;
+    settled = true;
+    try { out.destroy(); } catch (e) { /* 忽略 */ }
+    fs.unlink(file, () => {});
+  });
+  req.on('error', err => abort(400, {
+    error: '备份文件接收失败：' + err.message,
+    error_en: 'Failed to receive the backup file: ' + err.message,
+    code: 'BACKUP_UPLOAD_FAILED',
+  }));
+  req.on('end', () => {
+    if (settled) return;
+    out.end(() => {
+      if (settled) return;
+      settled = true;
+      req.uploadFile = file;
+      req.uploadBytes = bytes;
+      next();
+    });
+  });
+}
+
+router.post('/api/settings/backup/restore', requireAdmin, receiveBackupFile,
   (req, res) => {
-    if (String(req.query.confirm || '') !== CONFIRM_PHRASES.restore) return confirmMismatch(res);
-    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+    if (!req.uploadBytes) {
       return res.status(400).json({
         error: '请选择要恢复的备份文件',
         error_en: 'Please choose a backup file to restore',
@@ -231,7 +301,15 @@ router.post('/api/settings/backup/restore', requireAdmin,
       });
     }
 
-    const isZip = backupPackage.isZipBuffer(req.body);
+    // 只读前 4 字节判断魔数，避免为了识别格式把整个文件读回内存
+    let isZip = false;
+    try {
+      const fd = fs.openSync(req.uploadFile, 'r');
+      const head = Buffer.alloc(4);
+      fs.readSync(fd, head, 0, 4, 0);
+      fs.closeSync(fd);
+      isZip = backupPackage.isZipBuffer(head);
+    } catch (e) { /* 读不到就按 .db 处理，后面 ATTACH 会给出明确报错 */ }
     const token = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const tmpInput = path.join(os.tmpdir(), `inventory-restore-${token}.${isZip ? 'zip' : 'db'}`);
     const workDir = path.join(os.tmpdir(), `inventory-restore-${token}-x`);
@@ -247,7 +325,9 @@ router.post('/api/settings/backup/restore', requireAdmin,
     let imagesSwapped = false;
 
     try {
-      fs.writeFileSync(tmpInput, req.body);
+      // 同目录 rename 是原子操作，不复制数据；置空 uploadFile 后由 res.close 兜底不再删
+      fs.renameSync(req.uploadFile, tmpInput);
+      req.uploadFile = null;
       dbFile = tmpInput;
 
       if (isZip) {
@@ -421,6 +501,9 @@ router.post('/api/settings/backup/restore', requireAdmin,
       try { fs.chmodSync(tmpInput, 0o644); } catch (e) {}
       if (dbFile && dbFile !== tmpInput) { try { fs.chmodSync(dbFile, 0o644); } catch (e) {} }
       fs.unlink(tmpInput, () => {});
+      // ATTACH 打开备份库时 SQLite 会生成 -wal / -shm 边车文件，不一起删就会在临时目录越积越多
+      fs.unlink(tmpInput + '-wal', () => {});
+      fs.unlink(tmpInput + '-shm', () => {});
       try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (e) {}
     }
   });

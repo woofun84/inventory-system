@@ -60,7 +60,9 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '10mb' }));
+// JSON 请求体上限：业务接口都是小报文（单次批量物料上限 500 行，实测 < 300KB），
+// 收紧到 1MB 即可，避免一个畸形请求把堆吃满。大文件走各自的 octet-stream 路由。
+app.use(express.json({ limit: '1mb' }));
 
 // 请求体解析失败兜底 —— 必须紧跟 express.json() 注册
 app.use((err, req, res, next) => {
@@ -86,18 +88,31 @@ app.use(express.static(path.join(__dirname, 'public'), {
   }
 }));
 
-// 物料参考图片：文件名由服务端按物料 id 生成，只读静态访问
-// 图片需要直接给 <img> 使用（无法附带 Authorization 头），因此不挂在 /api 鉴权下。
-// 单独一条显式路由：Windows 上文件刚写入时可能被杀软短暂占用，express.static
-// 遇到读取错误会 fall through 到 SPA 兜底并返回 HTML（<img> 变成破图），这里短暂重试。
+// 物料参考图片：文件名由服务端按物料 id 生成，只读静态访问。
+// 图片要直接给 <img> 用（无法附带 Authorization 头），所以这条路由不要求登录 ——
+// 等价于「知道文件名就能匿名读到」。因此额外加一层限制：拒绝跨站发起（防止被别的站点
+// 嵌入或批量抓取），并且只允许浏览器私有缓存。
+// 只保留这一条显式路由、不再挂 /uploads 全目录静态：后者会让 /uploads/materials/./1.jpg
+// 这类未规范化路径绕过本路由，等于校验形同虚设。
+// 单独一条显式路由的另一个原因：Windows 上文件刚写入时可能被杀软短暂占用，
+// express.static 遇到读取错误会 fall through 到 SPA 兜底并返回 HTML（<img> 变成破图），这里短暂重试。
 const MATERIAL_IMG_DIR = path.join(__dirname, 'uploads', 'materials');
 app.get('/uploads/materials/:name', (req, res, next) => {
   const name = String(req.params.name || '');
   if (!/^\d+\.(jpg|png|webp)$/.test(name)) return res.status(404).end();
+  // 跨站引用一律拒绝；同源页面、地址栏直开（none）放行
+  const site = String(req.headers['sec-fetch-site'] || '');
+  if (site && site !== 'same-origin' && site !== 'none') return res.status(403).end();
+  const ref = String(req.headers.referer || '');
+  if (ref) {
+    let host = '';
+    try { host = new URL(ref).host; } catch (e) { return res.status(403).end(); }
+    if (host !== String(req.headers.host || '')) return res.status(403).end();
+  }
   const abs = path.join(MATERIAL_IMG_DIR, name);
   let tries = 0;
   const send = () => {
-    res.sendFile(abs, { maxAge: 0, headers: { 'Cache-Control': 'no-cache' } }, err => {
+    res.sendFile(abs, { maxAge: 0, headers: { 'Cache-Control': 'private, no-cache' } }, err => {
       if (!err) return;
       if (res.headersSent) return next(err);
       if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return res.status(404).end();
@@ -107,9 +122,6 @@ app.get('/uploads/materials/:name', (req, res, next) => {
   };
   send();
 });
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
-  setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'),
-}));
 
 // 健康检查：前端用它判断「服务器是否还在」，因此不要求登录
 app.get('/api/health', (req, res) => {

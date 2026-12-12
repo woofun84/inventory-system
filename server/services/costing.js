@@ -178,13 +178,16 @@ function recordVariance(row, tail, avgPriceInt, qtyInt, reasonOverride) {
 
 // 从指定序号起重排序号（只更新与目标序号不一致的行，之前的行不动）
 function renumberFrom(code, fromSequence = 1) {
+  const start = Math.max(1, Number(fromSequence) || 1);
+  // 起点之前的行序号本来就正确，没必要取回内存；用 OFFSET 直接跳过。
+  // 排序仍需全量参与（business_date/posting_time 决定顺序），但传输与对象构造量降到最小。
   const rows = db.prepare(`SELECT id, posting_sequence FROM stock_ledger
     WHERE code=? AND status='active'
-    ORDER BY business_date, posting_time, id`).all(code);
+    ORDER BY business_date, posting_time, id
+    LIMIT -1 OFFSET ?`).all(code, start - 1);
   const upd = db.prepare('UPDATE stock_ledger SET posting_sequence=? WHERE id=?');
-  const start = Math.max(1, Number(fromSequence) || 1);
-  for (let i = start - 1; i < rows.length; i++) {
-    const seq = i + 1;
+  for (let i = 0; i < rows.length; i++) {
+    const seq = start + i;
     if (Number(rows[i].posting_sequence) !== seq) upd.run(seq, rows[i].id);
   }
 }
@@ -218,6 +221,13 @@ function recomputeFrom(code, fromSequence = 1, opts = {}) {
 
   // 业务表成本单价随流水同步（流水是唯一事实源，单据展示直接读回写后的值）
   const updLineCost = db.prepare('UPDATE outbound SET cost_price=? WHERE id=?');
+
+  // 无原单退库回退取价要按行查两次；放在循环里 prepare 会按行数重复解析 SQL，
+  // 这里提到循环外只解析一次。
+  const stmtOrigLedgerCost = db.prepare(`SELECT unit_cost FROM stock_ledger
+    WHERE source_type='outbound' AND source_line_id=? AND status='active'
+    ORDER BY posting_sequence DESC LIMIT 1`);
+  const stmtOrigOutboundCost = db.prepare('SELECT cost_price FROM outbound WHERE id=?');
 
   // 原出库行 id → 本次重算后的实际计价单价（供有原单退库恢复价值时引用）
   const outboundCostByLine = new Map();
@@ -264,13 +274,11 @@ function recomputeFrom(code, fromSequence = 1, opts = {}) {
             cost = outboundCostByLine.get(srcLineId);
           } else {
             // 原出库行在重算起点之前（或排序异常）：读它已定稿的流水单价
-            const origLedger = db.prepare(`SELECT unit_cost FROM stock_ledger
-              WHERE source_type='outbound' AND source_line_id=? AND status='active'
-              ORDER BY posting_sequence DESC LIMIT 1`).get(srcLineId);
+            const origLedger = stmtOrigLedgerCost.get(srcLineId);
             if (origLedger) {
               cost = toPriceInt(origLedger.unit_cost);
             } else {
-              const orig = db.prepare('SELECT cost_price FROM outbound WHERE id=?').get(srcLineId);
+              const orig = stmtOrigOutboundCost.get(srcLineId);
               if (orig) cost = toPriceInt(orig.cost_price);
             }
           }
