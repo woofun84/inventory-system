@@ -204,17 +204,10 @@ function resolveReturnLine(docLike, l, sources, defaults) {
       order_line_id: explicit > 0 ? explicit : resolveOrderLineId(poNo, l.code, contractNo),
     };
   }
-  // 采购退货落库时用保守核销：只在「采购单 + 物料（合同为空或一致）」唯一命中时回填，
-  // 多条候选保持 0，避免把退货错记到别的采购明细行上。
-  const resolveLine = (poNo, code, contractNo) => {
-    // 采购入库：前端在「采购明细行」下拉里显式选中的行优先，
-    // 避免同一合同下同物料跨多张采购单时被自动解析到别的行。
-    const explicit = Number(l.order_line_id) || 0;
-    if (!isInboundReturnDoc(docLike) && explicit > 0) return explicit;
-    return isInboundReturnDoc(docLike)
-      ? resolveUniqueOrderLineId(poNo, code, contractNo)
-      : resolveOrderLineId(poNo, code, contractNo);
-  };
+  // 走到这里一定是采购退货/零星退货单（非退货单已在上方提前返回）。
+  // 落库时用保守核销：只在「采购单 + 物料（合同为空或一致）」唯一命中时回填，
+  // 多条候选保持 0，避免把退货错记到别的合同/明细行上。
+  const resolveLine = (poNo, code, contractNo) => resolveUniqueOrderLineId(poNo, code, contractNo);
   if (docLike.return_tier === 'none') {
     return {
       origin_line_id: 0,

@@ -147,12 +147,15 @@ function exportNamesOf(src) {
   return names;
 }
 function checkExports() {
-  // 去掉导出声明本身，只统计「真正使用」的位置
-  const sources = jsFiles.map(p => ({
-    file: p,
-    text: read(p).replace(/module\.exports\s*=\s*\{[\s\S]*?\};/g, '')
-      .replace(/module\.exports\.[A-Za-z_$][A-Za-z0-9_$]*\s*=/g, ''),
-  }));
+  // 去掉导出声明本身，只统计「真正使用」的位置。
+  // 注释不算引用：只出现在注释里的导出名，本质仍是死代码（曾因此漏报
+  // units.qtyPriceProductToAmount —— 注释提到它就被当成「被引用」）。
+  // raw 保留未剥离注释的版本，用于把「仅注释引用」单独提示出来，便于人工确认。
+  const sources = jsFiles.map(p => {
+    const raw = read(p).replace(/module\.exports\s*=\s*\{[\s\S]*?\};/g, '')
+      .replace(/module\.exports\.[A-Za-z_$][A-Za-z0-9_$]*\s*=/g, '');
+    return { file: p, raw, text: stripJsComments(raw) };
+  });
   const all = new Map();
   for (const p of walk(path.join(ROOT, 'server'), '.js')) {
     for (const n of exportNamesOf(read(p))) {
@@ -160,13 +163,14 @@ function checkExports() {
       all.get(n).push(rel(p));
     }
   }
-  const dead = [...all.keys()].filter(n =>
-    !allow.exportNames.includes(n)
-    && !sources.some(s => new RegExp('\\b' + escapeRe(n) + '\\b').test(s.text)));
+  const hit = (n, field) => sources.some(s => new RegExp('\\b' + escapeRe(n) + '\\b').test(s[field]));
+  const dead = [...all.keys()].filter(n => !allow.exportNames.includes(n) && !hit(n, 'text'));
+  const commentOnly = dead.filter(n => hit(n, 'raw'));
   if (dead.length) {
     problems.push(`server 零引用导出（${dead.length}）：${dead.map(n => `${n} (${all.get(n).join(', ')})`).join('; ')}`);
   }
-  console.log(`server exports: 检查=${all.size} 零引用=${dead.length}`);
+  console.log(`server exports: 检查=${all.size} 零引用=${dead.length}` +
+    (commentOnly.length ? `（其中仅注释引用 ${commentOnly.length}：${commentOnly.join(', ')}）` : ''));
   if (verbose && dead.length) console.log('  ' + dead.join('\n  '));
 }
 

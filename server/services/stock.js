@@ -14,8 +14,7 @@ const sign = require('./sign');
 // 计算指定物料的可用库存（总量口径，不分位置）
 // excludeOutboundId: 编辑出库时排除自身
 // excludeInboundId:  编辑入库（尤其采购退货）时排除自身
-// excludeAdjId:      编辑调整时排除本条调整记录自身的调整量
-function getAvailableStock(code, excludeOutboundId, excludeInboundId, excludeAdjId) {
+function getAvailableStock(code, excludeOutboundId, excludeInboundId) {
   const m = db.prepare('SELECT opening_qty FROM materials WHERE code=?').get(code);
   if (!m) return 0;
 
@@ -34,25 +33,13 @@ function getAvailableStock(code, excludeOutboundId, excludeInboundId, excludeAdj
     if (old && old.code === code && old.status === 'posted') qty -= (old.qty || 0);
   }
 
-  // 编辑调整：排除本条调整记录自身的调整量
-  // 注意：排除时必须校验 code —— 编辑换物料时，本条记录的旧调整属于原物料，
-  // 不能从新物料的调整总量里减掉，否则新物料可用量被错误高估。
-  if (excludeAdjId) {
-    const old = db.prepare('SELECT code, qty FROM stock_adjustments WHERE id=?').get(excludeAdjId);
-    if (old && old.code === code) qty -= (old.qty || 0);
-  }
-
   return qty;
 }
 
 // 校验一批出库请求是否超出可用库存
 // 同一批次内同一物料的多行需累计扣减
-// 超量时抛出带 stockError 标记的错误，由调用方转成 400 响应
-//
-// 说明（存量负库存豁免）：若某物料在本次操作前可用量已为负，
-// 说明是历史遗留错账。此时不再拦截该物料的出库，
-// 以免管理员无法修正历史记录、也无法继续盘亏出库。
-// 该豁免只对已经为负的物料生效，不会放过「把正常库存出成负数」的情况。
+// 超量时抛出带 stockError 标记的错误，由调用方转成 400 响应。
+// 口径：可用量不足即拒绝，不提供强制放行（历史负库存也只能先补账再出库）。
 function validateOutboundStock(items, excludeOutboundId) {
   // 累计本批次每个物料的出库量
   const demand = new Map();
@@ -89,7 +76,7 @@ function validateOutboundStock(items, excludeOutboundId) {
 
 // 校验一批「采购退货」是否超出可用库存
 // 采购退货 qty 为负，效果等同于出库，需占用库存
-// 同一批次内同物料多行累计；历史负库存豁免；编辑时排除自身
+// 同一批次内同物料多行累计；可用量不足即拒绝；编辑时排除自身
 function validateInboundReturnStock(items, excludeInboundId) {
   const demand = new Map();
   items.forEach(r => {
@@ -528,12 +515,7 @@ function getPurchaseReturnedQtyByLine(lineId, excludeDocNo) {
   return Number(db.prepare(sql).get(...args).qty || 0);
 }
 
-// 单条原入库行的可退量 = 原入库量 − 已过账退货净占用量
-function purchaseReturnAvailable(line) {
-  const orig = sign.absQty(line.qty);
-  const returned = getPurchaseReturnedQtyByLine(line.id);
-  return Math.max(0, orig - returned);
-}
+// 单条原入库行的可退量 = 原入库量 − 已过账退货净占用量（由调用方按需计算，见 mapSourceLine）
 
 // 校验原入库单可作为采购退货来源
 function loadPurchaseReturnOrigin(originDocNo) {
@@ -718,7 +700,6 @@ module.exports = {
   RETURN_SOURCE_TYPES,
   RETURN_TIER_VALUES,
   getPurchaseReturnedQtyByLine,
-  purchaseReturnAvailable,
   loadPurchaseReturnOrigin,
   getPurchaseReturnOriginLines,
   loadPurchaseReturnScope,

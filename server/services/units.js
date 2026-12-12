@@ -20,7 +20,7 @@ const PRICE_SCALE = 10n ** BigInt(PRICE_DECIMALS);   // 100_000_000
 const AMOUNT_SCALE = 10n ** BigInt(AMOUNT_DECIMALS); // 100
 
 // 数量(1e6) × 单价(1e8) 的乘积是 1e14，要得到「分」(1e2) 需除以 1e12。
-// 与 init-db.js 生成列的除数（1000000000000.0）及 qtyPriceProductToAmount 同口径。
+// 与 init-db.js 生成列的除数（1000000000000.0）同口径。
 const QTY_PRICE_TO_AMOUNT_DIV = (QTY_SCALE * PRICE_SCALE) / AMOUNT_SCALE; // 1e12
 
 function fail(message) {
@@ -92,16 +92,11 @@ function amountDivQtyToPrice(amountCents, qtyInt) {
   return roundDiv(BigInt(amountCents) * 10n ** 12n, q);
 }
 
-// 数量(1e6) × 单价(1e8) 的乘积(1e14) → 金额(1e2)
-function qtyPriceProductToAmount(product) {
-  return roundDiv(BigInt(product), 10n ** 12n);
-}
-
 module.exports = {
   QTY_DECIMALS, PRICE_DECIMALS, AMOUNT_DECIMALS,
   QTY_SCALE, PRICE_SCALE, AMOUNT_SCALE,
   toScaled, fromScaled, roundDiv,
   toQtyInt, toPriceInt, toAmountInt,
   fromQtyInt, fromPriceInt, fromAmountInt,
-  qtyMulPriceToAmount, amountDivQtyToPrice, qtyPriceProductToAmount,
+  qtyMulPriceToAmount, amountDivQtyToPrice,
 };

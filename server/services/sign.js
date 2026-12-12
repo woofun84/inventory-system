@@ -76,7 +76,8 @@ function storedAbs(value) {
   return Number.isFinite(n) ? Math.abs(n) : 0;
 }
 
-// 数量绝对值（展示与可退额度计算用）
+// 数量绝对值（展示与可退额度计算用）。
+// 与 storedAbs 完全等价，只是语义更贴合「数量」场景，保留两个名字避免调用点产生歧义。
 function absQty(value) {
   return storedAbs(value);
 }
