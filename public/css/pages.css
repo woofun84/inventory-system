@@ -438,15 +438,31 @@
    .pu-filter-inner 是 display:contents，所以它的子项会跟着 margin-right:auto 一起被推到右边。
    用 order 而不是改 5 个页面模板——所有列表页一次生效，也不会打乱各页 DOM 里的 id 绑定。 */
 .pu-toolbar > .pu-head-actions { order: -1; margin-left: 0; margin-right: auto; }
-/* 通用小号下拉：与 .pu-search / .pu-daterange 同高（34px），不再各页内联写字号与圆角 */
-.pu-select { height: 34px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; cursor: pointer; }
+/* 通用小号下拉：与 .pu-search / .pu-daterange 同高（--control-h），不再各页内联写字号与圆角 */
+.pu-select { height: var(--control-h); padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; cursor: pointer; }
 .pu-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+/* ==========================================
+   工具栏控件基线（全站唯一入口）
+   同一行里的按钮 / 搜索框 / 下拉 / 日期区间 / 批量条按钮统一为 --control-h。
+   之前 btn-sm 是 29~30px、普通 btn 是 33~35px、输入与下拉是 34px，
+   混排后整行高高低低；这里用统一高度 + 去掉纵向 padding 收敛到一个基线。
+   ≤640 的 44px 触控规则仍由上方媒体块通过 min-height 生效。
+   ========================================== */
+:is(.pu-toolbar, .data-toolbar, .pu-batch, .pu-matfilter, .pu-lqtoolbar) .btn,
+:is(.pu-toolbar, .data-toolbar) .form-group input:not([type="checkbox"]):not([type="radio"]),
+.pu-toolbar .pu-select,
+.filter-toggle,
+.pu-head-actions .btn {
+  box-sizing: border-box;
+  height: var(--control-h);
+  min-height: var(--control-h);
+  padding-block: 0;
+}
+/* 工具条内的页签槽：与 34px 输入框同高（采购/查询中心共用） */
+.pu-toolbar .pu-viewtabs,
+#q-root .q-global-bar .pu-viewtabs { padding: 1px; }
 /* 系统日志工具条：常规动作靠右成组，破坏性动作用竖线与常规动作隔开 */
 .audit-toolbar { padding-top: 0; }
-/* 快捷区间与右侧动作组必须和筛选控件同高：btn-sm 默认 29px，而 pu-select / pu-search /
-   pu-daterange 是 34px，折到同一行后 align-items:center 会让按钮低 2~3px。 */
-.audit-toolbar .pu-filter-actions > .btn,
-.audit-toolbar-actions > .btn { min-height: 34px; }
 .audit-toolbar-actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 .audit-danger-sep { width: 1px; height: 20px; background: var(--border); margin: 0 var(--space-1); }
 /* 这条必须放在上面的 34px 规则之后：同特异性下，靠后的规则会覆盖 640px 媒体块里的全局 .btn。
@@ -458,10 +474,10 @@
 .pu-filter-inner { display: contents; }
 .pu-search { position: relative; flex: 1 1 280px; min-width: 200px; }
 .pu-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-muted); pointer-events: none; }
-.pu-search input { width: 100%; height: 34px; padding: 0 var(--space-3) 0 34px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
+.pu-search input { width: 100%; height: var(--control-h); padding: 0 var(--space-3) 0 34px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
 /* 搜索框聚焦：不依赖 .pu-toolbar 祖先，查询中心的 .q-gsearch 也有一致的主色边框 */
 .pu-search input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
-.pu-daterange { display: inline-flex; align-items: center; gap: var(--space-1_5); height: 34px; padding: 0 var(--space-2); background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pu-daterange { display: inline-flex; align-items: center; gap: var(--space-1_5); height: var(--control-h); padding: 0 var(--space-2); background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .pu-daterange label { color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 .pu-daterange input[type=date] {
   width: 118px;
@@ -754,8 +770,8 @@
    若只在大屏定义 .pu-filter-actions，它会退回 inline，子按钮按基线排会差 2px。 */
 .pu-filter-actions { display: inline-flex; align-items: center; gap: var(--space-2_5); flex: 0 0 auto; }
 .pu-col-btn { display: inline-flex; align-items: center; gap: var(--space-1_5); white-space: nowrap; }
-/* 同组按钮内容不同（有的带图标）会差 1px 高，统一到 30px 视觉基线 */
-.pu-filter-actions > .btn { min-height: 30px; }
+/* 同组按钮内容不同（有的带图标）会差 1px 高，统一到工具栏基线 */
+.pu-filter-actions > .btn { height: var(--control-h); min-height: var(--control-h); }
 .pu-col-btn svg { width: 14px; height: 14px; flex: 0 0 auto; }
 /* 有隐藏列时亮起，和默认排序表头的浅主色底同一套"生效态"语义 */
 .pu-col-btn.is-active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
@@ -1012,11 +1028,35 @@ button.pu-kpi { cursor: pointer; }
 /* 详情上一条/下一条：与右侧两个图标按钮同排同一高度，靠 prev/next 的小箭头表达，
    激活态用主色浅底，禁用态直接灰掉，不占位也不抢标题的视线。 */
 .pu-insp-head > div:last-child { display: flex; align-items: center; gap: var(--space-1_5); }
-/* 图标按钮用 8px 左右内边距（36px 宽）即可，给标题多留 16px，避免单据号被挤到折行；
+/* 详情卡头部按钮统一到 --control-h：与下方子页签 pu-dtab 同高，
+   避免 28 / 34 / 35 三种不同高度在同一头部出现 */
+.pu-insp-head > div:last-child > .btn,
+.pu-docnav {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  height: var(--control-h);
+  min-height: var(--control-h);
+  box-sizing: border-box;
+}
+.pu-docnav-btn { width: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; height: var(--control-h); box-sizing: border-box; }
+/* 图标按钮用 8px 左右内边距即可，给标题多留 16px，避免单据号被挤到折行；
    手机端恢复 44px 触控热区。 */
 .pu-insp-head > div:last-child > .btn { padding-inline: var(--space-2); }
-.pu-docnav { display: inline-flex; align-items: stretch; height: 30px; gap: 1px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.pu-docnav-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+/* 详情底部/独立编辑页底部操作条按钮统一 --control-h：
+   盘点模块历史上全用 btn-sm（28px），采购/入库/退货用普通 btn（35px），
+   混排后差 7px，现在用作用域把 btn / btn-sm 一起钉到 34px，padding-block 清零。
+   明细行内的 btn-sm（「改这行」小按钮）在 .pu-dpanel / .pu-edit-lines 内，不受影响。 */
+.pu-insp-foot .btn,
+.pu-edit-actions .btn {
+  height: var(--control-h);
+  min-height: var(--control-h);
+  padding-block: 0;
+  box-sizing: border-box;
+}
 .pu-docnav-btn:hover:not(:disabled) { background: var(--primary-light); color: var(--primary); }
 .pu-docnav-btn:disabled { opacity: .35; cursor: default; }
 .pu-docnav-pos { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; font-size: var(--fs-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
@@ -1053,7 +1093,8 @@ button.pu-kpi { cursor: pointer; }
 
 /* --- 明细手风琴 --- */
 .pu-lqtoolbar { position: sticky; top: 0; background: var(--card-bg); z-index: 2; padding: var(--space-1) 0 var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
-.pu-lqtoolbar input { flex: 1; min-width: 140px; padding: var(--space-1_5) var(--space-2_5); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
+.pu-lqtoolbar input { flex: 1; min-width: 140px; height: var(--control-h); padding: 0 var(--space-2_5); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
+.pu-lqtoolbar .pu-chip { height: var(--control-h); display: inline-flex; align-items: center; }
 .pu-chips { display: flex; gap: var(--space-1_5); }
 .pu-chip { border: 1px solid var(--border); background: var(--card-bg); border-radius: 99px; padding: 3px var(--space-3); font-size: var(--fs-xs); cursor: pointer; color: var(--text-muted); font-family: inherit; }
 .pu-chip[aria-pressed=true] { background: var(--primary); color: var(--on-solid); border-color: var(--primary); }
@@ -1254,7 +1295,11 @@ button.pu-kpi { cursor: pointer; }
   border-top: 1px solid var(--border);
 }
 .pu-edit-sum { display: flex; gap: var(--space-4); flex-wrap: wrap; font-size: var(--fs-sm); color: var(--text-muted); margin-top: 12px; }
-.pu-edit-lines input, .pu-edit-lines select { width: 100%; box-sizing: border-box; padding: 5px var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
+/* 明细编辑行：输入框与下拉统一 30px（紧凑表格基线，不套用 34px 控件基线）。
+   浏览器默认 select 会比 input 高 2px，同一行会一高一低，这里显式钉死高度。 */
+.pu-edit-lines input, .pu-edit-lines select { width: 100%; height: 30px; box-sizing: border-box; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
+/* 行内「移除」是文本按钮：撑到与输入框同高，垂直居中且点击热区不再只有文字那 17px */
+.pu-edit-lines .pu-edit-del { display: inline-flex; align-items: center; height: 30px; }
 .pu-edit-lines input:focus, .pu-edit-lines select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
 /* 编辑态数量输入框 + 单位后缀（单位只出现一次，不占独立列） */
 .pu-edit-lines .pu-qty-wrap { display: flex; align-items: center; gap: var(--space-1_5); }

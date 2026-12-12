@@ -66,6 +66,14 @@ Object.assign(App, {
         if (e.target.closest('.q-gsearch')) return;
         this.qSearchPanelClose();
       }, true);
+      // 批量条按钮：勾选单据后导出/打印所选
+      document.addEventListener('click', e => {
+        if (this.currentPage !== 'query') return;
+        const act = e.target.closest('[data-q]');
+        if (!act) return;
+        e.preventDefault();
+        this.qBatchAction(act.dataset.q);
+      });
     }
     this.qSwitchBoard(board);
     // 与入库/出库/采购/盘点一致：窗口尺寸变化后重新判断分页条是否需要吸底
@@ -103,6 +111,8 @@ Object.assign(App, {
     this._qRcvCardData = null;
     this._qDocData = null;
     this._qDocSrc = '';
+    // 切换板块时丢弃上一板块的勾选（目前只有单据查询有批量条）
+    this.batchPicksClear('q');
     // 离开库存查询时 hash 不再保留 ?code=
     if (key !== 'stock') {
       this._qCardPending = null;
@@ -1375,6 +1385,7 @@ Object.assign(App, {
           <button class="btn btn-outline" onclick="App.qDocsPrint()">${this.t('doc_print')}</button>
         </div>
       </div>
+      <div id="q-batch" class="pu-batch" hidden></div>
       <div class="pu-split q-ins-split" id="q_docs_split">
         <section class="pu-list u-min-w-0">
           <div class="pu-kpis" id="q_docs_kpis"></div>
@@ -1457,16 +1468,18 @@ Object.assign(App, {
     return { rows, total, vp: 'amount' in (first.totals || {}), label };
   },
 
-  qDocsDoc() {
-    const rows = this._qDocsExportRows || [];
-    const vp = !!this._qDocsExportVp;
+  qDocsDoc(opts) {
+    const o = opts || {};
+    const rows = o.rows || this._qDocsExportRows || [];
+    const vp = o.vp === undefined ? !!this._qDocsExportVp : !!o.vp;
+    const scopeLabel = o.scopeLabel || this._qDocsScopeLabel || '';
     const optText = id => {
       const el = document.getElementById(id);
       return el && el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : '';
     };
     const val = id => (document.getElementById(id)?.value || '').trim();
     const meta = this.qExportMeta([
-      [this.t('q_print_scope'), this._qDocsScopeLabel || ''],
+      [this.t('q_print_scope'), scopeLabel],
       [this.t('q_doc_type'), val('q_d_type') ? optText('q_d_type') : ''],
       [this.t('q_doc_status'), val('q_d_status') ? optText('q_d_status') : ''],
       [this.t('ledger_start'), val('q_d_start')],
@@ -1533,6 +1546,8 @@ Object.assign(App, {
     const tid = 'docs';
     const st = this.getTableState(tid);
     const p = this.qDocsParams(st);
+    // 换页/换筛选后清空勾选：避免「看不见的选中」被批量操作误伤
+    this.batchPicksClear('q');
     this._qDocsSeq = (this._qDocsSeq || 0) + 1;
     const seq = this._qDocsSeq;
     try {
@@ -1551,6 +1566,7 @@ Object.assign(App, {
     const vp = 'amount' in (d.totals || {});
     this._qPriceOn = vp;
     // 当前页数据缓存给「当前页」范围复用，避免打印/导出再发一次请求
+    this._qDocsData = d;
     this._qDocsPageRows = d.rows || [];
     this._qDocsPageVp = vp;
     this._qDocsTotal = d.total;
@@ -1566,15 +1582,19 @@ Object.assign(App, {
       { key: 'status', label: this.t('ledger_status'), align: 'center', tight: true },
       { key: 'handler', label: this.t('in_handler'), clip: 'q-h-w-handler' }
     );
-    const head = cols.map(c => {
+    const picks = this.qPicks();
+    const allOn = d.rows.length > 0 && d.rows.every(r => picks.has(r.doc_no));
+    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-q-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onchange="App.qPickAll(this.checked)"></th>`;
+    const head = pickCol + cols.map(c => {
       const th = this.sortTh(c.label, c.key, tid, c.align);
       return c.tight ? th.replace('<th ', '<th data-tight="1" ') : th;
     }).join('');
 
     let tbody = '';
-    if (!d.rows.length) tbody = this.emptyRow(cols.length);
+    if (!d.rows.length) tbody = this.emptyRow(cols.length + 1);
     else {
       tbody = d.rows.map(r => {
+        const pickTd = `<td class="pu-batch-col" onclick="event.stopPropagation()"><input type="checkbox" data-q-pick="${esc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.qPickToggle(this.dataset.qPick, this.checked)"></td>`;
         const cells = [
           `<td title="${esc(r.doc_no)}"><button type="button" class="pu-lk${r.status === 'voided' ? ' is-voided' : ''}"><span class="q-h-clip q-h-w-doc">${esc(r.doc_no)}</span></button></td>`,
           `<td class="text-center">${this.qDocTypeBadge(r.doc_type)}</td>`,
@@ -1586,7 +1606,7 @@ Object.assign(App, {
           `<td class="text-center">${this.qDocStatusBadge(r.status)}</td>`,
           `<td title="${esc(r.handler)}"><span class="q-h-clip q-h-w-handler">${esc(r.handler)}</span></td>`
         );
-        return `<tr class="q-row${r.status === 'voided' ? ' is-voided' : ''}" data-key="${esc(r.doc_no)}" onclick="App.qDocsCardOpen('${esc(r.doc_no)}','${r.source}')">${cells.join('')}</tr>`;
+        return `<tr class="q-row${r.status === 'voided' ? ' is-voided' : ''}" data-key="${esc(r.doc_no)}" onclick="App.qDocsCardOpen('${esc(r.doc_no)}','${r.source}')">${pickTd}${cells.join('')}</tr>`;
       }).join('');
     }
     const t = d.totals || {};
@@ -1596,7 +1616,51 @@ Object.assign(App, {
     document.getElementById('q_docs_scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('q_docs_pager').innerHTML = this.puPagerHtml(tid, d.total);
     this.pinPager('q_docs_pager');
+    this.qDocsBatchRender();
     this.qInsRemark('docs');
+  },
+
+  // ========== 单据查询：批量勾选（导出 / 打印所选） ==========
+  qPicks() { return this.batchPicks('q'); },
+  qPickRows() {
+    const p = this.qPicks();
+    return (this._qDocsPageRows || []).filter(r => p.has(r.doc_no));
+  },
+  qPickToggle(no, on) {
+    const p = this.qPicks();
+    if (on) p.add(no); else p.delete(no);
+    this.qDocsBatchRender();
+  },
+  qPickAll(on) {
+    const p = this.qPicks();
+    (this._qDocsPageRows || []).forEach(r => { if (on) p.add(r.doc_no); else p.delete(r.doc_no); });
+    if (this._qDocsData) this.qDocsRender(this._qDocsData);
+  },
+  qDocsBatchRender() {
+    this.batchRender('q', this.qPicks().size, [
+      { act: 'batch-export', label: this.t('pu_batch_export') },
+      { act: 'batch-print', label: this.t('pu_batch_print') },
+    ]);
+  },
+  qBatchAction(name) {
+    if (name === 'batch-clear') {
+      this.batchPicksClear('q');
+      if (this._qDocsData) this.qDocsRender(this._qDocsData);
+      return;
+    }
+    const rows = this.qPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const doc = this.qDocsDoc({
+      rows,
+      vp: rows.some(r => 'amount' in r),
+      scopeLabel: this.t('pu_batch_selected', { n: rows.length }),
+    });
+    if (name === 'batch-export') {
+      this.qListCsv(doc);
+      this.toast(this.t('doc_export_done', { name: doc.filename }));
+    } else if (name === 'batch-print') {
+      this.printDoc(doc);
+    }
   },
 
   qDocsClose() { this.qInsClose('docs'); },

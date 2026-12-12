@@ -148,6 +148,7 @@ Object.assign(App, {
         </div>
       </div>
       <div id="pu-kpis" class="pu-kpis" role="group" aria-label="${this.t('pu_delivery')}"></div>
+      <div id="pu-batch" class="pu-batch" hidden></div>
       <div class="pu-split" id="pu-split">
         <section class="pu-list">
           <div class="data-scroll" id="pu-scroll"></div>
@@ -205,6 +206,7 @@ Object.assign(App, {
     const s = this.puState();
     if (s.tab === tab) return;
     s.tab = tab; s.kpi = ''; s.sel = null; s.wide = false;
+    this.batchPicksClear('pu');
     const st = this.getTableState('purchase'); st.page = 1; st.sortKey = '';
     this.puRenderTabs();
     this.puRenderToolbar();
@@ -267,6 +269,8 @@ Object.assign(App, {
     }
     this._tableRenderers = this._tableRenderers || {};
     this._tableRenderers['purchase'] = () => this.loadPurchaseList();
+    // 列表换页/换筛选后清空勾选：避免「看不见的选中」被批量操作误伤
+    this.batchPicksClear('pu');
     this.puRenderList();
     this.markFresh('purchase');
   },
@@ -313,6 +317,7 @@ Object.assign(App, {
       columnKey: 'purchase:' + s.tab,
       columnCols: rows => this.puListCols(rows),
     });
+    this.puRenderBatch();
   },
 
   puHasFilter() { const s = this.puState(); return !!(s.f.kw || s.f.from || s.f.to || s.kpi); },
@@ -369,15 +374,53 @@ Object.assign(App, {
     const s = this.puState();
     const tid = 'purchase';
     const shown = this.visibleCols('purchase:' + s.tab, this.puListCols(pageData));
-    const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const sid = this.puRowIdKey();
+    // 明细页签是单据行明细，没有单据级批量动作，不加勾选列
+    const pickable = s.tab !== 'lines';
+    const picks = this.puPicks();
+    const allOn = pickable && pageData.length > 0 && pageData.every(r => picks.has(r[sid]));
+    const pickCol = pickable
+      ? `<th class="pu-batch-col"><input type="checkbox" data-pu-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''}></th>` : '';
+    const th = pickCol + shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = this.puIsSelected(r);
+      const pickTd = pickable
+        ? `<td class="pu-batch-col"><input type="checkbox" data-pu-pick="${this.docEsc(r[sid])}" aria-label="${this.t('pu_batch_col')}"${picks.has(r[sid]) ? ' checked' : ''}></td>` : '';
       return `<tr class="pu-row${on ? ' sel' : ''}" data-ra="${s.tab === 'lines' ? 'orders' : s.tab}" data-id="${this.docEsc(r[sid])}" tabindex="0">` +
-        shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2] ? c[2](r) : this.docEsc(r[c[0]] == null ? '' : r[c[0]])}</td>`).join('') +
+        pickTd + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2] ? c[2](r) : this.docEsc(r[c[0]] == null ? '' : r[c[0]])}</td>`).join('') +
         '</tr>';
     }).join('');
     return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
+  },
+
+  // ========== 批量选择（采购单 / 合同） ==========
+  puPicks() { return this.batchPicks('pu'); },
+  puPickKey(r) { return r[this.puRowIdKey()]; },
+  puPickRows() {
+    const p = this.puPicks();
+    return (this._puList || []).filter(r => p.has(this.puPickKey(r)));
+  },
+  puPickToggle(key, on) {
+    const p = this.puPicks();
+    if (on) p.add(key); else p.delete(key);
+    this.puRenderBatch();
+  },
+  puPickAll(on) {
+    const p = this.puPicks();
+    (this._puList || []).forEach(r => { const k = this.puPickKey(r); if (on) p.add(k); else p.delete(k); });
+    this.puRenderList();
+  },
+  puRenderBatch() {
+    const n = this.puPicks().size;
+    const s = this.puState();
+    const actions = [];
+    // 合同没有过账动作，只提供导出/打印
+    if (s.tab === 'orders' && this.can('purchase', 'post')) {
+      actions.push({ act: 'batch-confirm', label: this.t('pu_batch_confirm'), cls: 'btn-primary' });
+    }
+    actions.push({ act: 'batch-export', label: this.t('pu_batch_export') });
+    actions.push({ act: 'batch-print', label: this.t('pu_batch_print') });
+    this.batchRender('pu', s.tab === 'lines' ? 0 : n, actions);
   },
 
   // 行主键 + 是否选中
@@ -746,6 +789,8 @@ Object.assign(App, {
 
     document.addEventListener('click', e => {
       if (this.currentPage !== 'purchase') return;
+      // 勾选框只切换选择，不打开详情行（勾选状态由 change 事件处理）
+      if (e.target.closest('input[type="checkbox"], .pu-batch-col')) return;
       const el = e.target.closest('[data-pu]');
       if (el) { e.preventDefault(); this.puAction(el.dataset.pu, el.dataset.id, el.dataset.t, el); return; }
       const row = e.target.closest('#pu-root tr[data-ra]');
@@ -792,6 +837,8 @@ Object.assign(App, {
     document.addEventListener('change', e => {
       if (this.currentPage !== 'purchase') return;
       const s = this.puState();
+      if (e.target.matches('[data-pu-all]')) { this.puPickAll(e.target.checked); return; }
+      if (e.target.matches('[data-pu-pick]')) { this.puPickToggle(e.target.dataset.puPick, e.target.checked); return; }
       if (e.target.id === 'pu_f_from') { s.f.from = e.target.value; this.getTableState('purchase').page = 1; this.loadPurchaseList(); }
       else if (e.target.id === 'pu_f_to') { s.f.to = e.target.value; this.getTableState('purchase').page = 1; this.loadPurchaseList(); }
       else if (e.target.id === 'pu-psz') { const st = this.getTableState('purchase'); st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.loadPurchaseList(); }
@@ -853,16 +900,21 @@ Object.assign(App, {
       case 'd-line': return this.deletePurchaseLine(Number(id));
       case 'print': return this.puPrintDoc();
       case 'export': return this.puExportDoc();
+      case 'batch-confirm': return this.puBatchConfirm();
+      case 'batch-export': return this.puBatchExport();
+      case 'batch-print': return this.puBatchPrint();
+      case 'batch-clear': this.batchPicksClear('pu'); return this.puRenderList();
     }
   },
 
   // ========== 单据打印 / 导出（组装通用 doc，细节由 02-ui-kit 统一处理） ==========
-  puDocModel() {
-    const rec = this.puDetail();
+  puDocModel(detail, kind) {
+    const rec = detail ? { d: detail } : this.puDetail();
     const s = this.puState();
-    if (!rec || !rec.d || !s.sel) return null;
+    const t = kind || (s.sel && s.sel.t);
+    if (!rec || !rec.d || !t) return null;
     const d = rec.d;
-    const isPo = s.sel.t === 'orders';
+    const isPo = t === 'orders';
     const lines = d.lines || [];
     const vp = lines.length > 0 && this.hasField(lines[0], 'order_price');
     const cols = [
@@ -912,6 +964,75 @@ Object.assign(App, {
     if (!doc) { this.toast(this.t('requestFailed'), 'error'); return; }
     this.exportDocCsv(doc);
     this.toast(this.t('doc_export_done', { name: doc.filename }));
+  },
+
+  // ========== 批量操作（采购单 / 合同） ==========
+  // 只确认草稿采购单：已确认的静默跳过，不报错也不阻塞其余单据
+  async puBatchConfirm() {
+    const rows = this.puPickRows().filter(r => r.status === 'draft');
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    this.confirmDialog(this.t('pu_batch_confirm_title'), this.t('pu_batch_confirm_msg', { n: rows.length }), async () => {
+      let ok = 0;
+      const errors = [];
+      for (const r of rows) {
+        try {
+          await this.api('/api/purchase/orders/' + encodeURIComponent(r.po_no) + '/confirm', 'POST', {});
+          ok++;
+        } catch (e) { errors.push({ no: r.po_no, msg: e.message }); }
+      }
+      this.toast(this.t('pu_batch_done', { ok, fail: errors.length }), errors.length ? 'warning' : 'success');
+      this.batchPicksClear('pu');
+      await this.loadPurchaseList();
+      if (errors.length) {
+        this.showModal(`<h3>${this.t('pu_batch_confirm_title')}</h3>`, this.batchFailHtml(errors),
+          this.t('close'), () => this.closeModal(), null, errors.length > 6);
+      }
+    }, null, 'primary');
+  },
+
+  // 导出所选：单据清单（不含明细），用于对账与交接
+  puBatchExport() {
+    const rows = this.puPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const isPo = this.puState().tab === 'orders';
+    const text = s => String(s || '');
+    const statusText = s => (isPo ? this.puOrderStatusBadge(s) : this.puContractStatusBadge(s)).replace(/<[^>]+>/g, '');
+    const deliveryText = s => s ? this.puDeliveryBadge(s).replace(/<[^>]+>/g, '') : '';
+    const head = isPo
+      ? [this.t('pu_po_no_filter'), this.t('pu_date'), this.t('pu_supplier'), this.t('pu_line_count'),
+         this.t('pu_order_amount'), this.t('pu_delivery'), this.t('pu_expected'), this.t('pu_order_status')]
+      : [this.t('pu_contract_no'), this.t('pu_contract_name'), this.t('pu_supplier'), this.t('pu_sign_date'),
+         this.t('pu_contract_amount'), this.t('pu_po_count'), this.t('pu_line_count'), this.t('pu_status')];
+    const out = [head.map(h => this.csvCell(h)).join(',')];
+    rows.forEach(r => {
+      const cells = isPo
+        ? [r.po_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), text(r.supplier), r.line_count || 0,
+           r.order_amount == null ? '' : r.order_amount, deliveryText(r.delivery_status), this.fmtDate(r.expected_date), statusText(r.status)]
+        : [r.contract_no, text(r.name), text(r.supplier), this.fmtDate(r.sign_date),
+           r.amount == null ? '' : r.amount, r.po_count || 0, r.line_count || 0, statusText(r.status)];
+      out.push(cells.map(v => this.csvCell(v)).join(','));
+    });
+    const name = 'purchase-batch-' + this.today() + '.csv';
+    this.downloadCsv(name, out.join('\r\n'));
+    this.toast(this.t('doc_export_done', { name }));
+  },
+
+  // 打印所选：逐单拉详情后合并成一次打印任务，每单各占一页
+  async puBatchPrint() {
+    const rows = this.puPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const kind = this.puState().tab === 'contracts' ? 'contracts' : 'orders';
+    const docs = [];
+    for (const r of rows) {
+      const no = kind === 'orders' ? r.po_no : r.contract_no;
+      try {
+        const d = await this.api('/api/purchase/' + kind + '/' + encodeURIComponent(no));
+        const m = this.puDocModel(d, kind);
+        if (m) docs.push(m);
+      } catch (_) { /* 单张拉取失败不影响其余单据 */ }
+    }
+    if (!docs.length) { this.toast(this.t('requestFailed'), 'error'); return; }
+    this.printDocs(docs);
   },
 
   // 从采购/合同详情的「入库」页签跳到对应入库单

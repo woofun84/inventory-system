@@ -523,6 +523,18 @@ Object.assign(App, {
     box.innerHTML = count ? this.batchBarHtml(ns, count, actions) : '';
   },
 
+  // 批量勾选集合：按命名空间存放；各模块在换页/换筛选/切页签时调用 batchPicksClear
+  batchPicks(ns) {
+    if (!this._batchPicks) this._batchPicks = {};
+    if (!this._batchPicks[ns]) this._batchPicks[ns] = new Set();
+    return this._batchPicks[ns];
+  },
+
+  batchPicksClear(ns) {
+    if (!this._batchPicks) this._batchPicks = {};
+    this._batchPicks[ns] = new Set();
+  },
+
   // 批量失败明细：逐单列出失败原因，避免只报「失败 N 张」查不到是哪张
   batchFailHtml(errors) {
     const rows = (errors || []).map(e =>

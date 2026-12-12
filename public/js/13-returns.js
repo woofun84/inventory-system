@@ -61,6 +61,7 @@ Object.assign(App, {
           </div>
         </div>
         <div id="ret-kpis" class="pu-kpis" role="group" aria-label="${this.t('ret_status')}"></div>
+        <div id="ret-batch" class="pu-batch" hidden></div>
         <div class="pu-split" id="ret-split">
           <section class="pu-list">
             <div class="data-scroll" id="ret-scroll"></div>
@@ -499,6 +500,8 @@ Object.assign(App, {
     if (st.page > pages) { st.page = pages; return this.retFetchList(); }
     this._retList = res.rows || [];
     this._retMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
+    // 列表换页/换筛选后清空勾选：避免「看不见的选中」被批量操作误伤
+    this.batchPicksClear('ret');
   },
 
   async retLoadList() {
@@ -595,6 +598,7 @@ Object.assign(App, {
     }
     this.mountColumnPicker('ret', 'returns', this.retListCols(rows));
     this.retRenderPager(rows);
+    this.retRenderBatch();
     this.pinPager('ret-pager');
   },
 
@@ -621,13 +625,114 @@ Object.assign(App, {
     const tid = 'returns';
     const cols = this.retListCols(pageData);
     const shown = this.visibleCols('returns', cols);
-    const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
+    const picks = this.retPicks();
+    const allOn = pageData.length > 0 && pageData.every(r => picks.has(r.doc_no));
+    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-ret-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.retPickAll(this.checked)"></th>`;
+    const th = pickCol + shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = s.sel === r.doc_no;
+      const pickTd = `<td class="pu-batch-col" onclick="event.stopPropagation()"><input type="checkbox" data-ret-pick="${this.docEsc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.retPickToggle(this.dataset.retPick, this.checked)"></td>`;
       return `<tr class="pu-row${on ? ' sel' : ''}${r.status === 'voided' ? ' ret-voided-row' : ''}" data-ra="returns" data-id="${this.docEsc(r.doc_no)}" tabindex="0" onclick="App.retSelectDoc('${this.docEsc(r.doc_no)}')">` +
-        shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
+        pickTd + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
     }).join('');
     return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
+  },
+
+  // ========== 批量选择 ==========
+  retPicks() { return this.batchPicks('ret'); },
+  retPickRows() {
+    const p = this.retPicks();
+    return (this._retList || []).filter(r => p.has(r.doc_no));
+  },
+  retPickToggle(no, on) {
+    const p = this.retPicks();
+    if (on) p.add(no); else p.delete(no);
+    this.retRenderBatch();
+  },
+  retPickAll(on) {
+    const p = this.retPicks();
+    (this._retList || []).forEach(r => { if (on) p.add(r.doc_no); else p.delete(r.doc_no); });
+    this.retRenderList();
+  },
+  retRenderBatch() {
+    const actions = [];
+    if (this.can('returns', 'post')) {
+      actions.push({ act: 'batch-confirm', label: this.t('pu_batch_confirm'), cls: 'btn-primary' });
+    }
+    actions.push({ act: 'batch-export', label: this.t('pu_batch_export') });
+    actions.push({ act: 'batch-print', label: this.t('pu_batch_print') });
+    this.batchRender('ret', this.retPicks().size, actions);
+  },
+
+  // 批量确认只处理草稿退货单，按各行 ledger 路由到入库/出库接口
+  async retBatchConfirm() {
+    const rows = this.retPickRows().filter(r => r.status === 'draft' && r.can_confirm);
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    this.confirmDialog(this.t('pu_batch_confirm_title'), this.t('pu_batch_confirm_msg', { n: rows.length }), async () => {
+      let ok = 0;
+      const errors = [];
+      for (const r of rows) {
+        const base = r.ledger === 'outbound' ? '/api/outbound-docs/' : '/api/inbound-docs/';
+        try {
+          await this.api(base + encodeURIComponent(r.doc_no) + '/confirm', 'POST', {});
+          ok++;
+        } catch (e) { errors.push({ no: r.doc_no, msg: e.message }); }
+      }
+      this.toast(this.t('pu_batch_done', { ok, fail: errors.length }), errors.length ? 'warning' : 'success');
+      this.batchPicksClear('ret');
+      await this.retLoadList();
+      if (errors.length) {
+        this.showModal(`<h3>${this.t('pu_batch_confirm_title')}</h3>`, this.batchFailHtml(errors),
+          this.t('close'), () => this.closeModal(), null, errors.length > 6);
+      }
+    }, null, 'primary');
+  },
+
+  // 导出所选：单据清单（不含明细）
+  retBatchExport() {
+    const rows = this.retPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const vp = this.hasField(rows[0], 'total_amount');
+    const head = [this.t('ret_no'), this.t('ret_date'), this.t('ret_subtype'), this.t('ret_party'),
+      this.t('ret_lines'), this.t('ret_qty_all'), vp ? this.t('ret_amount') : '', this.t('ret_status'), this.t('ibd_remarks')]
+      .filter(Boolean);
+    const statusText = s => this.retStatusBadge(s).replace(/<[^>]+>/g, '');
+    const out = [head.map(h => this.csvCell(h)).join(',')];
+    rows.forEach(r => {
+      const cells = [r.doc_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), this.retTypeLabel(r),
+        r.party || '', r.line_count || 0, this.qtyAbs(r.total_qty)];
+      if (vp) cells.push(r.total_amount == null ? '' : r.total_amount);
+      cells.push(statusText(r.status), r.remarks || '');
+      out.push(cells.map(v => this.csvCell(v)).join(','));
+    });
+    const name = 'returns-batch-' + this.today() + '.csv';
+    this.downloadCsv(name, out.join('\r\n'));
+    this.toast(this.t('doc_export_done', { name }));
+  },
+
+  // 打印所选：逐单拉详情后合并成一次打印任务，每单各占一页
+  async retBatchPrint() {
+    const rows = this.retPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const docs = [];
+    for (const r of rows) {
+      try {
+        const d = await this.api('/api/returns/docs/' + encodeURIComponent(r.doc_no));
+        const m = this.retDocModel(d);
+        if (m) docs.push(m);
+      } catch (_) { /* 单张拉取失败不影响其余单据 */ }
+    }
+    if (!docs.length) { this.toast(this.t('requestFailed'), 'error'); return; }
+    this.printDocs(docs);
+  },
+
+  retBatchAction(name) {
+    switch (name) {
+      case 'batch-confirm': return this.retBatchConfirm();
+      case 'batch-export': return this.retBatchExport();
+      case 'batch-print': return this.retBatchPrint();
+      case 'batch-clear': this.batchPicksClear('ret'); return this.retRenderList();
+    }
   },
 
   // 分页条与入库模块完全一致：汇总 → 页码 → 每页 → 上一页/下一页
@@ -665,6 +770,15 @@ Object.assign(App, {
   retBindEvents() {
     if (this._retDocFxBound) return;
     this._retDocFxBound = true;
+    document.addEventListener('click', e => {
+      if (this.currentPage !== 'returns') return;
+      // 批量条按钮统一走 [data-ret]，与入库/出库的 [data-ib]/[data-ob] 一致
+      const act = e.target.closest('[data-ret]');
+      if (!act) return;
+      e.preventDefault();
+      this.retBatchAction(act.dataset.ret);
+    });
+
     document.addEventListener('click', e => {
       if (this.currentPage !== 'returns') return;
       const s = this.retState();
@@ -956,8 +1070,8 @@ Object.assign(App, {
     this.retRenderLinesBody();
   },
 
-  retDocModel() {
-    const d = this._retData;
+  retDocModel(detail) {
+    const d = detail || this._retData;
     if (!d) return null;
     // 导出金额列以汇总是否下发 total_amount 为准
     const vp = this.hasField(d.summary || {}, 'total_amount');

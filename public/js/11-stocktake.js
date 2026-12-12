@@ -66,6 +66,7 @@ Object.assign(App, {
         </div>
       </div>
       <div id="st-kpis" class="pu-kpis" role="group" aria-label="${this.t('st_status')}"></div>
+      <div id="st-batch" class="pu-batch" hidden></div>
       <div class="pu-split" id="st-split">
         <section class="pu-list">
           <div class="data-scroll" id="st-scroll"></div>
@@ -142,6 +143,8 @@ Object.assign(App, {
     if (st.page > pages) { st.page = pages; return this.stFetchList(); }
     this._stList = res.rows || [];
     this._stListMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
+    // 列表换页/换筛选后清空勾选：避免「看不见的选中」被批量操作误伤
+    this.batchPicksClear('st');
   },
 
   async stRefreshList() {
@@ -204,6 +207,7 @@ Object.assign(App, {
       columnKey: 'stocktake',
       columnCols: rows => this.stListCols(rows),
     });
+    this.stRenderBatch();
   },
 
   stListCols() {
@@ -227,13 +231,76 @@ Object.assign(App, {
     const sel = this.stState().sel;
     const tid = 'stocktake';
     const shown = this.visibleCols('stocktake', this.stListCols());
-    const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
+    const picks = this.stPicks();
+    const allOn = pageData.length > 0 && pageData.every(r => picks.has(r.stocktake_no));
+    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-st-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''}></th>`;
+    const th = pickCol + shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = sel === r.stocktake_no;
+      const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-st-pick="${this.docEsc(r.stocktake_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.stocktake_no) ? ' checked' : ''}></td>`;
       return `<tr class="pu-row${on ? ' sel' : ''}" data-ra="stocktake" data-id="${this.docEsc(r.stocktake_no)}" tabindex="0">` +
-        shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
+        pickTd + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
     }).join('');
     return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
+  },
+
+  // ========== 批量选择 ==========
+  // 盘点单不提供批量确认：确认前需要核对差异/处理盘盈成本依据，
+  // 逐单弹窗是业务必需步骤，这里只提供导出与打印。
+  stPicks() { return this.batchPicks('st'); },
+  stPickRows() {
+    const p = this.stPicks();
+    return (this._stList || []).filter(r => p.has(r.stocktake_no));
+  },
+  stPickToggle(no, on) {
+    const p = this.stPicks();
+    if (on) p.add(no); else p.delete(no);
+    this.stRenderBatch();
+  },
+  stPickAll(on) {
+    const p = this.stPicks();
+    (this._stList || []).forEach(r => { if (on) p.add(r.stocktake_no); else p.delete(r.stocktake_no); });
+    this.stRenderList();
+  },
+  stRenderBatch() {
+    this.batchRender('st', this.stPicks().size, [
+      { act: 'batch-export', label: this.t('pu_batch_export') },
+      { act: 'batch-print', label: this.t('pu_batch_print') },
+    ]);
+  },
+
+  // 导出所选：盘点单清单（不含明细）
+  stBatchExport() {
+    const rows = this.stPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const head = [this.t('st_no'), this.t('adj_date'), this.t('st_status'), this.t('st_scope'),
+      this.t('st_handler'), this.t('st_lines'), this.t('st_counted'), this.t('st_diff'), this.t('st_remark')];
+    const statusText = s => this.stStatusBadge(s).replace(/<[^>]+>/g, '');
+    const out = [head.map(h => this.csvCell(h)).join(',')];
+    rows.forEach(r => {
+      const cells = [r.stocktake_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), statusText(r.status),
+        this.stScopeLabel(r), r.handler || '', r.line_count || 0, r.counted_count || 0, r.diff_count || 0, r.remarks || ''];
+      out.push(cells.map(v => this.csvCell(v)).join(','));
+    });
+    const name = 'stocktake-batch-' + this.today() + '.csv';
+    this.downloadCsv(name, out.join('\r\n'));
+    this.toast(this.t('doc_export_done', { name }));
+  },
+
+  // 打印所选：逐单拉详情后合并成一次打印任务，每单各占一页
+  async stBatchPrint() {
+    const rows = this.stPickRows();
+    if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
+    const docs = [];
+    for (const r of rows) {
+      try {
+        const d = await this.api('/api/stocktakes/' + encodeURIComponent(r.stocktake_no));
+        const m = this.stDocModel(d);
+        if (m) docs.push(m);
+      } catch (_) { /* 单张拉取失败不影响其余单据 */ }
+    }
+    if (!docs.length) { this.toast(this.t('requestFailed'), 'error'); return; }
+    this.printDocs(docs);
   },
 
   stRenderPager() {
@@ -647,6 +714,8 @@ Object.assign(App, {
 
     document.addEventListener('click', e => {
       if (this.currentPage !== 'stocktake') return;
+      // 勾选框只切换选择，不打开详情行（勾选状态由 change 事件处理）
+      if (e.target.closest('input[type="checkbox"], .pu-batch-col')) return;
       const el = e.target.closest('[data-st]');
       if (el) { e.preventDefault(); this.stAction(el.dataset.st, el.dataset.id, el); return; }
       const row = e.target.closest('#st-root tr[data-ra]');
@@ -694,6 +763,8 @@ Object.assign(App, {
       if (this.currentPage !== 'stocktake') return;
       const s = this.stState();
       const st = this.getTableState('stocktake');
+      if (e.target.matches('[data-st-all]')) { this.stPickAll(e.target.checked); return; }
+      if (e.target.matches('[data-st-pick]')) { this.stPickToggle(e.target.dataset.stPick, e.target.checked); return; }
       if (e.target.id === 'st_f_from') { s.f.from = e.target.value; st.page = 1; this.stRefreshList(); }
       else if (e.target.id === 'st_f_to') { s.f.to = e.target.value; st.page = 1; this.stRefreshList(); }
       else if (e.target.id === 'st-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.stRefreshList(); }
@@ -731,15 +802,15 @@ Object.assign(App, {
       case 'confirm': return this.confirmStocktake();
       case 'del': return this.deleteStocktake(s.sel);
       case 'print': return this.stPrintDoc();
+      case 'batch-export': return this.stBatchExport();
+      case 'batch-print': return this.stBatchPrint();
+      case 'batch-clear': this.batchPicksClear('st'); return this.stRenderList();
     }
   },
 
-  // 打印盘点表：复用 printDoc，按当前数据全量输出（含未盘 / 零差异行），实盘为空留白供现场手填
-  stPrintDoc() {
-    const s = this.stState();
-    const rec = this._stCache[s.sel];
-    if (!rec || !rec.d) { this.toast(this.t('requestFailed'), 'error'); return; }
-    const d = rec.d;
+  // 盘点表 doc 模型：单张打印与批量打印共用，按当前数据全量输出（含未盘 / 零差异行），
+  // 实盘为空留白供现场手填
+  stDocModel(d) {
     const lines = d.lines || [];
     const num = v => (v === null || v === undefined || v === '') ? '' : this.fmtQty(Number(v));
     const counted = r => r.count_qty !== null && r.count_qty !== undefined && r.count_qty !== '';
@@ -767,12 +838,20 @@ Object.assign(App, {
       [this.t('st_handler'), d.handler || ''],
       [this.t('st_remark'), d.remarks || ''],
     ];
-    this.printDoc({
+    return {
       title: d.stocktake_no,
       subtitle: this.t('st_title'),
       meta, columns: cols, rows,
       signatures: [this.t('st_handler'), this.t('st_print_sign_reviewer'), this.t('adj_date')],
-    });
+      filename: `${d.stocktake_no}_${this.today().replace(/-/g, '')}.csv`,
+    };
+  },
+
+  stPrintDoc() {
+    const s = this.stState();
+    const rec = this._stCache[s.sel];
+    if (!rec || !rec.d) { this.toast(this.t('requestFailed'), 'error'); return; }
+    this.printDoc(this.stDocModel(rec.d));
   },
 
   // 批量把未盘行的实盘数量填 0（带二次确认，写库后刷新详情）
