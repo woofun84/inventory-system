@@ -334,19 +334,27 @@ router.get('/api/query/receivers/:name', requirePerm('query', 'view'), (req, res
       AND origin.doc_no IN (SELECT doc_no FROM outbound_docs WHERE txn_type='正常出库' AND receiver=? AND status='posted')
     GROUP BY origin.doc_no`).all(name).forEach(r => back.set(r.base_doc, Math.abs(Number(r.total_qty || 0))));
 
-  // 领料退库单：退库行指向的原出库行归属到该领用人（与上面「已退数量」同口径）。
-  // 之前清单一律只查正常出库，导致领用人的退库单查不出来。
+  // 领料退库单：两种归属口径取并集，一张单只出一行
+  //  1) 单头领用人即该领用人：无原单退库必填领用人，关联原单时也继承原单领用人，
+  //     这条能覆盖「无原单退库」以及「关联了原单号但明细行没挂原行」的退库单
+  //  2) 退库行指向的原出库行归属该领用人：与上面「已退数量」同口径，兜住单头领用人被改写的情况
   const retDocs = db.prepare(`SELECT rd.doc_no AS doc_no, rd.date AS date,
       rd.destination AS destination, rd.handler AS handler, rd.status AS status,
-      COUNT(r.id) AS line_count, COALESCE(SUM(r.qty),0) AS total_qty,
-      COALESCE(SUM(r.cost_amount),0) AS total_amount
+      (SELECT COUNT(*) FROM outbound r WHERE r.doc_no = rd.doc_no
+        AND r.txn_type='领料退库' AND r.status='posted') AS line_count,
+      (SELECT COALESCE(SUM(r.qty),0) FROM outbound r WHERE r.doc_no = rd.doc_no
+        AND r.txn_type='领料退库' AND r.status='posted') AS total_qty,
+      (SELECT COALESCE(SUM(r.cost_amount),0) FROM outbound r WHERE r.doc_no = rd.doc_no
+        AND r.txn_type='领料退库' AND r.status='posted') AS total_amount
     FROM outbound_docs rd
-    JOIN outbound r ON r.doc_no = rd.doc_no AND r.txn_type='领料退库' AND r.status='posted'
-    JOIN outbound origin ON origin.id = r.origin_line_id
-    JOIN outbound_docs od ON od.doc_no = origin.doc_no
     WHERE rd.txn_type='领料退库' AND rd.status='posted'
-      AND origin.status='posted' AND od.txn_type='正常出库' AND od.receiver=? AND od.status='posted'
-    GROUP BY rd.doc_no`).all(name);
+      AND (TRIM(COALESCE(rd.receiver,''))=?
+        OR EXISTS (SELECT 1 FROM outbound r
+            JOIN outbound origin ON origin.id = r.origin_line_id
+            JOIN outbound_docs od ON od.doc_no = origin.doc_no
+          WHERE r.doc_no = rd.doc_no AND r.txn_type='领料退库' AND r.status='posted'
+            AND origin.status='posted' AND od.txn_type='正常出库' AND od.receiver=? AND od.status='posted'))
+    ORDER BY rd.date DESC, rd.doc_no DESC`).all(name, name);
 
   const rows = docs.map(d => {
     const row = {
