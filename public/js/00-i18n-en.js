@@ -115,7 +115,7 @@ I18N.en = {
     q_doc_count: 'Documents', q_doc_amount: 'Doc Amount',
     q_rcv_docs: 'Documents', q_rcv_kinds: 'Material Types', q_rcv_out_qty: 'Out Qty', q_rcv_returned: 'Returned',
     q_rcv_net: 'Net Taken', q_rcv_amount: 'Outbound Amount', q_rcv_last: 'Last Taken',
-    q_rcv_rule: 'Net taken = posted normal outbound qty − linked material-return qty; voided documents are excluded.',
+    q_rcv_rule: 'Net taken = posted normal outbound qty − linked material-return qty; voided documents are excluded. Returns without an origin document are listed but not counted as returned.',
     q_rcv_docs_title: 'Outbound Documents', q_rcv_search_ph: 'Search receiver',
     q_search_ph: 'Materials / documents / recipients', q_search_hint: 'Search by code / name / spec / doc no / recipient', q_search_scope: 'All',
     q_search_none: 'No matches', q_search_group_mat: 'Materials', q_search_group_doc: 'Documents', q_search_group_rcv: 'Recipients',

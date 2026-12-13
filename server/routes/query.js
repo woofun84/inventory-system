@@ -206,17 +206,24 @@ router.get('/api/query/search', requirePerm('query', 'view'), (req, res) => {
   const docRows = db.prepare(`${DOCS_CTE} SELECT * ${docBase} ORDER BY date DESC, doc_no DESC LIMIT ?`)
     .all(...docParams, limit);
 
-  // 领用人：与领用人列表同源（正常出库 + 已过账 + 有领用人），只取姓名与单数
-  const rcvKw = kwClause(['od.receiver'], kw, { escape: true });
-  const rcvParams = rcvKw.params;
-  const rcvWhere = `od.txn_type='正常出库' AND od.status='posted' AND TRIM(COALESCE(od.receiver,''))<>''
-    AND ${rcvKw.sql}`;
+  // 领用人：与领用人列表同源（正常出库 + 领料退库，均限已过账且有领用人），只取姓名与单数
+  // 退库单也纳入，否则「只有退库、没有出库单」的领用人能出现在列表却搜不到
+  const rcvKw = kwClause(['receiver'], kw, { escape: true });
+  const rcvWhere = `TRIM(COALESCE(receiver,''))<>'' AND ${rcvKw.sql}`;
+  const rcvUnion = `SELECT receiver, doc_no, date, txn_type FROM outbound_docs
+      WHERE txn_type='正常出库' AND status='posted' AND ${rcvWhere}
+    UNION ALL
+    SELECT receiver, doc_no, date, txn_type FROM outbound_docs
+      WHERE txn_type='领料退库' AND status='posted' AND ${rcvWhere}`;
+  const rcvParams = rcvKw.params.concat(rcvKw.params);
   const rcvTotal = db.prepare(`SELECT COUNT(*) AS c FROM (
-    SELECT od.receiver FROM outbound_docs od WHERE ${rcvWhere} GROUP BY od.receiver)`).get(...rcvParams).c;
-  const rcvRows = db.prepare(`SELECT od.receiver AS receiver, COUNT(DISTINCT od.doc_no) AS doc_count,
-      MAX(od.date) AS last_date
-    FROM outbound_docs od WHERE ${rcvWhere}
-    GROUP BY od.receiver ORDER BY doc_count DESC, last_date DESC, od.receiver LIMIT ?`).all(...rcvParams, limit);
+    SELECT receiver FROM (${rcvUnion}) GROUP BY receiver)`).get(...rcvParams).c;
+  // 单数与最近日期都优先取出库口径，与领用人列表保持一致；只有退库的人回落到退库日期
+  const rcvRows = db.prepare(`SELECT receiver,
+      COUNT(DISTINCT CASE WHEN txn_type='正常出库' THEN doc_no END) AS doc_count,
+      COALESCE(MAX(CASE WHEN txn_type='正常出库' THEN date END), MAX(date)) AS last_date
+    FROM (${rcvUnion})
+    GROUP BY receiver ORDER BY doc_count DESC, last_date DESC, receiver LIMIT ?`).all(...rcvParams, limit);
 
   res.json({
     keyword: kw,
@@ -261,7 +268,8 @@ router.get('/api/query/search', requirePerm('query', 'view'), (req, res) => {
 });
 
 // ==================== 领用人查询 ====================
-// 口径：净领用 = 正常出库数量 − 已关联领料退库数量（退库按原出库行的领用人归集）
+// 口径：净领用 = 正常出库数量 − 已关联领料退库数量（退库按原出库行的领用人归集）；
+//       只有退库单、没有正常出库单的领用人也会列出，出库类指标为 0
 router.get('/api/query/receivers', requirePerm('query', 'view'), (req, res) => {
   const vp = req.canViewPrice;
   const w = ["od.txn_type='正常出库'", "od.status='posted'", "TRIM(COALESCE(od.receiver,''))<>''"];
@@ -283,6 +291,32 @@ router.get('/api/query/receivers', requirePerm('query', 'view'), (req, res) => {
     WHERE ${w.join(' AND ')}
     GROUP BY od.receiver
     ORDER BY last_date DESC, receiver`).all(...p);
+
+  // 只有退库单、没有正常出库单的领用人也要能查到（否则点不开他的退库单）。
+  // 出库类指标全为 0：无原单退库没有关联任何出库行，不能计入出库量/已退数量。
+  const rw = ["rd.txn_type='领料退库'", "rd.status='posted'", "TRIM(COALESCE(rd.receiver,''))<>''"];
+  const rp = [];
+  if (has(req.query.startDate)) { rw.push('rd.date >= ?'); rp.push(text(req.query.startDate)); }
+  if (has(req.query.endDate)) { rw.push('rd.date <= ?'); rp.push(text(req.query.endDate)); }
+  if (has(req.query.keyword)) {
+    const k = kwClause(['rd.receiver'], req.query.keyword);
+    if (k.sql) { rw.push(k.sql); rp.push(...k.params); }
+  }
+  const outReceivers = new Set(rows.map(r => r.receiver));
+  const retOnly = db.prepare(`SELECT rd.receiver AS receiver, MAX(rd.date) AS last_date
+    FROM outbound_docs rd
+    WHERE ${rw.join(' AND ')}
+    GROUP BY rd.receiver`).all(...rp).filter(r => !outReceivers.has(r.receiver));
+  rows.push(...retOnly.map(r => ({
+    receiver: r.receiver,
+    doc_count: 0,
+    material_kinds: 0,
+    total_qty: 0,
+    total_amount: 0,
+    last_date: r.last_date || '',
+  })));
+  // 合并后统一按最近日期倒序，避免「只有退库」的人固定沉底
+  rows.sort((a, b) => String(b.last_date || '').localeCompare(String(a.last_date || '')) || String(a.receiver).localeCompare(String(b.receiver)));
 
   // 已退数量：领料退库行指向的原出库行 → 原出库单的领用人
   // 口径：只统计已过账的领料退库行，且原出库行/原出库单也必须已过账，

@@ -118,7 +118,7 @@ const I18N = {
     q_doc_count: '单据数', q_doc_amount: '单据金额',
     q_rcv_docs: '单据数', q_rcv_kinds: '物料种类', q_rcv_out_qty: '出库数量', q_rcv_returned: '已退数量',
     q_rcv_net: '净领用', q_rcv_amount: '出库金额', q_rcv_last: '最近领用',
-    q_rcv_rule: '净领用 = 正常出库数量 − 已关联的领料退库数量；仅统计已过账单据，作废单据不计入。',
+    q_rcv_rule: '净领用 = 正常出库数量 − 已关联的领料退库数量；仅统计已过账单据，作废单据不计入。无原单退库只列单据，不计入已退数量。',
     q_rcv_docs_title: '领用单据', q_rcv_search_ph: '搜索领用人',
     q_search_ph: '物料 / 单据 / 领用人', q_search_hint: '支持编码 / 名称 / 规格 / 单号 / 领用人', q_search_scope: '全库',
     q_search_none: '没有匹配结果', q_search_group_mat: '物料', q_search_group_doc: '单据', q_search_group_rcv: '领用人',
