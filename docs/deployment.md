@@ -143,8 +143,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-13
+### 2026-12-14
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `c27db22` | 详情卡内滚动时锁定卡片头：≥1025px 下 `.pu-insp-body > .pu-insp-head` 改为 `sticky` 并加卡片底色与下边线，类型/单号/修订/状态/翻页/放大/关闭常驻卡顶，单据信息与明细随内容滚走；紧邻头部的 `.pu-insp-meta` 去掉上边框避免双线；≤1024 移动端两行结构不变 | 部署、服务 `active`；`index` 引用 `dist/app.3e03332bd7.css`、`/api/health` 200，线上含 `sticky` 头部与 meta 去边框规则；实测 1600×700 滚动 260px 头部 top 不变、单据信息随滚（179→16）；1440×900 抽屉态同样锁定；采购/退货/入库均生效，暗色主题背景不透底；`npm run check`、`E2E 18/18` 通过 |
+| `0b6dbb6` | 文档重写与产物清理：README 与 development / business / costing / security 按代码重写，新增 `docs/ui.md` 合并 5 份 UI 研究笔记并删除原文件，deployment 的产物清单改为通用描述；清理 `.e2e`、`.trae-html-share-packages`、`.screenshots`、`.trae`、`public/dist`、`audit-evidence.log`、`uploads/materials.old-*` | `npm run check` PASS（语法 69/69、i18n zh/en 各 1593、死代码）、`npm run smoke` 13/13；`NO_RESTART=1` 同步 78 个文件并删除服务器 5 个过期 md；`index` 200、`/api/health` 200；文档互链自检无死链 |
