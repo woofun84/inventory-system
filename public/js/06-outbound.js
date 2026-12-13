@@ -600,7 +600,8 @@ Object.assign(App, {
     }));
     const vp = usable.length > 0 && this.hasField(usable[0], 'cost_price');
     const trs = usable.map((r, i) => `<tr>
-      <td>${this.ibLineLabel(r)}</td>
+      <td>${this.docEsc(r.code)}</td><td>${this.docEsc(r.material_name || '')}</td>
+      <td>${this.docEsc(r.material_spec || '')}</td><td>${this.docEsc(r.material_brand || '')}</td>
       <td class="text-right">${this.fmtQty(r.qty)}</td><td class="text-right">${this.fmtQty(r.returned_qty)}</td>
       <td class="text-right"><b>${this.fmtQty(r.remaining)}</b></td>
       <td class="u-min-w-110"><input type="number" step="0.01" min="0.01" max="${r.remaining}" id="ob_pre_qty_${i}" oninput="App.obPreQtyInput(${i}, this)" onpaste="App.qtyPaste(event)"></td>
@@ -608,7 +609,7 @@ Object.assign(App, {
     box.innerHTML = `<div class="pu-card">
       <div class="pu-card-title"><span>02</span><div>${this.t('ret_lines_stock')}<small>${this.t('ret_source_preview_hint', { n: usable.length })}</small></div></div>
       <div class="table-wrap u-scroll-280"><table><thead><tr>
-        <th>${this.t('pu_material')}</th>
+        <th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th><th>${this.t('mat_brand')}</th>
         <th class="text-right">${this.t('ret_source_orig_qty')}</th><th class="text-right">${this.t('ret_source_returned_qty')}</th>
         <th class="text-right">${this.t('ret_remaining_qty')}</th><th class="text-right">${this.t('ret_qty')}</th>
         ${vp ? `<th class="text-right">${this.t('out_cost_price')}</th>` : ''}
@@ -936,7 +937,10 @@ Object.assign(App, {
     const vp = lines.length > 0 && this.hasField(lines[0], 'cost_price');
     const va = lines.length > 0 && this.hasField(lines[0], 'cost_amount');
     const cols = [
-      { label: this.t('pu_material'), value: r => this.ibLineLabel(r) },
+      { label: this.t('mat_code'), key: 'code' },
+      { label: this.t('mat_name'), key: 'material_name' },
+      { label: this.t('mat_spec'), key: 'material_spec' },
+      { label: this.t('mat_brand'), key: 'material_brand' },
       { label: this.docQtyLabel(d.txn_type), align: 'right', value: r => this.qtyWithUnit(this.qtyAbs(r.qty), r.material_unit) },
     ];
     if (vp) cols.push({ label: this.t('out_cost_price'), align: 'right', value: r => this.fmtMoney(r.cost_price) });
@@ -1112,7 +1116,10 @@ Object.assign(App, {
     const isReturn = ((this._obDetail || {}).txn_type) === '领料退库';
     const tid = 'outbound_detail_lines';
     const cols = [
-      ['code', this.t('pu_material'), r => this.ibLineLabel(r)],
+      ['code', this.t('mat_code'), r => this.docEsc(r.code)],
+      ['material_name', this.t('mat_name'), r => this.docEsc(r.material_name || '')],
+      ['material_spec', this.t('mat_spec'), r => this.docEsc(r.material_spec || '')],
+      ['material_brand', this.t('mat_brand'), r => this.docEsc(r.material_brand || '')],
       ['qty', this.docQtyLabel((this._obDetail || {}).txn_type), r => this.qtyWithUnit(this.qtyAbs(r.qty), r.material_unit), true],
       ['cost_basis', this.t('cost_basis_label'), r => this.costBasisBadge(r.cost_basis)],
       ['cost_price', this.t('out_cost_price'), r => this.fmtMoney(r.cost_price), true, vp],

@@ -359,7 +359,10 @@ Object.assign(App, {
     } else {
       cols = [
         ['po_no', this.t('pu_po_no_filter'), r => `<button type="button" class="pu-lk" data-pu="open" data-t="orders" data-id="${this.docEsc(r.po_no)}">${this.docEsc(r.po_no)}</button>`],
-        ['code', this.t('pu_material'), r => `${this.docEsc(r.code)} ${this.docEsc(r.material_name || '')}<br><span class="pu-mu">${this.docEsc(r.material_spec || '')}</span>`],
+        ['code', this.t('mat_code'), r => this.docEsc(r.code)],
+        ['material_name', this.t('mat_name'), r => this.docEsc(r.material_name || '')],
+        ['material_spec', this.t('mat_spec'), r => this.docEsc(r.material_spec || '')],
+        ['material_brand', this.t('mat_brand'), r => this.docEsc(r.material_brand || '')],
         ['contract_no_eff', this.t('pu_contract_filter'), r => r.contract_no_eff ? `<button type="button" class="pu-lk" data-pu="open" data-t="contracts" data-id="${this.docEsc(r.contract_no_eff)}">${this.docEsc(r.contract_no_eff)}</button>` : '<span class="pu-mu">–</span>'],
         ['received_qty', this.t('pu_progress'), r => this.puRateBar(r.received_qty, r.order_qty)],
         ['order_amount', this.t('pu_order_amount'), r => this.fmtMoney(r.order_amount), true, vp],

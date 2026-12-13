@@ -1006,16 +1006,19 @@ Object.assign(App, {
     const vp = lines.length > 0 && this.hasField(lines[0], d.ledger === 'inbound' ? 'price' : 'cost_price');
     if (s.wide) {
       const cols = [
-        [this.t('pu_material'), l => this.ibLineLabel(l)],
-        [this.retQtyLabel(d), l => this.qtyWithUnit(Math.abs(Number(l.qty || 0)), l.material_unit)],
+        [this.t('mat_code'), l => this.docEsc(l.code)],
+        [this.t('mat_name'), l => this.docEsc(l.material_name || '')],
+        [this.t('mat_spec'), l => this.docEsc(l.material_spec || '')],
+        [this.t('mat_brand'), l => this.docEsc(l.material_brand || '')],
+        [this.retQtyLabel(d), l => this.qtyWithUnit(Math.abs(Number(l.qty || 0)), l.material_unit), 'right'],
       ];
       if (vp) {
-        cols.push([this.t('ledger_price'), l => this.fmtMoney(d.ledger === 'inbound' ? l.price : l.cost_price)]);
-        cols.push([this.t('ledger_amount'), l => this.fmtMoney(d.ledger === 'inbound' ? l.amount : l.cost_amount)]);
+        cols.push([this.t('ledger_price'), l => this.fmtMoney(d.ledger === 'inbound' ? l.price : l.cost_price), 'right']);
+        cols.push([this.t('ledger_amount'), l => this.fmtMoney(d.ledger === 'inbound' ? l.amount : l.cost_amount), 'right']);
       }
       cols.push([this.t('ibd_remarks'), l => this.docEsc(l.remarks || '')]);
-      box.innerHTML = `<div class="table-wrap"><table><thead><tr>${cols.map((c, i) => `<th${i >= 1 && i < cols.length - 1 ? ' class="text-right"' : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${
-        lines.map(l => '<tr>' + cols.map((c, i) => `<td${i >= 1 && i < cols.length - 1 ? ' class="text-right"' : ''}>${c[1](l)}</td>`).join('') + '</tr>').join('')
+      box.innerHTML = `<div class="table-wrap"><table><thead><tr>${cols.map(c => `<th${c[2] ? ' class="text-right"' : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${
+        lines.map(l => '<tr>' + cols.map(c => `<td${c[2] ? ' class="text-right"' : ''}>${c[1](l)}</td>`).join('') + '</tr>').join('')
       }</tbody></table></div>`;
       return;
     }
@@ -1077,13 +1080,10 @@ Object.assign(App, {
     const vp = this.hasField(d.summary || {}, 'total_amount');
     const sum = d.summary || {};
     const cols = [
-      {
-        label: this.t('pu_material'),
-        value: r => {
-          const base = `${r.code || ''} · ${r.material_name || ''} ${r.material_spec || ''}`.trim();
-          return r.material_brand ? `${base} · ${r.material_brand}` : base;
-        },
-      },
+      { label: this.t('mat_code'), key: 'code' },
+      { label: this.t('mat_name'), key: 'material_name' },
+      { label: this.t('mat_spec'), key: 'material_spec' },
+      { label: this.t('mat_brand'), key: 'material_brand' },
       { label: this.retQtyLabel(d), align: 'right', value: r => this.qtyUnitText(Math.abs(Number(r.qty || 0)), r.material_unit) },
     ];
     if (vp) {
