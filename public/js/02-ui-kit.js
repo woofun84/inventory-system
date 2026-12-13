@@ -1522,6 +1522,8 @@ Object.assign(App, {
   th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}
   th{background:#f1f5f9;font-weight:700}
   tbody tr:nth-child(even) td{background:#fafbfd}
+  /* 序号列：窄、居中、等宽数字，避免挤压业务列 */
+  th.doc-seq,td.doc-seq{width:40px;text-align:center;white-space:nowrap;color:#475569;font-variant-numeric:tabular-nums}
   /* 数量/金额列：保持数字与单位在同一行，避免窄列折行后难以核对 */
   .text-right{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;word-break:normal}
   .doc-empty{text-align:center;color:#94a3b8;padding:24px}
@@ -1538,10 +1540,13 @@ Object.assign(App, {
     const esc = this.docEsc.bind(this);
     const cols = doc.columns || [];
     const rows = doc.rows || [];
-    const head = cols.map(c => `<th${c.align === 'right' ? ' class="text-right"' : ''}>${esc(c.label)}</th>`).join('');
+    const cellCls = c => (c.align === 'right' ? ' class="text-right"' : '');
+    // 序号列：所有打印报表统一在最前面自动插入，按行连续编号（不参与 CSV 导出）
+    const head = `<th class="doc-seq">${esc(this.t('print_seq'))}</th>`
+      + cols.map(c => `<th${cellCls(c)}>${esc(c.label)}</th>`).join('');
     const body = rows.length
-      ? rows.map(r => `<tr>${cols.map(c => `<td${c.align === 'right' ? ' class="text-right"' : ''}>${esc(this.docCell(r, c))}</td>`).join('')}</tr>`).join('')
-      : this.emptyRow(cols.length || 1, esc(this.t('noData')), { cls: 'doc-empty' });
+      ? rows.map((r, i) => `<tr><td class="doc-seq">${i + 1}</td>${cols.map(c => `<td${cellCls(c)}>${esc(this.docCell(r, c))}</td>`).join('')}</tr>`).join('')
+      : this.emptyRow(Math.max(2, cols.length + 1), esc(this.t('noData')), { cls: 'doc-empty' });
     const meta = (doc.meta || []).filter(m => m && m[0] != null);
     const metaHtml = meta.length
       ? `<dl class="doc-meta">${meta.map(m => `<div><dt>${esc(m[0])}</dt><dd>${esc(m[1])}</dd></div>`).join('')}</dl>` : '';

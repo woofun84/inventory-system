@@ -817,9 +817,8 @@ Object.assign(App, {
     const lines = d.lines || [];
     const num = v => (v === null || v === undefined || v === '') ? '' : this.fmtQty(Number(v));
     const counted = r => r.count_qty !== null && r.count_qty !== undefined && r.count_qty !== '';
-    const rows = lines.map((l, i) => ({ ...l, __seq: i + 1 }));
+    const rows = lines.map(l => ({ ...l }));
     const cols = [
-      { label: this.t('st_print_seq'), value: r => String(r.__seq) },
       { label: this.t('mat_code'), value: r => r.code || '' },
       { label: this.t('mat_category'), value: r => r.material_category || '' },
       { label: this.t('mat_name'), value: r => r.material_name || '' },
