@@ -33,17 +33,17 @@
 
 **当前状态：构建模式 + 源码不上服务器 + nginx 封禁源文件路径。**
 
-构建产物（`public/dist`，908 KB / 5 个文件）：
+构建产物位于 `public/dist`（约 0.9 MB / 5 个文件）：
 
 ```
-app.8ac3614496.js    736,771 B   （gzip 约 189 KB）
-app.22eaac7144.css    98,819 B   （gzip 约 17 KB）
-i18n-en.157f08e043.js 71,598 B   （英文语言包，按需加载）
-icons.5c9bad7d41.js    3,461 B   （登录页图标）
-manifest.json             211 B
+app.<hash>.js          主包（含全部业务脚本，gzip 约 190 KB）
+app.<hash>.css         样式包（gzip 约 18 KB）
+i18n-en.<hash>.js      英文语言包，按需加载
+icons.<hash>.js        登录页图标
+manifest.json          产物清单，服务端据此判定构建模式
 ```
 
-不再产出 `*.map`（见 6.3），产物里也没有任何 `/js/`、`/css/` 引用（已核对为 0 处）。
+文件名中的哈希只随内容变化，每次构建以实际输出为准。不再产出 `*.map`（见 6.3），产物里也没有任何 `/js/`、`/css/` 引用。
 
 ## 3. 目录与关键文件
 
