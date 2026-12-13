@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `b570c61` | 回退 `7b5522d`（抽屉改 fixed）与 `6228a29`（头部常驻、面板滚动），`pages.css` 恢复到 `157bf49` 版本，抽屉滚动行为回到改动前 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.2976c74b39.css`（与回退前一致）、`/api/health` 200；线上 CSS 已无 `overscroll-behavior` 与 `pu-insp` fixed 规则，`.pu-insp-body` 恢复为 `overflow:auto` |
+| `ae7c2e4` | 右侧收起态详情卡固定在视口：1025–1599px 下 `.pu-insp` 由 `absolute` 改为 `fixed`（顶部让出 `--head-h`、右侧让出 `--space-6`），左侧列表滚动时整卡不再被滚出屏幕；卡片内部结构与滚动行为保持不变 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.caeb50e6cd.css`、`/api/health` 200；线上 CSS 含 `pu-split.open:not(.wide)>.pu-insp{position:fixed}`、无 `overscroll-behavior`（内部滚动未改）；实测 1512/1440/1280/1030 滚动页面后卡片 top 均保持 76；`npm run check`、`E2E 18/18` 通过 |
