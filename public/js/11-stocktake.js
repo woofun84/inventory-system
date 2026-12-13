@@ -552,6 +552,7 @@ Object.assign(App, {
     const tid = 'stocktake_detail_lines';
     const cols = [
       ['code', this.t('mat_code'), r => this.docEsc(r.code)],
+      ['material_category', this.t('mat_category'), r => this.docEsc(r.material_category || '')],
       ['material_name', this.t('mat_name'), r => this.docEsc(r.material_name || '')],
       ['material_spec', this.t('mat_spec'), r => this.docEsc(r.material_spec || '')],
       ['material_brand', this.t('mat_brand'), r => this.docEsc(r.material_brand || '')],
@@ -818,6 +819,7 @@ Object.assign(App, {
     const cols = [
       { label: this.t('st_print_seq'), value: r => String(r.__seq) },
       { label: this.t('mat_code'), value: r => r.code || '' },
+      { label: this.t('mat_category'), value: r => r.material_category || '' },
       { label: this.t('mat_name'), value: r => r.material_name || '' },
       { label: this.t('mat_spec'), value: r => r.material_spec || '' },
       { label: this.t('mat_brand'), value: r => r.material_brand || '' },

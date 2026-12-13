@@ -1007,6 +1007,7 @@ Object.assign(App, {
     if (s.wide) {
       const cols = [
         [this.t('mat_code'), l => this.docEsc(l.code)],
+        [this.t('mat_category'), l => this.docEsc(l.material_category || '')],
         [this.t('mat_name'), l => this.docEsc(l.material_name || '')],
         [this.t('mat_spec'), l => this.docEsc(l.material_spec || '')],
         [this.t('mat_brand'), l => this.docEsc(l.material_brand || '')],
@@ -1081,6 +1082,7 @@ Object.assign(App, {
     const sum = d.summary || {};
     const cols = [
       { label: this.t('mat_code'), key: 'code' },
+      { label: this.t('mat_category'), key: 'material_category' },
       { label: this.t('mat_name'), key: 'material_name' },
       { label: this.t('mat_spec'), key: 'material_spec' },
       { label: this.t('mat_brand'), key: 'material_brand' },

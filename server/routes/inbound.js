@@ -777,7 +777,8 @@ router.get('/api/inbound-docs/:docNo', requireDocAction('view'), (req, res) => {
   const doc = db.prepare("SELECT * FROM inbound_docs WHERE doc_no=?").get(docNo);
   if (!doc) return res.status(404).json({ error: '入库单据不存在' });
 
-  const lines = db.prepare(`SELECT i.*, m.name as material_name, m.spec as material_spec, m.unit as material_unit, m.brand as material_brand
+  const lines = db.prepare(`SELECT i.*, m.name as material_name, m.spec as material_spec, m.unit as material_unit, m.brand as material_brand,
+      m.category as material_category
     FROM inbound i LEFT JOIN materials m ON i.code = m.code
     WHERE i.doc_no=? ORDER BY i.id ASC`).all(docNo);
 

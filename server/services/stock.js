@@ -185,7 +185,8 @@ function loadReturnableOrigin(originDocNo) {
 function getReturnableLines(originDocNo, excludeDocNo, originDoc) {
   if (!originDoc) loadReturnableOrigin(originDocNo);
   const lines = db.prepare(`SELECT o.id, o.code, o.qty, o.cost_price, o.remarks,
-      m.name AS material_name, m.spec AS material_spec, m.unit AS material_unit, m.brand AS material_brand
+      m.name AS material_name, m.spec AS material_spec, m.unit AS material_unit, m.brand AS material_brand,
+      m.category AS material_category
     FROM outbound o LEFT JOIN materials m ON m.code = o.code
     WHERE o.doc_no = ? AND o.status = 'posted' AND o.qty > 0
     ORDER BY o.id ASC`).all(originDocNo);
@@ -206,6 +207,7 @@ function getReturnableLines(originDocNo, excludeDocNo, originDoc) {
       material_spec: l.material_spec,
       material_unit: l.material_unit,
       material_brand: l.material_brand,
+      material_category: l.material_category,
       remarks: l.remarks,
     };
   });
@@ -616,7 +618,7 @@ function loadPurchaseReturnOrigin(originDocNo) {
 
 const RETURN_SOURCE_SELECT = `SELECT i.id, i.doc_no, i.date, i.code, i.qty, i.price, i.po_no, i.contract_no,
     i.order_line_id, m.name AS material_name, m.spec AS material_spec,
-    m.unit AS material_unit, m.brand AS material_brand
+    m.unit AS material_unit, m.brand AS material_brand, m.category AS material_category
   FROM inbound i
   JOIN inbound_docs d ON d.doc_no = i.doc_no
   LEFT JOIN materials m ON m.code = i.code`;
@@ -640,6 +642,7 @@ function mapSourceLine(l, excludeDocNo, returnedMap) {
     material_spec: l.material_spec,
     material_unit: l.material_unit,
     material_brand: l.material_brand,
+    material_category: l.material_category,
     available: Math.max(0, sign.absQty(l.qty) - returned),
   };
 }

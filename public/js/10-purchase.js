@@ -360,6 +360,7 @@ Object.assign(App, {
       cols = [
         ['po_no', this.t('pu_po_no_filter'), r => `<button type="button" class="pu-lk" data-pu="open" data-t="orders" data-id="${this.docEsc(r.po_no)}">${this.docEsc(r.po_no)}</button>`],
         ['code', this.t('mat_code'), r => this.docEsc(r.code)],
+        ['material_category', this.t('mat_category'), r => this.docEsc(r.material_category || '')],
         ['material_name', this.t('mat_name'), r => this.docEsc(r.material_name || '')],
         ['material_spec', this.t('mat_spec'), r => this.docEsc(r.material_spec || '')],
         ['material_brand', this.t('mat_brand'), r => this.docEsc(r.material_brand || '')],
@@ -740,6 +741,7 @@ Object.assign(App, {
     const isPo = s.sel.t === 'orders';
     const cols = [
       ['code', this.t('pu_code'), r => this.docEsc(r.code)],
+      ['material_category', this.t('mat_category'), r => this.docEsc(r.material_category || '')],
       ['material_name', this.t('pu_material'), r => this.docEsc(r.material_name || '')],
       ['material_spec', this.t('pu_spec'), r => this.docEsc(r.material_spec || '')],
       ['order_qty', this.t('pu_order_qty'), r => this.qtyWithUnit(r.order_qty, r.material_unit), true],
@@ -922,6 +924,7 @@ Object.assign(App, {
     const vp = lines.length > 0 && this.hasField(lines[0], 'order_price');
     const cols = [
       { label: this.t('pu_code'), key: 'code' },
+      { label: this.t('mat_category'), key: 'material_category' },
       { label: this.t('pu_material'), key: 'material_name' },
       { label: this.t('pu_spec'), key: 'material_spec' },
       { label: this.t('pu_order_qty'), align: 'right', value: r => this.qtyUnitText(r.order_qty, r.material_unit) },

@@ -64,7 +64,8 @@ const LINE_SEL = `
   SELECT ol.*, po.date AS po_date, po.supplier AS po_supplier, po.project, po.expected_date, po.manual_status,
          ${EFF_CONTRACT} AS contract_no_eff,
          ${RECEIVED_BY_LINE} AS received_qty,
-         m.name AS material_name, m.spec AS material_spec, m.unit AS material_unit, m.brand AS material_brand
+         m.name AS material_name, m.spec AS material_spec, m.unit AS material_unit, m.brand AS material_brand,
+         m.category AS material_category
   FROM order_lines ol
   LEFT JOIN purchase_orders po ON ol.po_no = po.po_no
   LEFT JOIN materials m ON ol.code = m.code`;

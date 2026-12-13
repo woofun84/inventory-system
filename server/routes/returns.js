@@ -194,7 +194,7 @@ router.get('/api/returns/docs/:docNo', requirePerm('returns', 'view'), (req, res
 
 function sendInboundDetail(req, res, doc) {
   const lines = db.prepare(`SELECT i.*, m.name AS material_name, m.spec AS material_spec,
-      m.unit AS material_unit, m.brand AS material_brand
+      m.unit AS material_unit, m.brand AS material_brand, m.category AS material_category
     FROM inbound i LEFT JOIN materials m ON i.code = m.code
     WHERE i.doc_no = ? ORDER BY i.id ASC`).all(doc.doc_no);
   const logs = db.prepare('SELECT * FROM inbound_doc_logs WHERE doc_no = ? ORDER BY id ASC').all(doc.doc_no);
@@ -260,7 +260,7 @@ function sendInboundDetail(req, res, doc) {
 
 function sendOutboundDetail(req, res, doc) {
   const lines = db.prepare(`SELECT o.*, m.name AS material_name, m.spec AS material_spec,
-      m.unit AS material_unit, m.brand AS material_brand
+      m.unit AS material_unit, m.brand AS material_brand, m.category AS material_category
     FROM outbound o LEFT JOIN materials m ON o.code = m.code
     WHERE o.doc_no = ? ORDER BY o.id ASC`).all(doc.doc_no);
   const logs = db.prepare('SELECT * FROM outbound_doc_logs WHERE doc_no = ? ORDER BY id ASC').all(doc.doc_no);

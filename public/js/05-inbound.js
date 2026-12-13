@@ -396,7 +396,7 @@ Object.assign(App, {
       const orig = Math.abs(Number(r.qty) || 0);
       const remain = Math.abs(Number(r.available) || 0);
       return '<tr>' +
-        '<td>' + this.docEsc(r.code) + '</td><td>' + this.docEsc(r.material_name || '') + '</td><td>' + this.docEsc(r.material_spec || '') + '</td>' +
+        '<td>' + this.docEsc(r.code) + '</td><td>' + this.docEsc(r.material_category || '') + '</td><td>' + this.docEsc(r.material_name || '') + '</td><td>' + this.docEsc(r.material_spec || '') + '</td>' +
         '<td class="u-fs-xs">' + this.docEsc(r.doc_no || '') + '</td>' +
         '<td class="text-right">' + this.fmtQty(orig) + '</td>' +
         '<td class="text-right">' + this.fmtQty(Math.max(0, orig - remain)) + '</td>' +
@@ -410,7 +410,7 @@ Object.assign(App, {
       '<div class="pu-card-title"><span>02</span><div>' + this.t(isMisc ? 'ret_lines_misc' : 'ret_lines_purchase') +
       '<small>' + this.t('ret_source_preview_hint', { n: usable.length }) + '</small></div></div>' +
       '<div class="table-wrap u-scroll-280"><table><thead><tr>' +
-      '<th>' + this.t('mat_code') + '</th><th>' + this.t('mat_name') + '</th><th>' + this.t('mat_spec') + '</th>' +
+      '<th>' + this.t('mat_code') + '</th><th>' + this.t('mat_category') + '</th><th>' + this.t('mat_name') + '</th><th>' + this.t('mat_spec') + '</th>' +
       '<th>' + this.t('ret_source_doc') + '</th>' +
       '<th class="text-right">' + this.t('ret_source_orig_qty') + '</th>' +
       '<th class="text-right">' + this.t('ret_source_returned_qty') + '</th>' +
@@ -1352,6 +1352,7 @@ Object.assign(App, {
     const tid = 'inbound_detail_lines';
     const cols = [
       ['code', this.t('mat_code'), r => this.docEsc(r.code)],
+      ['material_category', this.t('mat_category'), r => this.docEsc(r.material_category || '')],
       ['material_name', this.t('mat_name'), r => this.docEsc(r.material_name || '')],
       ['material_spec', this.t('mat_spec'), r => this.docEsc(r.material_spec || '')],
       ['material_brand', this.t('mat_brand'), r => this.docEsc(r.material_brand || '')],
@@ -1534,6 +1535,7 @@ Object.assign(App, {
     const showAmount = lines.length > 0 && this.hasField(lines[0], 'amount');
     const cols = [
       { label: this.t('mat_code'), key: 'code' },
+      { label: this.t('mat_category'), key: 'material_category' },
       { label: this.t('mat_name'), key: 'material_name' },
       { label: this.t('mat_spec'), key: 'material_spec' },
       { label: this.t('mat_brand'), key: 'material_brand' },

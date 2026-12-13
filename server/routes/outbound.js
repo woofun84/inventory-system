@@ -366,6 +366,7 @@ router.get('/api/outbound-docs/:docNo', requireDocAction('view'), (req, res) => 
   if (!doc) return res.status(404).json({ error: '出库单据不存在' });
 
   const lines = db.prepare(`SELECT o.*, m.name as material_name, m.spec as material_spec, m.unit as material_unit, m.brand as material_brand,
+      m.category as material_category,
       (SELECT sl.cost_basis FROM stock_ledger sl
         WHERE sl.source_type='outbound' AND sl.source_line_id=o.id AND sl.status='active'
         ORDER BY sl.posting_sequence DESC LIMIT 1) AS cost_basis
