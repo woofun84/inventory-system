@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `7b5522d` | 修复 1025–1599px 覆盖式详情抽屉随页面滚动滚出屏幕：`.pu-insp` 由 `position:absolute` 改为 `fixed`，钉在内容区右侧（顶部让出 `--head-h`、右侧让出 `--space-6`），滚动明细表格时详情卡保持可见 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.caeb50e6cd.css` + `dist/app.5750e339d7.js`，`/api/health` 200；线上 CSS 已含 `pu-split.open:not(.wide)>.pu-insp{position:fixed}`；实测 1030×560 滚动 373px 后抽屉 top 仍为 76；`npm run check`、`E2E 18/18` 通过 |
+| `6228a29` | 详情抽屉头部/元信息/页签常驻：`.pu-insp-body` 改为不滚动（`overflow:hidden`），明细面板 `.pu-dpanel` 在中间独立滚动；高度 ≤640px 时退回整体滚动保证列表可见。同时保留抽屉视口固定（1025–1599px 用 `fixed`） | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.fbccaebd84.css`、`/api/health` 200，线上 CSS 含 `pu-insp-body` 的 `overflow:hidden` 与面板 `overscroll-behavior:contain`；实测 1512×800、1280×720、390×844 滚动面板后头部/元信息/页签/底栏 top 均不变；`npm run check`、`E2E 18/18` 通过 |
