@@ -970,13 +970,16 @@ button.pu-kpi { cursor: pointer; }
 @media (min-width: 1025px) and (max-width: 1599px) {
   .pu-split { position: relative; }
   .pu-split.open { grid-template-columns: minmax(0, 1fr); }
+  /* 覆盖式抽屉必须跟随视口：absolute 会随整页滚动一起滚出屏幕，
+     改为 fixed 钉在内容区右侧（顶部让出标题栏、右侧让出页边距），
+     滚动明细表格时详情卡始终停留在可视区 */
   .pu-split.open:not(.wide) > .pu-insp {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(480px, 92%);
-    max-height: 100%;
+    position: fixed;
+    top: calc(var(--head-h) + var(--space-4));
+    right: var(--space-6);
+    bottom: var(--space-4);
+    width: min(480px, 92vw);
+    max-height: none;
     z-index: 6;
     box-shadow: var(--elev-3);
   }
