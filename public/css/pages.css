@@ -955,6 +955,11 @@ button.pu-kpi { cursor: pointer; }
 @media (min-width: 1025px) {
   .pu-split .data-scroll { overflow: visible; }
 }
+/* ≥1600 为并排布局、整页纵向滚动；分栏高度必须随内容增长，
+   否则 sticky 详情卡没有可粘附的高度，列表滚动时整卡会被带出视口 */
+@media (min-width: 1600px) {
+  .pu-split:not(.q-ins-split) { flex: 1 0 auto; }
+}
 .pu-insp { position: sticky; top: 0; max-height: calc(100vh - 140px); overflow: hidden; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; }
 .pu-insp[hidden] { display: none; }
 /* 展开（wide）时隐藏列表，并让详情栏独占整行 —— 避免右侧残留空白 */
