@@ -19,7 +19,7 @@ I18N.en = {
     dash_total_items: 'Item Types', dash_items_sub: 'Registered items', dash_total_value: 'Total Stock Value', dash_value_sub: 'Weighted average cost',
     dash_kpi_secondary: 'This month & risks',
     dash_month_in: 'Month Inbound Value', dash_month_in_sub: 'Current month total', dash_month_out: 'Month Outbound Cost', dash_month_out_sub: 'By cost unit price',
-    dash_month_txn: 'Month Txn Count', dash_txn_sub: 'Inbound + Outbound', dash_alerts: 'Stock Alerts', dash_alerts_sub: 'Restock + Out of stock',
+    dash_month_in_count: 'Inbound Docs', dash_txn_in_sub: 'Posted inbound docs (month)', dash_month_out_count: 'Outbound Docs', dash_txn_out_sub: 'Posted outbound docs (month)', dash_month_txn: 'Month Txn Count', dash_alerts: 'Stock Alerts', dash_alerts_sub: 'Restock + Out of stock',
     dash_trend: '6-Month In/Out Trend', dash_category: 'Category Value Distribution', dash_top5: 'Top 5 Stock Value', dash_chart_unavailable: 'Chart component unavailable. Metrics and lists remain intact.',
     dash_alert_list: 'Stock Alert List (Restock / Out)', dash_overdue: 'Overdue Purchase Orders', dash_in_amount: 'Inbound', dash_out_cost: 'Outbound Cost', dash_stock_value: 'Stock Value',
     dash_alert_goto: 'View this material stock detail', dash_po_goto: 'View this purchase order',

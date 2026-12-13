@@ -22,7 +22,7 @@ const I18N = {
     dash_total_items: '物料种类', dash_items_sub: '已登记物料', dash_total_value: '库存总金额', dash_value_sub: '按加权平均成本计',
     dash_kpi_secondary: '本月概览与风险',
     dash_month_in: '本月入库金额', dash_month_in_sub: '本自然月累计', dash_month_out: '本月出库金额', dash_month_out_sub: '按成本单价计',
-    dash_month_txn: '本月出入库笔数', dash_txn_sub: '入库 + 出库', dash_alerts: '库存预警', dash_alerts_sub: '补货 + 缺货',
+    dash_month_in_count: '本月入库笔数', dash_txn_in_sub: '已过账入库单据', dash_month_out_count: '本月出库笔数', dash_txn_out_sub: '已过账出库单据', dash_month_txn: '本月出入库笔数', dash_alerts: '库存预警', dash_alerts_sub: '补货 + 缺货',
     dash_trend: '近6个月出入库金额趋势', dash_category: '各类别库存金额分布', dash_top5: 'Top 5 物料库存金额', dash_chart_unavailable: '图表组件加载失败，指标与清单不受影响',
     dash_alert_list: '库存预警清单（补货 / 缺货）', dash_overdue: '采购订单 — 逾期未到货', dash_in_amount: '入库金额', dash_out_cost: '出库成本', dash_stock_value: '库存金额',
     dash_alert_goto: '查看该物料库存明细', dash_po_goto: '查看该采购单详情',

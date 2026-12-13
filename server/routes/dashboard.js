@@ -186,6 +186,9 @@ router.get('/api/dashboard', requirePerm('dashboard', 'view'), (req, res) => {
     body.month_in_amount = Math.round(monthInAmount * 100) / 100;
     body.month_out_amount = Math.round(monthOutAmount * 100) / 100;
   }
+  body.month_in_count = monthInCount;
+  body.month_out_count = monthOutCount;
+  // 查询中心「库存分析」在无价格权限时仍用合计笔数
   body.month_txn_count = monthInCount + monthOutCount;
   body.month_breakdown = vp
     ? monthBreakdown

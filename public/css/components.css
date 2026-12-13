@@ -523,6 +523,17 @@ tbody tr:last-child td { border-bottom: none; }
 @media (max-width: 1100px) {
   .metric-grid--quad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* 五列主指标：入库/出库笔数拆成两张卡后仍保持一屏一行，窄屏按 3 列 / 2 列回落 */
+.metric-grid--five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
+.metric-grid--five .metric-card { padding: var(--space-3) var(--space-4); }
+.metric-grid--five .metric-value { font-size: var(--fs-xl); }
+.metric-grid--five .metric-label { margin-bottom: var(--space-1_5); }
+@media (max-width: 1100px) {
+  .metric-grid--five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .metric-grid--five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .dash-mini-strip {
   background: var(--card-bg);
   border: 1px solid var(--border);

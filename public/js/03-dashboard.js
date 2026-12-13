@@ -21,14 +21,15 @@ Object.assign(App, {
       const cvSub = cv.count
         ? this.t('dash_cost_variance_count', { n: cv.count })
         : this.t('dash_cost_variance_none');
-      // 主指标 4 张（规模 / 金额 / 预警 / 本月笔数）：一屏一行读完，避免「一张卡一个数字」占满首屏
+      // 主指标 4/5 张（规模 / 金额 / 预警 / 本月入库笔数 / 本月出库笔数）：一屏一行读完
       const mini = (label, value, sub, icon, cls, extra = '') =>
         `<div class="dash-mini ${cls || ''}" ${extra}><div class="dash-mini-label">${this.icon(icon, 'icon--metric')} ${label}</div><div class="dash-mini-value">${value}</div><div class="dash-mini-sub">${sub}</div></div>`;
-      html += `<div class="metric-grid metric-grid--quad">
+      html += `<div class="metric-grid ${vp ? 'metric-grid--five' : 'metric-grid--quad'}">
         <div class="metric-card"><div class="metric-label">${this.icon('tag', 'icon--metric')} ${this.t('dash_total_items')}</div><div class="metric-value">${data.total_items}</div><div class="metric-sub">${this.t('dash_items_sub')}</div></div>
         ${vp ? `<div class="metric-card metric-success"><div class="metric-label">${this.icon('wallet', 'icon--metric')} ${this.t('dash_total_value')}</div><div class="metric-value">${this.fmtMoney(data.total_value)}</div><div class="metric-sub">${this.t('dash_value_sub')}</div></div>` : ''}
         <div class="metric-card metric-warning"><div class="metric-label">${this.icon('alert', 'icon--metric')} ${this.t('dash_alerts')}</div><div class="metric-value">${data.alert_count}</div><div class="metric-sub">${this.t('dash_alerts_sub')}</div></div>
-        <div class="metric-card metric-info"><div class="metric-label">${this.icon('receipt', 'icon--metric')} ${this.t('dash_month_txn')}</div><div class="metric-value">${data.month_txn_count}</div><div class="metric-sub">${this.t('dash_txn_sub')}</div></div>
+        <div class="metric-card metric-info"><div class="metric-label">${this.icon('inbound', 'icon--metric')} ${this.t('dash_month_in_count')}</div><div class="metric-value">${data.month_in_count || 0}</div><div class="metric-sub">${this.t('dash_txn_in_sub')}</div></div>
+        <div class="metric-card metric-warning"><div class="metric-label">${this.icon('outbound', 'icon--metric')} ${this.t('dash_month_out_count')}</div><div class="metric-value">${data.month_out_count || 0}</div><div class="metric-sub">${this.t('dash_txn_out_sub')}</div></div>
       </div>`;
       // 次要指标条只保留「钱」的三项，笔数与预警已上移到主卡，不再重复
       const miniItems = [
