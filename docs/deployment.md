@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `ae7c2e4` | 右侧收起态详情卡固定在视口：1025–1599px 下 `.pu-insp` 由 `absolute` 改为 `fixed`（顶部让出 `--head-h`、右侧让出 `--space-6`），左侧列表滚动时整卡不再被滚出屏幕；卡片内部结构与滚动行为保持不变 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.caeb50e6cd.css`、`/api/health` 200；线上 CSS 含 `pu-split.open:not(.wide)>.pu-insp{position:fixed}`、无 `overscroll-behavior`（内部滚动未改）；实测 1512/1440/1280/1030 滚动页面后卡片 top 均保持 76；`npm run check`、`E2E 18/18` 通过 |
+| `9eb5119` | 修复宽屏（≥1600px）列表滚动时详情卡仍移出视口：`.pu-split:not(.q-ins-split)` 由 `flex:1 1 0` 改为 `flex:1 0 auto`，使分栏高度随内容增长，右侧 sticky 详情卡有可粘附高度；查询中心（`.q-ins-split`）布局不受影响。1025–1599px 的 fixed 抽屉规则保持不变 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.d1298093d4.css`、`/api/health` 200；线上 CSS 含 `pu-split:not(.q-ins-split){flex:1 0 auto}` 与抽屉 fixed 规则；实测 1536/1600/1920 下入库/出库/采购/退货/盘点滚动后卡片 top 均保持可见（60–178），查询中心 1600 布局不变；`npm run check`、`E2E 18/18` 通过 |
