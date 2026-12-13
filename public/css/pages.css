@@ -1441,25 +1441,24 @@ button.pu-kpi { cursor: pointer; }
   }
   .pu-mback { display: inline-flex; }
 
-  /* 详情头（入库/出库/采购/退货/盘点）：按钮组与「返回列表」同一行、右对齐，
-     标题独占下方整行，单号不再被右列挤成两行。
-     右列绝对定位到 .pu-insp-body 顶部，top 与 .pu-mback 的 margin-top 对齐；
-     :has(.pu-docnav) 限定只作用于带翻页组的业务详情，查询中心头部不受影响。 */
-  .pu-insp-body:has(> .pu-mback) { position: relative; }
+  /* 详情头（入库/出库/采购/退货/盘点/查询中心统一）：两行结构。
+     首行 = 「← 返回列表」+ 翻页组 / 放大 / 关闭（绝对定位到 .pu-insp-body 顶部，与 .pu-mback 同排）；
+     第二行 = 类型小字 / 单号（名称）/ 状态徽标，独占整行，长单号不再被右列挤成两行。 */
+  .pu-insp-body { position: relative; }
   /* 返回列表是 btn-sm（平板档只有 28px），与 34px 的翻页组同排会差 6px；
      这里统一钉到 --control-h，保证同一行顶边、底边都齐 */
-  .pu-insp-body:has(> .pu-mback) > .pu-mback {
+  .pu-insp-body > .pu-mback {
     height: var(--control-h);
     min-height: var(--control-h);
     box-sizing: border-box;
   }
-  .pu-insp-head:has(.pu-docnav) { padding: 0; }
-  .pu-insp-head:has(.pu-docnav) > div:last-child {
+  .pu-insp-head { padding: 0; }
+  .pu-insp-head > div:last-child {
     position: absolute;
     top: var(--space-3);
     right: var(--space-2_5);
   }
-  .pu-insp-head:has(.pu-docnav) > div:first-child {
+  .pu-insp-head > div:first-child {
     padding: var(--space-2) var(--space-2_5) var(--space-2) var(--space-4);
   }
 
@@ -1523,6 +1522,12 @@ button.pu-kpi { cursor: pointer; }
 .q-ins-insp .q-card-meta .badge { vertical-align: middle; }
 .q-ins-split.wide .q-ins-insp .q-card-meta { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .q-ins-split.wide .q-ins-insp .q-card-meta .q-card-status { grid-column: auto; flex-direction: column; align-items: flex-start; gap: 0; }
+/* 手机端展开态仍用两列：4 列在 390px 下只剩 69px，日期/供应商会被折成 2-3 行 */
+@media (max-width: 640px) {
+  .pu-split.wide .pu-insp-meta,
+  .q-ins-split.wide .q-ins-insp .q-card-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .q-ins-split.wide .q-ins-insp .q-card-meta .q-card-status { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: var(--space-2); }
+}
 /* 详情卡内的小表格（页签摘要 / 单据卡明细）：表头单行不折行 */
 .q-ins-insp .q-flow thead th { white-space: nowrap; vertical-align: middle; }
 

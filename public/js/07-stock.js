@@ -748,6 +748,11 @@ Object.assign(App, {
     return (this.qBoard === 'docs' || this.qBoard === 'receivers') ? this.qBoard : 'stock';
   },
 
+  // 移动端详情卡首行左侧的「返回列表」：与业务模块同一位置、同一文案（桌面端 CSS 隐藏）
+  qMbackHtml(onclick) {
+    return `<button type="button" class="btn btn-outline btn-sm pu-mback" onclick="${onclick}">← ${this.t('pu_back_list')}</button>`;
+  },
+
   // 共用卡片外壳：与业务模块详情卡同构 —— 小类章（类型）→ 单号/名称 → 状态徽标，
   // 常驻 meta（页签以外固定可见，不再藏进「基本信息」页签）+ 页签 + ⤢ 原地放大 + ✕ 关闭
   // o: {kicker, title, badge, meta, note, tabs, active, expanded, headExtra, actions}
@@ -936,11 +941,11 @@ Object.assign(App, {
     const headExtra = `<button type="button" class="btn btn-outline btn-sm" aria-pressed="${expanded}" title="${this.t(expanded ? 'pu_collapse' : 'pu_expand')}" onclick="App.qCardDocExpand()">${this.icon(expanded ? 'restore' : 'maximize', 'icon--tool')}</button>`
       + `<button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qCardDocClose()">${this.icon('close', 'icon--tool')}</button>`;
     if (!d) {
-      return '<div class="pu-insp-body">' + this.qInsShell(board, {
+      return '<div class="pu-insp-body">' + this.qMbackHtml('App.qCardDocClose()') + this.qInsShell(board, {
         kicker: this.t('q_doc_head'), title: esc(no || '–'), actions: false, headExtra,
       }) + `<div class="pu-dpanel">${this.emptyState(this.t('q_no_data'))}</div></div>`;
     }
-    return '<div class="pu-insp-body">' + this.qInsShell(board, {
+    return '<div class="pu-insp-body">' + this.qMbackHtml('App.qCardDocClose()') + this.qInsShell(board, {
       kicker: esc(this.qDocTypeLabel(this.qDocTypeOf(src, d))),
       title: esc(no) + ' ' + this.docRevisionBadge(no),
       badge: this.qDocStatusBadge(this.qDocStatusOf(src, d)),
@@ -1038,7 +1043,7 @@ Object.assign(App, {
     } catch (e) {
       if (seq !== this._qCardSeq) return;
       const box = document.getElementById('q_stock_insp');
-      if (box) box.innerHTML = '<div class="pu-insp-body">' + this.qInsShell('stock', {
+      if (box) box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('stock')") + this.qInsShell('stock', {
         kicker: this.t('q_card_info'),
         title: this.docEsc(code),
         actions: false,
@@ -1062,7 +1067,7 @@ Object.assign(App, {
       <button type="button" class="btn btn-outline" onclick="App.qCardFlowPrint()">${this.t('doc_print')}</button>
       ${this.can('materials', 'create') ? `<button type="button" class="btn btn-primary" onclick="App.qEditMaterial()">${this.t('q_edit_material')}</button>` : ''}
     </div>`;
-    box.innerHTML = '<div class="pu-insp-body">' + this.qInsShell('stock', {
+    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('stock')") + this.qInsShell('stock', {
       kicker: this.t('q_card_info'),
       title: this.docEsc(m.name || st.key),
       badge: status ? this.statusBadge(status) : '',
@@ -1999,25 +2004,44 @@ Object.assign(App, {
       headExtra: this.docNavHtml(),
     });
     if (!d) {
-      box.innerHTML = '<div class="pu-insp-body">' + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
+      box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('docs')") + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
       return;
     }
-    // 窄卡 = 手风琴摘要 5 行 + 查看全部；展开 = 完整可排序表格 + 分页
+    // 窄卡 = 搜索 + 计数 + 手风琴摘要 5 行 + 查看全部（与业务模块明细页签同形态）；
+    // 展开 = 完整可排序表格 + 分页
     let body;
     if (st.tab === 'lines') {
-      body = st.expanded
-        ? this.qDocLinesTableHtml(sc, d, 'qdocs_lines')
-        : this.qDocLinesAccHtml(lines.slice(0, 5), sc, d)
-          + (lines.length > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('docs','lines')">${this.t('q_view_all_count', { n: lines.length })}</button>` : '');
+      if (st.expanded) {
+        body = this.qDocLinesTableHtml(sc, d, 'qdocs_lines');
+      } else {
+        const kw = st.lq || '';
+        const f = kw ? lines.filter(l => this.matchKeywords([l.code, l.material_name, l.material_spec, l.material_brand, l.remarks], kw)) : lines;
+        body = `<div class="pu-lqtoolbar">
+            <input id="q_docs_lqi" type="search" value="${this.docEsc(kw)}" placeholder="${this.t('pu_inline_search_ph')}" aria-label="${this.t('pu_inline_search_ph')}" oninput="App.qDocLinesQuery(this.value)">
+          </div>`
+          + (lines.length ? `<p class="pu-cnt">${this.t('pu_shown_count', { shown: Math.min(5, f.length), total: f.length })}</p>` : '')
+          + (f.length
+            ? this.qDocLinesAccHtml(f.slice(0, 5), sc, d) + (f.length > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('docs','lines')">${this.t('q_view_all_count', { n: f.length })}</button>` : '')
+            : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`);
+      }
     } else if (st.tab === 'related') {
       body = this.qRelatedHtml(d)
         + (sc === 'stocktake' && d.summary ? `<div class="u-muted-xs-mt-10">${this.t('st_gain')}: ${d.summary.gain_qty} · ${this.t('st_loss')}: ${d.summary.loss_qty}</div>` : '');
     } else {
       body = this.qDocLogsHtml(sc, d);
     }
-    box.innerHTML = '<div class="pu-insp-body">' + head
+    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('docs')") + head
       + `<div class="pu-dpanel">${body}</div></div>`
       + `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}"><button class="btn btn-primary" onclick="App.qOpenModuleDoc('${this.qDocKindOf(sc, d)}','${this.docEsc(st.key)}')">${this.t('q_open_module')}</button></div>`;
+  },
+
+  // 单据明细页签的行内搜索：只重渲染页签正文并回焦，和入库/出库明细搜索一致
+  qDocLinesQuery(v) {
+    const st = this._qDocsCard;
+    if (!st) return;
+    st.lq = v || '';
+    this.qDocsCardRender();
+    this.focusEnd('q_docs_lqi');
   },
 
   // 单据常驻字段（类型/状态在头部，meta 只放字段，与业务模块详情同口径）
@@ -2352,13 +2376,65 @@ Object.assign(App, {
       expanded: st.expanded,
     });
     if (!d) {
-      box.innerHTML = '<div class="pu-insp-body">' + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
+      box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('receivers')") + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
       return;
     }
     // 同上：展开态保留页签，只把当前页签切成完整表格（+分页），不纵向堆叠
     const limit = st.expanded ? 0 : 5;
     const body = st.tab === 'mats' ? this.qRcvMatsHtml(mats, limit) : this.qRcvDocsHtml(docs, limit);
-    box.innerHTML = '<div class="pu-insp-body">' + head + `<div class="pu-dpanel">${body}</div></div>`;
+    // 底栏与其余详情卡同高：导出/打印只作用于当前领用人（复用批量「一人一份」的数据构造）
+    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('receivers')") + head + `<div class="pu-dpanel">${body}</div></div>`
+      + `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">
+        <button type="button" class="btn btn-outline" onclick="App.qRcvCardExport()">${this.t('doc_export')}</button>
+        <button type="button" class="btn btn-outline" onclick="App.qRcvCardPrint()">${this.t('doc_print')}</button>
+      </div>`;
+  },
+
+  // 当前领用人的「一人一份」单据载荷：字段口径与批量导出/打印完全一致
+  qRcvCardDoc() {
+    const st = this._qRcvCard;
+    const d = this._qRcvCardData;
+    if (!st || !d) return null;
+    const sum = d.summary || {};
+    const vp = 'amount' in sum;
+    const row = (this._qRcvData || []).find(x => x.receiver === st.key) || {};
+    const cols = [
+      { key: 'doc_no', label: this.t('ledger_doc') },
+      { key: 'kind', label: this.t('q_col_biz'), value: x => x.kind === 'return' ? this.t('out_return') : this.t('out_normal') },
+      { key: 'date', label: this.t('ledger_date'), value: x => this.fmtDocDate(x.date, x.created_at, x.confirmed_at) },
+      { key: 'qty', label: this.t('q_qty'), align: 'right' },
+    ];
+    if (vp) cols.push({ key: 'amount', label: this.t('ledger_amount'), align: 'right', value: x => this.fmtMoney(x.amount || 0) });
+    cols.push({ key: 'status', label: this.t('ledger_status'), align: 'center', value: x => x.voided ? this.t('ledger_voided') : this.t('ledger_active') });
+    return {
+      title: this.t('q_rcv_docs_title'),
+      subtitle: st.key,
+      meta: [
+        [this.t('out_receiver'), st.key],
+        [this.t('q_rcv_docs'), sum.doc_count == null ? row.doc_count : sum.doc_count],
+        [this.t('q_rcv_kinds'), row.material_kinds == null ? '' : row.material_kinds],
+        [this.t('q_rcv_out_qty'), sum.qty == null ? row.out_qty : sum.qty],
+        [this.t('q_rcv_returned'), sum.returned_qty == null ? row.returned_qty : sum.returned_qty],
+        [this.t('q_rcv_net'), sum.net_qty == null ? row.net_qty : sum.net_qty],
+        ...(vp ? [[this.t('q_rcv_amount'), this.fmtMoney(sum.amount || row.amount || 0)]] : []),
+      ],
+      columns: cols,
+      rows: d.rows || [],
+      filename: `${this.t('q_rcv_docs_title')}_${st.key}_${this.today().replace(/-/g, '')}.csv`,
+    };
+  },
+
+  qRcvCardExport() {
+    const doc = this.qRcvCardDoc();
+    if (!doc) return;
+    this.qListCsv({ title: doc.title, meta: doc.meta, columns: doc.columns, rows: doc.rows, filename: doc.filename });
+    this.toast(this.t('doc_export_done', { name: doc.filename }));
+  },
+
+  qRcvCardPrint() {
+    const doc = this.qRcvCardDoc();
+    if (!doc) return;
+    this.printDocs([doc]);
   },
 
   qRcvMetaHtml(s) {
