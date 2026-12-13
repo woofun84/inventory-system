@@ -1904,16 +1904,20 @@ Object.assign(App, {
     if (d.remarks) meta.push([this.t('in_remarks'), esc(d.remarks)]);
     if (opts.showNo) meta.unshift([this.t('ledger_doc'), esc(no)]);
 
+    // 明细行物料信息按列铺开：编码 / 类别 / 名称 / 规格型号 / 品牌
+    const matHead = `<th>${this.t('mat_code')}</th><th>${this.t('mat_category')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th><th>${this.t('mat_brand')}</th>`;
+    const matCells = l => `<td>${esc(l.code)}</td>` + ['material_category', 'material_name', 'material_spec', 'material_brand']
+      .map(k => `<td title="${esc(l[k] || '')}"><span class="q-h-clip q-h-w-name">${esc(l[k] || '')}</span></td>`).join('');
     const header = isSt
-      ? `<tr><th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th class="text-right">${this.t('st_book_qty')}</th><th class="text-right">${this.t('st_count_qty')}</th><th class="text-right">${this.t('st_diff_qty')}</th></tr>`
-      : `<tr><th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th class="text-right">${this.docQtyLabel(type)}</th>${vp ? `<th class="text-right">${this.t('ledger_price')}</th><th class="text-right">${this.t('ledger_amount')}</th>` : ''}</tr>`;
+      ? `<tr>${matHead}<th class="text-right">${this.t('st_book_qty')}</th><th class="text-right">${this.t('st_count_qty')}</th><th class="text-right">${this.t('st_diff_qty')}</th></tr>`
+      : `<tr>${matHead}<th class="text-right">${this.docQtyLabel(type)}</th>${vp ? `<th class="text-right">${this.t('ledger_price')}</th><th class="text-right">${this.t('ledger_amount')}</th>` : ''}</tr>`;
     const shown = opts.rows || (opts.maxLines ? lines.slice(0, opts.maxLines) : lines);
     const rows = shown.length
       ? shown.map(l => isSt
-        ? `<tr><td>${esc(l.code)}</td><td title="${esc(l.material_name)}"><span class="q-h-clip q-h-w-name">${esc(l.material_name)}</span></td><td class="text-right">${this.qtyUnitText(l.book_qty, l.material_unit)}</td><td class="text-right">${l.count_qty == null ? '–' : this.qtyUnitText(l.count_qty, l.material_unit)}</td><td class="text-right" style="color:${l.diff_qty > 0 ? 'var(--success)' : (l.diff_qty < 0 ? 'var(--danger)' : 'inherit')}">${l.diff_qty > 0 ? '+' + this.fmtQty(l.diff_qty) : this.fmtQty(l.diff_qty)}</td></tr>`
-        : `<tr><td>${esc(l.code)}</td><td title="${esc(l.material_name)}"><span class="q-h-clip q-h-w-name">${esc(l.material_name)}</span></td><td class="text-right">${this.qtyUnitText(this.qtyAbs(l.qty), l.material_unit)}</td>${vp ? `<td class="text-right">${this.fmtMoney(l.price || l.cost_price || 0)}</td><td class="text-right">${this.fmtMoney(l.amount || l.cost_amount || 0)}</td>` : ''}</tr>`)
+        ? `<tr>${matCells(l)}<td class="text-right">${this.qtyUnitText(l.book_qty, l.material_unit)}</td><td class="text-right">${l.count_qty == null ? '–' : this.qtyUnitText(l.count_qty, l.material_unit)}</td><td class="text-right" style="color:${l.diff_qty > 0 ? 'var(--success)' : (l.diff_qty < 0 ? 'var(--danger)' : 'inherit')}">${l.diff_qty > 0 ? '+' + this.fmtQty(l.diff_qty) : this.fmtQty(l.diff_qty)}</td></tr>`
+        : `<tr>${matCells(l)}<td class="text-right">${this.qtyUnitText(this.qtyAbs(l.qty), l.material_unit)}</td>${vp ? `<td class="text-right">${this.fmtMoney(l.price || l.cost_price || 0)}</td><td class="text-right">${this.fmtMoney(l.amount || l.cost_amount || 0)}</td>` : ''}</tr>`)
         .join('')
-      : `${this.emptyRow(isSt ? 5 : (vp ? 5 : 3), this.t('q_no_data'), { cls: 'text-center' })}`;
+      : `${this.emptyRow(isSt ? 8 : (vp ? 8 : 6), this.t('q_no_data'), { cls: 'text-center' })}`;
     const more = opts.maxLines && lines.length > opts.maxLines
       ? `<div class="u-mt-1_5 u-fs-11 u-muted">${this.t('q_flow_more').replace('{n}', lines.length - opts.maxLines)}</div>` : '';
     const kind = opts.kind || ((type === '采购退货' || type === '零星退货' || type === '领料退库') ? 'returns' : (isSt ? 'stocktake' : source));
