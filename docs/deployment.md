@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `3a6a534` | 所有打印报表在表格最前面自动插入序号列：统一在 `docBodyHtml` 生成表头与行号（`th.doc-seq`/`td.doc-seq`，窄列居中、等宽数字），新增 i18n `print_seq`（中/英）；盘点打印删除自带的序号列改用统一实现；CSV 导出保持原样不含序号 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.57768afd5f.js`、`/api/health` 200，线上包含 `doc-seq` 与 `print_seq`；实测入库/采购/盘点打印表头均为「序号」开头且仅一列、首行行号 1；`npm run check` 通过、`E2E 18/18` 通过 |
+| `c27db22` | 详情卡内滚动时锁定卡片头：≥1025px 下 `.pu-insp-body > .pu-insp-head` 改为 `sticky` 并加卡片底色与下边线，类型/单号/修订/状态/翻页/放大/关闭常驻卡顶，单据信息与明细随内容滚走；紧邻头部的 `.pu-insp-meta` 去掉上边框避免双线；≤1024 移动端两行结构不变 | 部署、服务 `active`；`index` 引用 `dist/app.3e03332bd7.css`、`/api/health` 200，线上含 `sticky` 头部与 meta 去边框规则；实测 1600×700 滚动 260px 头部 top 不变、单据信息随滚（179→16）；1440×900 抽屉态同样锁定；采购/退货/入库均生效，暗色主题背景不透底；`npm run check`、`E2E 18/18` 通过 |
