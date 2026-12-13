@@ -13,7 +13,8 @@
 #   DEPLOY_PASS=服务器密码 bash tools/deploy.sh
 #   DEPLOY_PASS=密码 DRY_RUN=1 bash tools/deploy.sh        # 只列出会删哪些文件，不执行
 #   DEPLOY_PASS=密码 NO_RESTART=1 bash tools/deploy.sh     # 仅同步文件，不重启服务
-#   （构建模式）服务器上存在 ~/.use-build 时，部署会自动本地构建并补传 public/dist
+#   （构建模式）服务器上存在 ~/.use-build 时：构建并补传 public/dist，
+#                 且打包时排除 public/js、public/css（源码不上服务器）
 #
 # 可用环境变量覆盖：
 #   DEPLOY_HOST   默认 woo@192.168.100.10
@@ -54,9 +55,21 @@ REV=$(git rev-parse --short HEAD)
 echo "▶ 部署 $REV"
 
 # ---------- 2. 打包并上传 ----------
+# 构建模式标记：服务器存在 ~/.use-build 时，服务读 public/dist，
+# 源码目录（public/js、public/css）不再上传 —— 服务器磁盘上不留明文源码，
+# 且上面「先删后解压」会把上一轮部署过的源文件一并清掉。回滚源码模式时删掉标记再部署即可。
+BUILD_MODE=0
+if [ "$(ssh "${SSH_OPTS[@]}" "$HOST" 'test -f /home/woo/.use-build && echo 1 || echo 0')" = "1" ]; then
+  BUILD_MODE=1
+fi
 PKG=$(mktemp -t deploy-XXXXXX.tar.gz)
-git archive --format=tar.gz -o "$PKG" HEAD
-echo "▶ 打包完成 $(du -h "$PKG" | cut -f1)"
+if [ "$BUILD_MODE" = "1" ]; then
+  git archive --format=tar.gz -o "$PKG" HEAD -- . ':(exclude)public/js' ':(exclude)public/css'
+  echo "▶ 打包完成 $(du -h "$PKG" | cut -f1)（构建模式：已排除 public/js、public/css）"
+else
+  git archive --format=tar.gz -o "$PKG" HEAD
+  echo "▶ 打包完成 $(du -h "$PKG" | cut -f1)"
+fi
 cat "$PKG" | ssh "${SSH_OPTS[@]}" "$HOST" "cat > /tmp/deploy.tar.gz"
 echo "▶ 上传完成"
 
@@ -101,11 +114,9 @@ echo "  已删除 $DELETED 个过期文件，同步 $NEW_COUNT 个文件"
 REMOTE
 
 # ---------- 3.5 构建模式：源码同步后重建产物 ----------
-# 服务器上存在 ~/.use-build 标记时，服务以 USE_BUILD=1 读取 public/dist。
 # dist 不进 git、也不在部署清单里（所以不会被上面的清理删掉），必须在本地构建后补传，
 # 否则源码更新了、dist 还是旧的，页面会停留在上一次构建的版本。
-if [ "$DRY_RUN" != "1" ] && \
-   [ "$(ssh "${SSH_OPTS[@]}" "$HOST" 'test -f /home/woo/.use-build && echo 1 || echo 0')" = "1" ]; then
+if [ "$DRY_RUN" != "1" ] && [ "$BUILD_MODE" = "1" ]; then
   echo "▶ 构建模式：本地构建并上传 public/dist"
   npm run build >/dev/null || die "本地构建失败，已中止部署（服务未重启）"
   echo "  $(node -p "require('./public/dist/manifest.json')['app.js']")"
