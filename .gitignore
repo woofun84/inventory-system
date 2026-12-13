@@ -22,6 +22,7 @@ pnpm-debug.log*
 
 # ---------- 数据库（本地数据，含真实业务数据，不入库） ----------
 *.db
+*.db.bak*
 *.db-wal
 *.db-shm
 *.sqlite
