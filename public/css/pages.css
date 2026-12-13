@@ -987,6 +987,19 @@ button.pu-kpi { cursor: pointer; }
     box-shadow: var(--elev-3);
   }
 }
+/* 详情卡内滚动时锁定卡片头（类型 / 单号 / 修订 / 状态 / 翻页 / 放大 / 关闭）：
+   头部吸附在卡顶不动，单据信息、页签、明细随内容滚走；头部底色遮住从下方穿过的内容 */
+@media (min-width: 1025px) {
+  .pu-insp-body > .pu-insp-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--card-bg);
+    box-shadow: 0 1px 0 var(--border);
+  }
+  /* 紧邻头部的单据信息用头部下边线分隔，避免两条分隔线叠在一起 */
+  .pu-insp-body > .pu-insp-head + .pu-insp-meta { border-top: 0; }
+}
 .pu-lk { background: none; border: 0; padding: 0; color: var(--primary); font-weight: 600; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; text-align: left; }
 .pu-lk:hover { text-decoration: underline; }
 .pu-lk.danger { color: var(--danger); }
