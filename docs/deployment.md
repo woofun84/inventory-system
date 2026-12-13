@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `358c438` | 退货退库列表点分页后右侧详情卡被误收起：退货分页条改用 `ns:'ret'`（按钮带 `data-ret="pg"`，走统一委托并在 `retBatchAction` 增加 `pg` 分支调用 `retPage`）；五个业务模块的「点卡外收起」判定白名单统一补 `.pu-pager`，顺带修复点每页条数、跳页输入框也会收起卡片的同类问题 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.56588b67ac.js`、`/api/health` 200，线上包内含 `pu-pager` 白名单；1920×1000 实测退货：打开详情→点页码按钮保持打开、点每页条数保持打开、点卡外正常收起；`npm run check` 通过、`E2E 18/18` 通过 |
+| `3a6a534` | 所有打印报表在表格最前面自动插入序号列：统一在 `docBodyHtml` 生成表头与行号（`th.doc-seq`/`td.doc-seq`，窄列居中、等宽数字），新增 i18n `print_seq`（中/英）；盘点打印删除自带的序号列改用统一实现；CSV 导出保持原样不含序号 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.57768afd5f.js`、`/api/health` 200，线上包含 `doc-seq` 与 `print_seq`；实测入库/采购/盘点打印表头均为「序号」开头且仅一列、首行行号 1；`npm run check` 通过、`E2E 18/18` 通过 |
