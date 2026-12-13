@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `6228a29` | 详情抽屉头部/元信息/页签常驻：`.pu-insp-body` 改为不滚动（`overflow:hidden`），明细面板 `.pu-dpanel` 在中间独立滚动；高度 ≤640px 时退回整体滚动保证列表可见。同时保留抽屉视口固定（1025–1599px 用 `fixed`） | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.fbccaebd84.css`、`/api/health` 200，线上 CSS 含 `pu-insp-body` 的 `overflow:hidden` 与面板 `overscroll-behavior:contain`；实测 1512×800、1280×720、390×844 滚动面板后头部/元信息/页签/底栏 top 均不变；`npm run check`、`E2E 18/18` 通过 |
+| `b570c61` | 回退 `7b5522d`（抽屉改 fixed）与 `6228a29`（头部常驻、面板滚动），`pages.css` 恢复到 `157bf49` 版本，抽屉滚动行为回到改动前 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.2976c74b39.css`（与回退前一致）、`/api/health` 200；线上 CSS 已无 `overscroll-behavior` 与 `pu-insp` fixed 规则，`.pu-insp-body` 恢复为 `overflow:auto` |
