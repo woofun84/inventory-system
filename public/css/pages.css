@@ -970,16 +970,13 @@ button.pu-kpi { cursor: pointer; }
 @media (min-width: 1025px) and (max-width: 1599px) {
   .pu-split { position: relative; }
   .pu-split.open { grid-template-columns: minmax(0, 1fr); }
-  /* 覆盖式抽屉必须跟随视口：absolute 会随整页滚动一起滚出屏幕，
-     改为 fixed 钉在内容区右侧（顶部让出标题栏、右侧让出页边距），
-     滚动明细表格时详情卡始终停留在可视区 */
   .pu-split.open:not(.wide) > .pu-insp {
-    position: fixed;
-    top: calc(var(--head-h) + var(--space-4));
-    right: var(--space-6);
-    bottom: var(--space-4);
-    width: min(480px, 92vw);
-    max-height: none;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(480px, 92%);
+    max-height: 100%;
     z-index: 6;
     box-shadow: var(--elev-3);
   }
@@ -1131,16 +1128,9 @@ button.pu-kpi { cursor: pointer; }
 /* 操作条常驻底栏：宽屏在容器内吸底，窄屏/展开宽屏随页面吸底，
    不再依赖「⤢」展开才看得到打印/导出/退货/更正 */
 .pu-insp-foot { flex: 0 0 auto; position: sticky; bottom: 0; z-index: 3; background: var(--card-bg); border-top: 1px solid var(--border); padding: var(--space-2_5) var(--space-4); display: flex; gap: var(--space-2); flex-wrap: wrap; }
-/* 详情正文：头部/元信息/页签常驻可见，仅页签面板（明细行）在中间滚动，
-   滚动明细时详情卡的头与信息区不会被顶出屏幕 */
-.pu-insp-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-.pu-insp-body .pu-dpanel { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-/* 视口过矮时（如 600px 高窗口）头部+元信息已占满高度，
-   退回整体滚动，优先保证明细列表可见 */
-@media (max-height: 640px) {
-  .pu-insp-body { overflow: auto; }
-  .pu-insp-body .pu-dpanel { flex: 0 0 auto; overflow: visible; }
-}
+/* 详情正文整体可滚动（头部/元信息/页签跟随滚动，明细不再单独滚动） */
+.pu-insp-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.pu-insp-body .pu-dpanel { flex: 0 0 auto; min-height: 0; overflow: visible; }
 .pu-mback { display: none; margin: var(--space-3) var(--space-4) 0; align-self: flex-start; }
 
 /* --- 明细手风琴 --- */
