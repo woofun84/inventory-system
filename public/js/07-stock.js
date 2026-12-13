@@ -2320,14 +2320,17 @@ Object.assign(App, {
     }
     const body = shown.length ? shown.map(m => `<tr>
         <td>${esc(m.code)}</td>
+        <td title="${esc(m.category || '')}"><span class="q-h-clip q-h-w-name">${esc(m.category || '')}</span></td>
         <td title="${esc(m.name)}"><span class="q-h-clip q-h-w-name">${esc(m.name)}</span></td>
+        <td title="${esc(m.spec || '')}"><span class="q-h-clip q-h-w-name">${esc(m.spec || '')}</span></td>
+        <td title="${esc(m.brand || '')}"><span class="q-h-clip q-h-w-name">${esc(m.brand || '')}</span></td>
         <td class="text-right">${m.qty}</td>
         ${vp ? `<td class="text-right">${this.fmtMoney(m.amount || 0)}</td>` : ''}
-      </tr>`).join('') : `${this.emptyRow(vp ? 4 : 3, this.t('q_no_data'), { cls: 'text-center' })}`;
+      </tr>`).join('') : `${this.emptyRow(vp ? 7 : 6, this.t('q_no_data'), { cls: 'text-center' })}`;
     const more = limit && mats.length > limit
       ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('receivers','mats')">${this.t('q_view_all_count', { n: mats.length })}</button>` : '';
     return `<div class="u-block-title-sm">${this.t('q_tab_materials')}</div>
-      <div class="table-wrap"><table class="q-flow"><thead><tr><th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th class="text-right">${this.t('q_qty')}</th>${vp ? `<th class="text-right">${this.t('ledger_amount')}</th>` : ''}</tr></thead><tbody>${body}</tbody></table></div>${more}${pager}`;
+      <div class="table-wrap"><table class="q-flow"><thead><tr><th>${this.t('mat_code')}</th><th>${this.t('mat_category')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th><th>${this.t('mat_brand')}</th><th class="text-right">${this.t('q_qty')}</th>${vp ? `<th class="text-right">${this.t('ledger_amount')}</th>` : ''}</tr></thead><tbody>${body}</tbody></table></div>${more}${pager}`;
   },
 
   // ========== 板块 6：库存分析 ==========

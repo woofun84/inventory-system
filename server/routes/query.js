@@ -437,6 +437,7 @@ router.get('/api/query/receivers/:name', requirePerm('query', 'view'), (req, res
 
   // 物料构成：按物料聚合该领用人的正常出库数量与金额（仅已过账单据，与 summary 口径一致）
   const materials = db.prepare(`SELECT o.code AS code, COALESCE(m.name,'') AS name, COALESCE(m.spec,'') AS spec,
+      COALESCE(m.category,'') AS category, COALESCE(m.brand,'') AS brand,
       COALESCE(m.unit,'') AS unit,
       COALESCE(SUM(o.qty),0) AS qty, COALESCE(SUM(o.cost_amount),0) AS amount
     FROM outbound o JOIN outbound_docs od ON od.doc_no = o.doc_no
@@ -448,6 +449,8 @@ router.get('/api/query/receivers/:name', requirePerm('query', 'view'), (req, res
       code: r.code,
       name: r.name || '',
       spec: r.spec || '',
+      category: r.category || '',
+      brand: r.brand || '',
       unit: r.unit || '',
       qty: Number(r.qty || 0),
     };
