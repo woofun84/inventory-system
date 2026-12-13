@@ -381,15 +381,15 @@
         <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="audit_filter_kw" placeholder="${this.t('audit_filter_ph')}" value="${escHtml(f.keyword)}" oninput="App.onAuditFilter()"></div>
         ${this.dateRangeHtml({ fromId: 'audit_filter_from', toId: 'audit_filter_to', fromVal: f.from, toVal: f.to, onChange: 'App.onAuditFilter()', label: this.t('ledger_date') })}
         <span class="pu-filter-actions">
-          <button type="button" class="btn btn-outline btn-sm" onclick="App.auditQuickRange(7)">${this.t('audit_quick_7d')}</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="App.auditQuickRange(30)">${this.t('audit_quick_30d')}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="auditQuickRange" data-days="7">${this.t('audit_quick_7d')}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="auditQuickRange" data-days="30">${this.t('audit_quick_30d')}</button>
         </span>
         <div class="audit-toolbar-actions">
-          <button class="btn btn-outline btn-sm" onclick="App.resetAuditFilter()">${this.t('audit_reset')}</button>
-          <button class="btn btn-outline btn-sm" onclick="App.exportAuditLogs(this)">${this.t('audit_export_btn')}</button>
-          <button class="btn btn-outline btn-sm" onclick="App.verifyAuditChain(this)">${this.t('audit_verify_btn')}</button>
+          <button class="btn btn-outline btn-sm" data-act="resetAuditFilter">${this.t('audit_reset')}</button>
+          <button class="btn btn-outline btn-sm" data-act="exportAuditLogs">${this.t('audit_export_btn')}</button>
+          <button class="btn btn-outline btn-sm" data-act="verifyAuditChain">${this.t('audit_verify_btn')}</button>
           ${this.can('audit', 'delete')
-            ? `<span class="audit-danger-sep" aria-hidden="true"></span><button class="btn btn-outline btn-sm" onclick="App.confirmPruneAuditLogs()">${this.t('audit_prune_btn')}</button><button class="btn btn-danger-outline btn-sm" onclick="App.confirmClearAuditLogs()">${this.t('audit_clear_btn')}</button>`
+            ? `<span class="audit-danger-sep" aria-hidden="true"></span><button class="btn btn-outline btn-sm" data-act="confirmPruneAuditLogs">${this.t('audit_prune_btn')}</button><button class="btn btn-danger-outline btn-sm" data-act="confirmClearAuditLogs">${this.t('audit_clear_btn')}</button>`
             : ''}
         </div>
       </div>`;
@@ -586,7 +586,7 @@
         tbody = rows.map(r => {
           const summary = String(this.auditSummary(r) || '');
           const detailCell = summary
-            ? `<div class="audit-detail-cell" title="${escHtml(summary)}" onclick="App.showAuditDetail(${Number(r.id)})">${escHtml(summary)}</div>`
+            ? `<div class="audit-detail-cell" title="${escHtml(summary)}" data-act="showAuditDetail" data-id="${Number(r.id)}">${escHtml(summary)}</div>`
             : '<span class="audit-nil">—</span>';
           const ok = Number(r.status) < 400;
           const reason = ok ? '' : String(this.logDetailText(r) || '').slice(0, 200);

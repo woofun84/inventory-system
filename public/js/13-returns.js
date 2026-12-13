@@ -119,8 +119,8 @@ Object.assign(App, {
       </div>
       ${this.dateRangeHtml({ fromId: 'ret_f_from', toId: 'ret_f_to', fromVal: s.from, toVal: s.to, onChange: 'App.retApplyFilter()', label: this.t('pu_date') })}
       <span class="pu-filter-actions">
-        <button type="button" class="btn btn-outline btn-sm" onclick="App.retClearFilter()">${this.t('pu_clear_filter')}</button>
-        <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" onclick="App.retToggleDense(this)">${this.t('pu_dense')}</button>
+        <button type="button" class="btn btn-outline btn-sm" data-ret="clr">${this.t('pu_clear_filter')}</button>
+        <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" data-ret="dense">${this.t('pu_dense')}</button>
       </span>
       <select id="ret_f_type" class="pu-select" aria-label="${this.t('ret_type')}" onchange="App.retSetType(this.value)">${typeOpts}</select>`;
     this.remountColumnPicker('ret');
@@ -131,7 +131,7 @@ Object.assign(App, {
     if (!box) return;
     if (!this.can('returns', 'manage')) { box.innerHTML = ''; return; }
     // 退货与退库统一归 returns.manage，不再要求入库/出库权限
-    box.innerHTML = `<button type="button" class="btn btn-primary" onclick="App.retNewDocPicker()">+ ${this.t('ret_btn_new_doc')}</button>`;
+    box.innerHTML = `<button type="button" class="btn btn-primary" data-ret="new">+ ${this.t('ret_btn_new_doc')}</button>`;
   },
 
   // 原单候选（带可退量过滤）；同一次页面渲染内缓存，避免置灰检查与点击重复请求
@@ -246,7 +246,7 @@ Object.assign(App, {
           <input id="ret_pick_kw" type="search" placeholder="${this.docEsc(ph)}" aria-label="${this.docEsc(ph)}" oninput="App.retPickFilter()">
         </div>
         ${this.dateRangeHtml({ fromId: 'ret_pick_from', toId: 'ret_pick_to', onChange: 'App.retPickFilter(true)', label: this.t('pu_date') })}
-        <button type="button" class="btn btn-outline btn-sm" onclick="App.retPickReset()">${this.t('pu_clear_filter')}</button>
+        <button type="button" class="btn btn-outline btn-sm" data-ret="pick-reset">${this.t('pu_clear_filter')}</button>
       </div>
       <div id="ret-pick-table"></div>
       <div class="u-muted-sm u-mt-10">${this.t('ret_pick_origin_hint')}</div>`;
@@ -332,7 +332,7 @@ Object.assign(App, {
         <thead><tr>
         <th></th><th>${this.t('ret_col_doc_no')}</th><th>${this.t('ret_col_date')}</th>
         <th>${st.partyLabel}</th><th class="text-right">${this.t('ret_col_origin_total')}</th></tr></thead><tbody>
-        ${rows.map((r, i) => `<tr class="u-pointer" onclick="App.retPickMark('${this.docEsc(r.doc_no)}')">
+        ${rows.map((r, i) => `<tr class="u-pointer" data-ret="pick-mark" data-id="${this.docEsc(r.doc_no)}">
           <td><input type="radio" name="ret_pick" id="ret_pick_${i}" value="${this.docEsc(r.doc_no)}"${st.sel === r.doc_no ? ' checked' : ''} onchange="App.retPickMark(this.value)"></td>
           <td><b>${this.docEsc(r.doc_no)}</b></td><td>${this.docEsc(this.fmtDocDate(r.date, r.created_at, r.confirmed_at) || '')}</td>
           <td class="ret-pick-party">${partyCell(r)}</td><td class="text-right"><b>${this.fmtQty(r.total)}</b></td></tr>`).join('')}
@@ -584,7 +584,7 @@ Object.assign(App, {
       const counts = (this._retMeta && this._retMeta.kpiCounts) || null;
       kp.innerHTML = this.retKpiDefs().map(([k, label, fn]) => {
         const n = counts && counts[k] != null ? counts[k] : (this.retRowsByType().filter(fn).length);
-        return `<button type="button" class="pu-kpi" aria-pressed="${s.kpi === k}" onclick="App.retSetKpi('${k}')"><small>${label}</small><strong>${n}</strong></button>`;
+        return `<button type="button" class="pu-kpi" aria-pressed="${s.kpi === k}" data-ret="kpi" data-id="${this.docEsc(k)}"><small>${label}</small><strong>${n}</strong></button>`;
       }).join('');
     }
 
@@ -607,7 +607,7 @@ Object.assign(App, {
     const vp = pageData.length > 0 ? this.hasField(pageData[0], 'total_amount') : this.canViewPrice();
     const s = this.retState();
     return [
-      ['doc_no', this.t('ret_no'), r => this.docNoCellHtml(r, `onclick="event.stopPropagation();App.retSelectDoc(this.dataset.id)"`)],
+      ['doc_no', this.t('ret_no'), r => this.docNoCellHtml(r, 'data-ret="open"')],
       ['date', this.t('ret_date'), r => this.fmtDocDate(r.date, r.created_at, r.confirmed_at)],
       ['sub_type', this.t('ret_subtype'), r => this.retSubTypeBadge(r.sub_type)
         + (r.no_origin ? ` <span class="badge badge-muted">${this.t('ret_no_origin_badge')}</span>` : ''), 'center'],
@@ -627,12 +627,12 @@ Object.assign(App, {
     const shown = this.visibleCols('returns', cols);
     const picks = this.retPicks();
     const allOn = pageData.length > 0 && pageData.every(r => picks.has(r.doc_no));
-    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-ret-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.retPickAll(this.checked)"></th>`;
+    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-ret-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onchange="App.retPickAll(this.checked)"></th>`;
     const th = pickCol + shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = s.sel === r.doc_no;
-      const pickTd = `<td class="pu-batch-col" onclick="event.stopPropagation()"><input type="checkbox" data-ret-pick="${this.docEsc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.retPickToggle(this.dataset.retPick, this.checked)"></td>`;
-      return `<tr class="pu-row${on ? ' sel' : ''}${r.status === 'voided' ? ' ret-voided-row' : ''}" data-ra="returns" data-id="${this.docEsc(r.doc_no)}" tabindex="0" onclick="App.retSelectDoc('${this.docEsc(r.doc_no)}')">` +
+      const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-ret-pick="${this.docEsc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''} onchange="App.retPickToggle(this.dataset.retPick, this.checked)"></td>`;
+      return `<tr class="pu-row${on ? ' sel' : ''}${r.status === 'voided' ? ' ret-voided-row' : ''}" data-ra="returns" data-id="${this.docEsc(r.doc_no)}" tabindex="0" data-ret="open">` +
         pickTd + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
     }).join('');
     return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -726,6 +726,31 @@ Object.assign(App, {
     this.printDocs(docs);
   },
 
+  // 主委托：处理 data-ret 触发的所有业务动作（批量/分页除外，由 retBatchAction 接管）
+  retAction(name, id, ledger, el) {
+    const s = this.retState();
+    switch (name) {
+      case 'open': return this.retSelectDoc(id);
+      case 'icl': return this.retBackToList();
+      case 'wide': s.wide = !s.wide; return this.retRenderInspector();
+      case 'dt': s.dt = id; return this.retRenderInspector();
+      case 'kpi': s.kpi = s.kpi === id ? '' : id; s.sel = ''; this.getTableState('returns').page = 1; return this.retCloseInspector().then(() => this.retLoadList());
+      case 'clr': return this.retClearFilter();
+      case 'dense': { s.dense = !s.dense; const root = document.getElementById('ret-root'); if (root) root.classList.toggle('ret-dense', s.dense); if (el) el.setAttribute('aria-pressed', String(s.dense)); return; }
+      case 'ex': { const k = String(id); if (s.ex.has(k)) s.ex.delete(k); else s.ex.add(k); return this.retRenderLinesBody(); }
+      case 'new': return this.retNewDocPicker();
+      case 'pick-reset': return this.retPickReset();
+      case 'pick-mark': return this.retPickMark(id);
+      case 'edit-in': return this.editInboundDoc(id);
+      case 'edit-out': return this.editOutboundDoc(id);
+      case 'confirm': return this.retConfirm(id, ledger);
+      case 'correct': return this.retStartCorrection(id, ledger);
+      case 'del': return this.retDelete(id, ledger);
+      case 'print': return this.retPrintDoc();
+      case 'export': return this.retExportDoc();
+    }
+  },
+
   retBatchAction(name, el) {
     switch (name) {
       case 'pg': return this.retPage(Number(el && el.dataset.id) || 0);
@@ -771,13 +796,41 @@ Object.assign(App, {
   retBindEvents() {
     if (this._retDocFxBound) return;
     this._retDocFxBound = true;
+
+    // 主委托：所有 data-ret 动作 + 列表行点击 + modal 内 data-ret
     document.addEventListener('click', e => {
       if (this.currentPage !== 'returns') return;
-      // 批量条按钮统一走 [data-ret]，与入库/出库的 [data-ib]/[data-ob] 一致
+      // 勾选列与复选框不触发其他动作
+      if (e.target.closest('input[type="checkbox"], .pu-batch-col')) return;
       const act = e.target.closest('[data-ret]');
-      if (!act) return;
-      e.preventDefault();
-      this.retBatchAction(act.dataset.ret, act);
+      if (act) {
+        e.preventDefault();
+        const name = act.dataset.ret;
+        if (name.startsWith('batch-') || name === 'pg') {
+          return this.retBatchAction(name, act);
+        }
+        return this.retAction(name, act.dataset.id, act.dataset.ledger, act);
+      }
+      // 列表行点击（data-ra="returns"）= 打开详情
+      const row = e.target.closest('#ret-root tr[data-ra]');
+      if (row && !String(window.getSelection())) {
+        e.preventDefault();
+        return this.retAction('open', row.dataset.id, null, row);
+      }
+    });
+
+    // 弹窗内原单候选行点击：整行选中该类型
+    document.addEventListener('click', e => {
+      if (this.currentPage !== 'returns') return;
+      const mark = e.target.closest('#ret-pick-table [data-ret="pick-mark"]');
+      if (mark) {
+        const radio = mark.querySelector('input[type="radio"]');
+        if (radio && !radio.disabled) {
+          radio.checked = true;
+          radio.focus();
+        }
+        return;
+      }
     });
 
     document.addEventListener('click', e => {
@@ -890,12 +943,12 @@ Object.assign(App, {
     ];
 
     const voidLink = d.corrected_by_doc_no
-      ? `<button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrected_by_doc_no)}')">${this.docEsc(d.corrected_by_doc_no)}</button>`
+      ? `<button type="button" class="pu-lk" data-ret="open" data-id="${this.docEsc(d.corrected_by_doc_no)}">${this.docEsc(d.corrected_by_doc_no)}</button>`
       : '';
     const bannerHtml = [
       d.status === 'voided' ? this.docVoidBannerHtml(d, voidLink) : '',
-      d.status !== 'voided' && d.corrected_by_doc_no ? `<div class="ui-note ui-note--info">${this.t('ibd_corr_to')} <button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrected_by_doc_no)}')">${this.docEsc(d.corrected_by_doc_no)}</button></div>` : '',
-      d.corrects_doc_no ? `<div class="ui-note ui-note--info">${this.icon('edit')} ${this.t('ibd_corr_from')} <button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrects_doc_no)}')">${this.docEsc(d.corrects_doc_no)}</button></div>` : '',
+      d.status !== 'voided' && d.corrected_by_doc_no ? `<div class="ui-note ui-note--info">${this.t('ibd_corr_to')} <button type="button" class="pu-lk" data-ret="open" data-id="${this.docEsc(d.corrected_by_doc_no)}">${this.docEsc(d.corrected_by_doc_no)}</button></div>` : '',
+      d.corrects_doc_no ? `<div class="ui-note ui-note--info">${this.icon('edit')} ${this.t('ibd_corr_from')} <button type="button" class="pu-lk" data-ret="open" data-id="${this.docEsc(d.corrects_doc_no)}">${this.docEsc(d.corrects_doc_no)}</button></div>` : '',
     ].filter(Boolean).join('');
 
     // 底部操作条：业务操作 → 打印/导出 → 修改 → 删除
@@ -908,34 +961,36 @@ Object.assign(App, {
     const canDelete = this.can('returns', 'delete');
     let foot = '';
     if (isDraft && canEdit) {
-      if (d.can_edit) foot += `<button type="button" class="btn btn-outline" onclick="App.${d.ledger === 'inbound' ? 'editInboundDoc' : 'editOutboundDoc'}('${this.docEsc(d.doc_no)}')">${lines.length ? this.t('ret_edit') : '+ ' + this.t('ibd_add_line')}</button>`;
+      const editAct = d.ledger === 'inbound' ? 'edit-in' : 'edit-out';
+      if (d.can_edit) foot += `<button type="button" class="btn btn-outline" data-ret="${editAct}" data-id="${this.docEsc(d.doc_no)}">${lines.length ? this.t('ret_edit') : '+ ' + this.t('ibd_add_line')}</button>`;
     }
-    if (isDraft && !isCorrDraft && d.can_confirm && canPost) foot += `<button type="button" class="btn btn-primary" onclick="App.retConfirm('${this.docEsc(d.doc_no)}','${d.ledger}')">${this.t('ret_confirm')}</button>`;
-    foot += `<button type="button" class="btn btn-outline" onclick="App.retPrintDoc()">${this.t('doc_print')}</button>`;
-    foot += `<button type="button" class="btn btn-outline" onclick="App.retExportDoc()">${this.t('doc_export')}</button>`;
+    if (isDraft && !isCorrDraft && d.can_confirm && canPost) foot += `<button type="button" class="btn btn-primary" data-ret="confirm" data-id="${this.docEsc(d.doc_no)}" data-ledger="${this.docEsc(d.ledger)}">${this.t('ret_confirm')}</button>`;
+    foot += `<button type="button" class="btn btn-outline" data-ret="print">${this.t('doc_print')}</button>`;
+    foot += `<button type="button" class="btn btn-outline" data-ret="export">${this.t('doc_export')}</button>`;
     if (d.can_correct && (this.can('returns', 'correct') || this.can('returns', 'void'))) {
-      foot += `<button type="button" class="btn btn-outline" onclick="App.retStartCorrection('${this.docEsc(d.doc_no)}','${d.ledger}')">${this.t('ibd_corr')}</button>`;
+      foot += `<button type="button" class="btn btn-outline" data-ret="correct" data-id="${this.docEsc(d.doc_no)}" data-ledger="${this.docEsc(d.ledger)}">${this.t('ibd_corr')}</button>`;
     }
     if (isDraft && canDelete) {
-      foot += `<button type="button" class="btn btn-danger" onclick="App.retDelete('${this.docEsc(d.doc_no)}','${d.ledger}')">${this.t('ret_delete')}</button>`;
+      foot += `<button type="button" class="btn btn-danger" data-ret="del" data-id="${this.docEsc(d.doc_no)}" data-ledger="${this.docEsc(d.ledger)}">${this.t('ret_delete')}</button>`;
     }
 
     // —— 详情卡结构：docInspShell（ui-kit 公共骨架）——
     box.innerHTML = this.docInspShell({
-      bodyPrefix: `<button type="button" class="btn btn-outline btn-sm pu-mback" onclick="App.retBackToList()">← ${this.t('pu_back_list')}</button> ${this.crossLinkBackBtn('returns', d.doc_no)}`,
+      bodyPrefix: `<button type="button" class="btn btn-outline btn-sm pu-mback" data-ret="icl">← ${this.t('pu_back_list')}</button> ${this.crossLinkBackBtn('returns', d.doc_no)}`,
       headTypeLabel: typeLabel + (d.no_origin ? ` · ${this.t('ret_no_origin_badge')}` : ''),
       headDocNo: this.docEsc(d.doc_no),
       revisionBadgeHtml: this.docRevisionBadge(d.doc_no),
       statusBadgeHtml: this.retStatusBadge(d.status),
       navHtml: this.docNavHtml(),
       wideOn: s.wide,
-      toggleWideAttr: 'onclick="App.retToggleWide()"',
-      closeAttr: 'onclick="App.retBackToList()"',
+      toggleWideAttr: 'data-ret="wide"',
+      closeAttr: 'data-ret="icl"',
       metaRows: meta,
       bannerHtml: bannerHtml,
       tabs: tabs,
       activeTab: s.dt,
-      tabOnClick: 'App.retSetDt(',
+      tabDataPrefix: 'ret',
+      tabAction: 'dt',
       panelId: 'ret-dpanel',
       footHtml: foot,
     });
@@ -1056,7 +1111,7 @@ Object.assign(App, {
       const price = d.ledger === 'inbound' ? l.price : l.cost_price;
       const amount = d.ledger === 'inbound' ? l.amount : l.cost_amount;
       return `<li class="pu-line">
-        <button type="button" class="pu-line-h" aria-expanded="${ex}" onclick="App.retToggleEx('${l.id}')">
+        <button type="button" class="pu-line-h" aria-expanded="${ex}" data-ret="ex" data-id="${this.docEsc(String(l.id))}">
           <span class="pu-line-n"><strong>${this.docEsc(l.code)}</strong> ${this.docEsc(l.material_name || '')} <span class="pu-mu">${this.docEsc(l.material_spec || '')}${l.material_brand ? ` · ${this.docEsc(l.material_brand)}` : ''}</span></span>
           <span class="pu-line-q">${this.qtyWithUnit(Math.abs(Number(l.qty || 0)), l.material_unit)}</span>
         </button>

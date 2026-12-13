@@ -95,8 +95,8 @@
   <main class="login-main">
 <div class="login-wrap">
   <div class="toolbar login-tools">
-    <button id="login-lang-btn" class="tool-btn tool-btn-sm" type="button" onclick="switchLoginLang()"></button>
-    <button id="login-theme-btn" class="tool-btn" type="button" onclick="switchLoginTheme()"></button>
+    <button id="login-lang-btn" class="tool-btn tool-btn-sm" type="button" data-act="switchLang"></button>
+    <button id="login-theme-btn" class="tool-btn" type="button" data-act="switchTheme"></button>
   </div>
   <div class="login-logo" id="login-logo"></div>
   <div class="login-title" id="title">库存进出库管理系统</div>
@@ -111,10 +111,10 @@
       <label id="lbl-pass">密码</label>
       <div class="login-pass">
         <input id="password" type="password" autocomplete="current-password" placeholder="请输入密码">
-        <button class="login-pass-toggle" id="pw-toggle" type="button" onclick="togglePw()"></button>
+        <button class="login-pass-toggle" id="pw-toggle" type="button" data-act="togglePw"></button>
       </div>
     </div>
-    <button class="btn btn-primary login-btn" id="btn-login" onclick="doLogin()">登 录</button>
+    <button class="btn btn-primary login-btn" id="btn-login" data-act="doLogin">登 录</button>
     <div class="login-error" id="err"></div>
   </div>
   <div class="login-hint" id="hint">初始管理员账号由部署环境配置，请联系系统管理员获取</div>
@@ -231,6 +231,17 @@
 
   applyLang(lang);
   applyTheme(theme);
+
+  // 事件委托：login-wrap 内的 data-act 统一分发，替代内联 onclick
+  document.addEventListener('click', function(e) {
+    var btn = e.target.closest && e.target.closest('.login-wrap [data-act]');
+    if (!btn) return;
+    var act = btn.getAttribute('data-act');
+    if (act === 'switchLang') window.switchLoginLang();
+    else if (act === 'switchTheme') window.switchLoginTheme();
+    else if (act === 'togglePw') window.togglePw();
+    else if (act === 'doLogin') window.doLogin();
+  });
 
   // 当前终端标识：同一浏览器的多个标签页共享（存在 localStorage），用于「同终端重新登录不算挤下线」
   function terminalId() {

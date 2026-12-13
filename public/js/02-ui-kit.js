@@ -279,7 +279,7 @@ Object.assign(App, {
     }).join('');
     const tabs = (c.tabs || []).map(([k, label, n]) => {
       const attrs = [];
-      if (c.tabOnClick) attrs.push(`onclick="${c.tabOnClick}'${k}')"`);
+      if (c.tabOnClick) attrs.push(`data-tab-onset="true" data-tab-key="${this.docEsc(k)}" data-tab-onclick-prefix="${this.docEsc(String(c.tabOnClick))}"`);
       if (c.tabDataAttr) attrs.push(`${c.tabDataAttr}="${c.tabDataAttr}-${k}"`);
       if (c.tabDataPrefix && c.tabAction) {
         attrs.push(`data-${c.tabDataPrefix}="${c.tabAction}" data-id="${this.docEsc(k)}"`);
@@ -544,7 +544,7 @@ Object.assign(App, {
     const active = st.sortKey === key;
     const cls = this.colAlignClass(align);
     const ariaSort = active ? (st.sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
-    return `<th class="sort-th ${active ? 'active' : ''}${cls ? ' ' + cls : ''}" tabindex="0" aria-sort="${ariaSort}" onclick="App.onSort('${tableId}','${key}')" onkeydown="App.onSortKey(event,'${tableId}','${key}')">${label}<span class="sort-arrow">${active ? (st.sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span></th>`;
+    return `<th class="sort-th ${active ? 'active' : ''}${cls ? ' ' + cls : ''}" tabindex="0" aria-sort="${ariaSort}" data-sort-table="${this.docEsc(String(tableId))}" data-sort-key="${this.docEsc(String(key))}" onkeydown="App.onSortKey(event,'${tableId}','${key}')">${label}<span class="sort-arrow">${active ? (st.sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span></th>`;
   },
 
   // 列对齐统一的唯一入口：数字→右，徽标/状态/操作→居中，文本与日期→左
@@ -709,8 +709,8 @@ Object.assign(App, {
     const pgBtn = (target, label, active, disabled) => {
       const delta = target - page;
       const act = o.ns ? `data-${o.ns}="pg" data-id="${delta}"`
-        : o.pgClick ? `onclick="App.${o.pgClick}(${delta})"`
-        : `onclick="App.onPage('${tableId}',${target})"`;
+        : o.pgClick ? `data-pg-click="${o.pgClick}" data-pg-delta="${delta}"`
+        : `data-pg-target="${target}" data-pg-table="${this.docEsc(String(tableId))}"`;
       return `<button type="button" class="btn btn-outline btn-sm${active ? ' active' : ''}" ${act}${disabled ? ' disabled' : ''}>${label}</button>`;
     };
     // 数字页码窗口尽量窄：首页 + 当前页 + 末页，最多 3 个按钮 + 省略号。
@@ -896,7 +896,7 @@ Object.assign(App, {
     const cls = o.cls ? `${o.cls} table-empty-row` : 'table-empty-row';
     const padStyle = (o.pad != null) ? ` style="padding:${o.pad}px;color:var(--text-muted)"` : '';
     const action = o.actionLabel
-      ? `<button type="button" class="btn btn-primary empty-state-action" onclick="${o.action || ''}">${this.docEsc(o.actionLabel)}</button>`
+      ? `<button type="button" class="btn btn-primary empty-state-action"${o.action ? ` data-empty-action="${this.docEsc(o.action)}"` : ''}>${this.docEsc(o.actionLabel)}</button>`
       : '';
     return `<tr><td colspan="${colSpan}" class="${cls}"${padStyle}>${body}${action}</td></tr>`;
   },
@@ -912,7 +912,7 @@ Object.assign(App, {
     const icon = o.icon ? `<div class="empty-state-icon">${o.icon}</div>` : '';
     const desc = o.description ? `<p class="empty-state-desc">${this.docEsc(o.description)}</p>` : '';
     const action = o.actionLabel
-      ? `<button type="button" class="btn btn-primary empty-state-action" onclick="${o.action || ''}">${this.docEsc(o.actionLabel)}</button>`
+      ? `<button type="button" class="btn btn-primary empty-state-action"${o.action ? ` data-empty-action="${this.docEsc(o.action)}"` : ''}>${this.docEsc(o.actionLabel)}</button>`
       : '';
     return `<div class="empty-state"${pad}>${icon}<p>${text}</p>${desc}${action}</div>`;
   },
@@ -1263,10 +1263,12 @@ Object.assign(App, {
   },
 
   // 生成表格行操作列（编辑/删除链接，按权限显隐）
+  // editCall / deleteCall 形如 "App.editMaterial(id)" / "App.deleteMaterial(id)"，
+  // 委托层 data-edit-cmd / data-del-cmd 存原始调用串，点击时由全局委托执行。
   rowActions(module, editCall, deleteCall) {
     let html = '';
-    if (this.can(module, 'edit')) html += `<span class="action-link" onclick="${editCall}">${this.t('edit')}</span>`;
-    if (this.can(module, 'delete')) html += `<span class="action-link danger" onclick="${deleteCall}">${this.t('delete')}</span>`;
+    if (this.can(module, 'edit')) html += `<span class="action-link" data-edit-cmd="${this.docEsc(editCall)}">${this.t('edit')}</span>`;
+    if (this.can(module, 'delete')) html += `<span class="action-link danger" data-del-cmd="${this.docEsc(deleteCall)}">${this.t('delete')}</span>`;
     return html;
   },
 
@@ -1315,8 +1317,8 @@ Object.assign(App, {
       <div class="pu-matfilter">
         <label>${this.t('pageSize')}<select id="${ns}_batch_psz" onchange="App.matBatchPageSize('${ns}',this.value)">${psz}</select></label>
         <span class="pu-mu" id="${ns}_batch_pg"></span>
-        <span><button type="button" class="btn btn-outline btn-sm" onclick="App.matBatchPage('${ns}',-1)">‹</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="App.matBatchPage('${ns}',1)">›</button></span>
+        <span><button type="button" class="btn btn-outline btn-sm" data-mat-batch="${ns}" data-dir="-1">‹</button>
+        <button type="button" class="btn btn-outline btn-sm" data-mat-batch="${ns}" data-dir="1">›</button></span>
       </div>`,
       this.t('obd_batch_join', { n: 0 }), () => this.matBatchConfirm(ns), null, true);
     await this.matBatchFetch(ns);
@@ -1471,7 +1473,7 @@ Object.assign(App, {
       <div class="form-group" style="flex:1;max-width:400px;margin:0;margin-right:auto">
         <input id="${filterId}" type="text" placeholder="${this.t('quick_filter_ph')}" oninput="${filterOnInput}" style="width:100%">
       </div>
-      <button type="button" class="btn btn-outline btn-sm" onclick="App.clearTableFilter('${filterId}')" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+      <button type="button" class="btn btn-outline btn-sm" data-clear-filter="${this.docEsc(String(filterId))}" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
       ${dateHtml}
     </div>`;
   },
@@ -1726,7 +1728,7 @@ Object.assign(App, {
   // 折叠态按钮；行数不超过阈值时不渲染
   docLinesToggleHtml(scope, total) {
     if (!(total > this.DOC_LINES_LIMIT)) return '';
-    return `<button type="button" class="btn btn-outline btn-sm pu-more" data-doc-lines="${scope}" onclick="App.docLinesViewAll('${scope}')">${this.t('q_view_all_count', { n: total })}</button>`;
+    return `<button type="button" class="btn btn-outline btn-sm pu-more" data-doc-lines="${scope}" data-view-all="${this.docEsc(String(scope))}">${this.t('q_view_all_count', { n: total })}</button>`;
   },
 
   // 进入该模块的宽屏大卡（各模块注册的回调里统一设置 wide + dt=lines 并重渲染）

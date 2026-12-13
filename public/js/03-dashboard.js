@@ -34,7 +34,7 @@ Object.assign(App, {
       // 次要指标条只保留「钱」的三项，笔数与预警已上移到主卡，不再重复
       const miniItems = [
         ...(vp ? [
-          mini(this.t('dash_cost_variance'), this.fmtMoney(cv.total), cvSub + (cv.exceeded ? ' · ' + this.t('dash_cost_variance_alert', { pct: Math.round(cv.ratio * 1000) / 10 }) : ''), 'chart', (cv.exceeded ? 'dash-mini-warn' : '') + ' u-pointer', `onclick="App.showCostVariance()" title="${this.t('dash_cost_variance_desc')}" role="button" tabindex="0"`),
+          mini(this.t('dash_cost_variance'), this.fmtMoney(cv.total), cvSub + (cv.exceeded ? ' · ' + this.t('dash_cost_variance_alert', { pct: Math.round(cv.ratio * 1000) / 10 }) : ''), 'chart', (cv.exceeded ? 'dash-mini-warn' : '') + ' u-pointer', `data-act="showCostVariance" title="${this.t('dash_cost_variance_desc')}" role="button" tabindex="0"`),
           mini(this.t('dash_month_in'), this.fmtMoney(data.month_in_amount), this.t('dash_month_in_sub'), 'inbound', 'dash-mini-info'),
           mini(this.t('dash_month_out'), this.fmtMoney(data.month_out_amount), this.t('dash_month_out_sub'), 'outbound', 'dash-mini-warn2'),
         ] : []),
@@ -52,6 +52,14 @@ Object.assign(App, {
       const dc = document.getElementById('dashboard-content');
       dc.innerHTML = html;
       this.bindDashRows(dc);
+      if (!dc.dataset.actDelegated) {
+        dc.dataset.actDelegated = '1';
+        dc.addEventListener('click', e => {
+          const el = e.target.closest('[data-act]');
+          if (!el) return;
+          if (el.dataset.act === 'showCostVariance') App.showCostVariance();
+        });
+      }
       // 图表是增强层：即使脚本或画布异常，也不能让指标卡与风险清单一起消失
       await this.safeRenderCharts(data, vp);
     } catch (e) {

@@ -540,7 +540,7 @@ Object.assign(App, {
         ${ex ? `<div class="pu-line-d">
           <div class="pu-mu">${this.t('st_book_qty')} ${this.qtyCell(book)} · ${this.t('st_count_qty')} ${hasCount ? this.qtyCell(cnt) : '–'} · ${this.t('st_diff_qty')} ${diffHtml}</div>
           <div>${this.stLineStatusBadge(l.status)}${l.remarks ? ` · ${this.t('pu_remarks')}：${this.docEsc(l.remarks)}` : ''}</div>
-          ${(this._stDetail && this._stDetail.status === 'confirmed' && hasCount && this.can('stocktake', 'correct')) ? `<div class="u-mt-1_5"><button type="button" class="btn btn-outline btn-sm" onclick="App.stCorrectPrompt(${l.id})">${this.t('st_correct_line')}</button></div>` : ''}
+          ${(this._stDetail && this._stDetail.status === 'confirmed' && hasCount && this.can('stocktake', 'correct')) ? `<div class="u-mt-1_5"><button type="button" class="btn btn-outline btn-sm" data-act="stCorrectPrompt" data-id="${l.id}">${this.t('st_correct_line')}</button></div>` : ''}
         </div>` : ''}
       </li>`;
     }).join('') + '</ul>';
@@ -575,7 +575,7 @@ Object.assign(App, {
     const th = cols.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('') + (canCorrect ? '<th></th>' : '');
     const body = pageRows.map(r => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('')
       + (canCorrect
-        ? `<td class="text-center">${(r.count_qty !== null && r.count_qty !== undefined) ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.stCorrectPrompt(${r.id})">${this.t('st_correct_line')}</button>` : ''}</td>`
+        ? `<td class="text-center">${(r.count_qty !== null && r.count_qty !== undefined) ? `<button type="button" class="btn btn-outline btn-sm" data-act="stCorrectPrompt" data-id="${r.id}">${this.t('st_correct_line')}</button>` : ''}</td>`
         : '')
       + '</tr>').join('');
     const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
@@ -637,7 +637,7 @@ Object.assign(App, {
         ? 'pu-mu' : (r.adjQty > 0 ? 'num-pos' : 'num-neg');
       const [stTxt, stCls] = stMap[r.status];
       const hasHist = r.versions.length > 0;
-      return `<div class="st-adj-row${hasHist ? ' st-adj-row--openable' : ''}"${hasHist ? ' onclick="App.stAdjToggle(this)"' : ''}>
+      return `<div class="st-adj-row${hasHist ? ' st-adj-row--openable' : ''}"${hasHist ? ' data-act="stAdjToggle"' : ''}>
         <div class="st-adj-c-material"><span class="st-adj-caret" aria-hidden="true">▸</span><strong>${this.docEsc(l.code)}</strong><span class="st-adj-name pu-mu" title="${this.docEsc(l.material_name || '')}">${this.docEsc(l.material_name || '')}</span>${
           hasHist ? `<span class="st-adj-badge" title="${this.t('st_versions')} (${r.versions.length})">${r.versions.length}</span>` : ''
         }</div>
@@ -911,9 +911,9 @@ Object.assign(App, {
         <div class="form-group u-full"><label>${this.t('st_remark')}</label><input id="st_f_remarks" placeholder="${this.t('st_remark')}"></div>
       </div>
       <div class="st-load-tabs" id="st-new-tabs" role="tablist" aria-label="${this.t('st_new_scope')}">
-        <span class="st-load-tab active" role="tab" data-mode="all" onclick="App.switchStNewScope('all')">${this.t('st_scope_mode_all')}</span>
-        <span class="st-load-tab" role="tab" data-mode="category" onclick="App.switchStNewScope('category')">${this.t('st_scope_mode_category')}</span>
-        <span class="st-load-tab" role="tab" data-mode="specified" onclick="App.switchStNewScope('specified')">${this.t('st_scope_mode_specified')}</span>
+        <span class="st-load-tab active" role="tab" data-mode="all" data-act="switchStNewScope" data-scope="all">${this.t('st_scope_mode_all')}</span>
+        <span class="st-load-tab" role="tab" data-mode="category" data-act="switchStNewScope" data-scope="category">${this.t('st_scope_mode_category')}</span>
+        <span class="st-load-tab" role="tab" data-mode="specified" data-act="switchStNewScope" data-scope="specified">${this.t('st_scope_mode_specified')}</span>
       </div>
       <div id="st-new-panel" class="st-load-panel"></div>`,
       this.t('st_create_go'), () => this.createStocktake(), null, true, { fit: true });
@@ -1072,7 +1072,7 @@ Object.assign(App, {
         <td>${this.docEsc(this.stMatLineText(m))}</td>
         <td class="text-right">${m.book_qty === undefined ? '-' : this.fmtQty(m.book_qty)}</td>
         <td>${this.docEsc(m.unit || '') || '-'}</td>
-        <td class="text-center"><button type="button" class="btn btn-outline btn-sm" onclick="App.${removeFn}(${i})">${this.t('in_remove_row')}</button></td>
+        <td class="text-center"><button type="button" class="btn btn-outline btn-sm" data-act="removeRow" data-row="${i}" data-fn="${removeFn}">${this.t('in_remove_row')}</button></td>
       </tr>`;
     }).join('');
     return `<div class="table-wrap"><table class="st-new-mat-table"><thead><tr>
@@ -1184,7 +1184,7 @@ Object.assign(App, {
       `${d.stocktake_no} · ${this.t('st_scope')} ${this.stScopeLabel(d)}`, '',
       `<div id="st-edit-root" class="data-page">
         <div class="pu-edit-bar">
-          <span class="action-link" onclick="App.openStocktake('${this.docEsc(d.stocktake_no)}')">← ${this.t('st_back_detail')}</span>
+          <span class="action-link" data-act="openStocktake" data-doc="${this.docEsc(d.stocktake_no)}">← ${this.t('st_back_detail')}</span>
           ${this.stStatusBadge(d.status)}
         </div>
         <div class="pu-card">
@@ -1234,11 +1234,11 @@ Object.assign(App, {
     if (btnBox) {
       const btns = [];
       if (this.can('stocktake', 'manage')) {
-        btns.push(`<button class="btn btn-outline" onclick="App.openStocktakeAddLinesModal()">+ ${this.t('st_add_line')}</button>`);
-        btns.push(`<button class="btn btn-outline" onclick="App.saveStocktakeCounts()">${this.t('st_save_count')}</button>`);
+        btns.push(`<button class="btn btn-outline" data-act="openStocktakeAddLinesModal">+ ${this.t('st_add_line')}</button>`);
+        btns.push(`<button class="btn btn-outline" data-act="saveStocktakeCounts">${this.t('st_save_count')}</button>`);
       }
       if (this.can('stocktake', 'post')) {
-        btns.push(`<button class="btn btn-primary" onclick="App.stConfirmFromEdit()">${this.t('st_confirm')}</button>`);
+        btns.push(`<button class="btn btn-primary" data-act="stConfirmFromEdit">${this.t('st_confirm')}</button>`);
       }
       btnBox.innerHTML = isDraft
         ? (btns.join('') || `<div class="pu-empty u-m-0">${this.t('no_perm_msg')}</div>`)
@@ -1282,7 +1282,7 @@ Object.assign(App, {
         <td class="pu-edit-amt" id="st-diff-${l.id}">${this.stDiffCell(diff)}</td>
         <td class="text-center" id="st-lstatus-${l.id}">${this.stLineStatusBadge(l.status)}</td>
         <td>${this.docEsc(l.remarks || '')}</td>
-        <td class="text-center">${isDraft ? `<button type="button" class="pu-edit-del" onclick="App.removeStocktakeLine(${l.id})">${this.t('st_remove_line')}</button>` : ''}</td>
+        <td class="text-center">${isDraft ? `<button type="button" class="pu-edit-del" data-act="removeStocktakeLine" data-id="${l.id}">${this.t('st_remove_line')}</button>` : ''}</td>
       </tr>`;
     }).join('');
 
@@ -1563,7 +1563,7 @@ Object.assign(App, {
         <td class="text-right">${this.qtyCell(Number(l.book_qty) || 0)}</td>
         <td class="text-right"><input class="st-cf-count" id="st-cf-count-${l.id}" type="number" step="0.01" data-id="${l.id}" data-book="${l.book_qty}" value="${this.docEsc(l.count_qty)}" oninput="App.stCfDiffInput(${l.id}, this)"></td>
         <td class="text-right" id="st-cf-diff-${l.id}">${this.stDiffCell(Number(l.diff_qty) || 0)}</td>
-        <td class="text-center">${this.can('stocktake', 'correct') ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.stCorrectFromConfirm(${l.id}, this)">${this.t('st_correct_line')}</button>` : ''}</td>
+        <td class="text-center">${this.can('stocktake', 'correct') ? `<button type="button" class="btn btn-outline btn-sm" data-act="stCorrectFromConfirm" data-id="${l.id}">${this.t('st_correct_line')}</button>` : ''}</td>
       </tr>`).join('');
 
     const table = diffs.length

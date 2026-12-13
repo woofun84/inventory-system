@@ -5,9 +5,9 @@ Object.assign(App, {
   // ========== 物料档案 ==========
   async renderMaterials() {
     const addBtn = this.can('materials','create')
-      ? `<button class="btn btn-primary" onclick="App.editMaterial()">+ ${this.t('mat_add')}</button>
-         <button class="btn btn-outline" onclick="App.batchAddMaterials()">${this.t('mat_batch_add')}</button>
-         <button class="btn btn-outline" onclick="App.openMaterialImport()">${this.t('mat_batch_import')}</button>`
+      ? `<button class="btn btn-primary" data-act="editMaterial">+ ${this.t('mat_add')}</button>
+         <button class="btn btn-outline" data-act="batchAddMaterials">${this.t('mat_batch_add')}</button>
+         <button class="btn btn-outline" data-act="openMaterialImport">${this.t('mat_batch_import')}</button>`
       : '';
     const f = this._matFilters || (this._matFilters = { keyword: '', category: '', status: '', stock: '' });
     const catOpts = this.params.categories.map(c => `<option value="${this.matEsc(c.name)}"${c.name === f.category ? ' selected' : ''}>${this.matEsc(c.name)}</option>`).join('');
@@ -19,7 +19,7 @@ Object.assign(App, {
         <div class="pu-daterange"><label>${this.t('mat_status')}</label><select id="mat_status_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="active"${f.status === 'active' ? ' selected' : ''}>${this.t('mat_in_use')}</option><option value="停用"${f.status === '停用' ? ' selected' : ''}>${this.t('mat_stopped')}</option></select></div>
         <div class="pu-daterange"><label>${this.t('stock_status')}</label><select id="mat_stock_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="正常"${f.stock === '正常' ? ' selected' : ''}>${this.t('st_normal')}</option><option value="补货"${f.stock === '补货' ? ' selected' : ''}>${this.t('st_restock')}</option><option value="缺货"${f.stock === '缺货' ? ' selected' : ''}>${this.t('st_out')}</option></select></div>
         <span class="pu-filter-actions">
-          <button type="button" class="btn btn-outline btn-sm" onclick="App.clearMaterialsFilter()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="clearMaterialsFilter" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
         </span>
       </div>
       <div class="pu-head-actions">${addBtn}</div>
@@ -174,8 +174,8 @@ Object.assign(App, {
           <div class="ref-image-frame ref-image-frame--md" id="m_image_frame"></div>
           <div class="mat-image-actions">
             <div>
-              <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('m_image_file').click()">${this.t('mat_image_choose')}</button>
-              <button type="button" class="btn btn-outline btn-sm" id="m_image_remove" onclick="App.removeMaterialImage()">${this.t('mat_image_remove')}</button>
+              <button type="button" class="btn btn-outline btn-sm" data-act="pickImageFile">${this.t('mat_image_choose')}</button>
+              <button type="button" class="btn btn-outline btn-sm" id="m_image_remove" data-act="removeMaterialImage">${this.t('mat_image_remove')}</button>
             </div>
             <div class="mat-image-tip">${this.t('mat_image_tip')}</div>
             <div class="form-error" id="m_image_error"></div>
@@ -263,6 +263,12 @@ Object.assign(App, {
     this._matImage.currentUrl = '';
     this._matImage.previewUrl = '';
     this.renderMatImagePreview();
+  },
+
+  // 打开隐藏的 file input 选图片（原 onclick 是浏览器原生 API 调用）
+  pickImageFile() {
+    const f = document.getElementById('m_image_file');
+    if (f) f.click();
   },
 
   // 浏览器端压缩：长边 ≤800px、体积 ≤300KB（质量逐步下调，必要时再缩小尺寸）
@@ -365,7 +371,7 @@ Object.assign(App, {
     return `<div class="u-muted-xs-mb-10">${this.t('mat_batch_hint')}</div>
       <div id="mat-batch-summary" class="ui-note ui-note--danger u-hidden"></div>
       <div id="mat-batch-table-wrap">${this.matBatchTableHtml()}</div>
-      <div class="u-mt-10"><button type="button" class="btn btn-outline btn-sm" onclick="App.matBatchAddRow()">+ ${this.t('mat_batch_add_row')}</button></div>`;
+      <div class="u-mt-10"><button type="button" class="btn btn-outline btn-sm" data-act="matBatchAddRow">+ ${this.t('mat_batch_add_row')}</button></div>`;
   },
 
   matBatchTableHtml() {
@@ -390,7 +396,7 @@ Object.assign(App, {
       <td class="u-min-w-90"><input data-field="opening_qty" type="${numType(r.opening_qty)}" step="0.01" value="${this.matEsc(r.opening_qty)}" oninput="App.matBatchSet(${i},'opening_qty',this.value,this)"></td>
       ${ep ? `<td class="u-min-w-90"><input data-field="opening_price" type="${numType(r.opening_price)}" step="0.01" value="${this.matEsc(r.opening_price)}" oninput="App.matBatchSet(${i},'opening_price',this.value,this)"></td>` : ''}
       <td class="u-min-w-90"><input data-field="min_stock" type="${numType(r.min_stock)}" step="0.01" value="${this.matEsc(r.min_stock)}" oninput="App.matBatchSet(${i},'min_stock',this.value,this)"></td>
-      <td class="text-center"><button type="button" class="pu-edit-del" onclick="App.matBatchRemoveRow(${i})">${this.t('in_remove_row')}</button></td>
+      <td class="text-center"><button type="button" class="pu-edit-del" data-act="matBatchRemoveRow" data-row="${i}">${this.t('in_remove_row')}</button></td>
       <td id="mat-batch-err-${i}" class="u-danger-xs" style="min-width:150px;max-width:260px"></td>
     </tr>`).join('');
     return `<div class="table-wrap"><table class="pu-edit-lines"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
@@ -510,10 +516,10 @@ Object.assign(App, {
     let html = '';
     // 空输入时把「同上行」放首项：回车即可沿用，减少逐项键盘定位
     if (!key && prev) {
-      html += `<div class="mat-combo-item mat-combo-same" data-val="${this.matEsc(prev)}" onmousedown="event.preventDefault()" onclick="App.matComboPick(this)">${this.t('mat_combo_same_above', { v: this.matEsc(prev) })}</div>`;
+      html += `<div class="mat-combo-item mat-combo-same" data-val="${this.matEsc(prev)}" onmousedown="event.preventDefault()" data-act="matComboPick">${this.t('mat_combo_same_above', { v: this.matEsc(prev) })}</div>`;
     }
     html += opts.length
-      ? opts.map(a => `<div class="mat-combo-item" data-val="${this.matEsc(a)}" onmousedown="event.preventDefault()" onclick="App.matComboPick(this)">${this.matEsc(a)}</div>`).join('')
+      ? opts.map(a => `<div class="mat-combo-item" data-val="${this.matEsc(a)}" onmousedown="event.preventDefault()" data-act="matComboPick">${this.matEsc(a)}</div>`).join('')
       : `<div class="mat-combo-empty">${this.t('mat_combo_no_match')}</div>`;
     menu.innerHTML = html;
     menu.style.left = rect.left + 'px';
@@ -787,7 +793,7 @@ Object.assign(App, {
     const body = `<div class="u-muted-xs-mb-10">${this.t('mat_import_hint')}</div>
       <div class="u-flex-wrap-center" style="gap:10px;margin-bottom:12px">
         <input type="file" id="mat-import-file" accept=".csv,.xlsx,.xls,text/csv" onchange="App.matImportFilePicked(this)">
-        <button type="button" class="btn btn-outline btn-sm" onclick="App.downloadMaterialTemplate()">${this.t('mat_import_download_tpl')}</button>
+        <button type="button" class="btn btn-outline btn-sm" data-act="downloadMaterialTemplate">${this.t('mat_import_download_tpl')}</button>
       </div>
       <div id="mat-import-preview"></div>`;
     this.showModal(`<h3>${this.t('mat_import_title')}</h3>`, body, this.t('mat_import_confirm'),

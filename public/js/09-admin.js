@@ -4,7 +4,7 @@
 Object.assign(App, {
   // ========== 用户管理 ==========
   async renderUsers() {
-    const addBtn = this.can('users','create') ? `<button class="btn btn-primary" onclick="App.editUser()">+ ${this.t('user_add')}</button>` : '';
+    const addBtn = this.can('users','create') ? `<button class="btn btn-primary" data-act="editUser">+ ${this.t('user_add')}</button>` : '';
     const toolbar = this.renderTableToolbar('user_filter', 'App.onUsersFilter()', addBtn);
     this.setMain(this.pageWrap(this.icon('user', 'icon--title') + ' ' + this.t('user_title'), this.t('user_desc'), '', `<div id="users-content" class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="users-scroll"></div><div class="pu-pager" id="users-pager"></div></div>`));
     try {
@@ -44,11 +44,12 @@ Object.assign(App, {
         ? this.badgeHtml('badge-warning', this.t('user_locked_until').replace('{time}', this.lockUntilText(u.lock_remain)))
         : `<span class="u-muted">${this.t('user_normal')}</span>`;
       const unlock = (u.lock_remain > 0 && this.can('users', 'edit'))
-        ? `<span class="action-link" onclick="App.unlockUser(${u.id})">${this.t('user_unlock')}</span>` : '';
+        ? `<span class="action-link" data-act="unlockUser" data-id="${u.id}">${this.t('user_unlock')}</span>` : '';
       return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td>${this.roleLabel(u.role)}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', `App.editUser(${u.id})`, `App.deleteUser(${u.id})`)}</td></tr>`;
     }).join(''); }
     document.getElementById('users-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('users-pager').innerHTML = this.renderPager(tid, sorted.length);
+    App.bindActDelegation(document.getElementById('users-content'));
   },
 
   onUsersFilter() {

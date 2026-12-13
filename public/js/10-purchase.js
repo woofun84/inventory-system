@@ -1227,14 +1227,14 @@ Object.assign(App, {
     const canEdit = status === 'draft' ? this.can('purchase', 'manage') : this.can('purchase', 'modify');
     const actions = isNew
       ? `<div class="pu-edit-actions">
-           <button class="btn btn-outline" onclick="App.puBackToList()">${this.t('cancel')}</button>
-           <button class="btn btn-primary" onclick="App.puCreateOrder()">${this.t('pu_create_and_add')}</button>
+           <button class="btn btn-outline" data-act="puBackToList">${this.t('cancel')}</button>
+           <button class="btn btn-primary" data-act="puCreateOrder">${this.t('pu_create_and_add')}</button>
          </div>`
       : `<div class="pu-edit-actions">
-           ${canEdit ? `${(this._puEditLines || []).length ? '' : `<button class="btn btn-outline" onclick="App.puEditAddRow()">+ ${this.t('pu_add_line')}</button>`}
-           <button class="btn btn-outline" onclick="App.showPurchaseBatchPicker()">${this.t('obd_batch_add')}</button>
-           <button class="btn btn-outline" onclick="App.puSaveOrderDraft()">${this.t(status === 'draft' ? 'pu_save_draft' : 'save')}</button>` : ''}
-           ${status === 'draft' && this.can('purchase', 'post') ? `<button class="btn btn-primary" onclick="App.puConfirmOrder()">${this.t('pu_confirm_order')}</button>` : ''}
+           ${canEdit ? `${(this._puEditLines || []).length ? '' : `<button class="btn btn-outline" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button>`}
+           <button class="btn btn-outline" data-act="showPurchaseBatchPicker">${this.t('obd_batch_add')}</button>
+           <button class="btn btn-outline" data-act="puSaveOrderDraft">${this.t(status === 'draft' ? 'pu_save_draft' : 'save')}</button>` : ''}
+           ${status === 'draft' && this.can('purchase', 'post') ? `<button class="btn btn-primary" data-act="puConfirmOrder">${this.t('pu_confirm_order')}</button>` : ''}
          </div>`;
     const title = isNew ? this.t('pu_new_order')
       : (status === 'draft' ? this.t('pu_edit_order') : this.t('pu_modify_order')) + ' · ' + this.docEsc(po.po_no);
@@ -1242,7 +1242,7 @@ Object.assign(App, {
     this.setMain(this.pageWrap(this.icon(isNew ? 'plus' : 'edit', 'icon--title') + ' ' + title, desc, '', `
       <div class="data-page" id="pu-edit-root">
         <div class="pu-edit-bar">
-          <span class="action-link" onclick="App.puBackToList()">← ${this.t('pu_back_list')}</span>
+          <span class="action-link" data-act="puBackToList">← ${this.t('pu_back_list')}</span>
           ${badge}
         </div>
         <div class="pu-card">
@@ -1257,6 +1257,22 @@ Object.assign(App, {
       </div>`));
     this.puRenderEditForm();
     if (!isNew) this.puRenderEditLines();
+    // 编辑页根容器 click 委托
+    const editRoot = document.getElementById('pu-edit-root');
+    if (editRoot) editRoot.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      e.preventDefault();
+      switch (a.dataset.act) {
+        case 'puBackToList': App.puBackToList(); break;
+        case 'puCreateOrder': App.puCreateOrder(); break;
+        case 'puEditAddRow': App.puEditAddRow(); break;
+        case 'showPurchaseBatchPicker': App.showPurchaseBatchPicker(); break;
+        case 'puSaveOrderDraft': App.puSaveOrderDraft(); break;
+        case 'puConfirmOrder': App.puConfirmOrder(); break;
+        case 'puEditRemoveRow': App.puEditRemoveRow(Number(a.dataset.row)); break;
+      }
+    });
   },
 
   // 表头表单（新建与整单编辑共用）
@@ -1334,7 +1350,7 @@ Object.assign(App, {
     if (!lines.length) {
       tbody = this.emptyRow(colCount, `
         ${this.t('pu_no_lines')}
-        ${canEdit ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" onclick="App.puEditAddRow()">+ ${this.t('pu_add_line')}</button></div>` : ''}
+        ${canEdit ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
       `, { pad: 26 });
     } else {
       tbody = lines.map((l, i) => {
@@ -1351,7 +1367,7 @@ Object.assign(App, {
           <td class="u-min-w-140"><input value="${this.docEsc(l.remarks || '')}" oninput="App.puEditSet(${i},'remarks',this.value)"></td>
           <td class="pu-edit-amt">${recv > 0 ? this.fmtQty(recv) : '—'}</td>
           <td class="text-center">${canEdit && recv <= 0 && (status === 'draft' || lines.length > 1)
-            ? `<button type="button" class="pu-edit-del" onclick="App.puEditRemoveRow(${i})">${this.t('in_remove_row')}</button>` : ''}</td>
+            ? `<button type="button" class="pu-edit-del" data-act="puEditRemoveRow" data-row="${i}">${this.t('in_remove_row')}</button>` : ''}</td>
         </tr>`;
       }).join('');
     }

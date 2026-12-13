@@ -1218,7 +1218,7 @@ Object.assign(App, {
     const imageRow = imgUrl
       ? `<div class="ref-image q-card-image">
           <span class="ref-image-label">${this.t('mat_image')}</span>
-          <button type="button" class="ref-image-frame" title="${this.t('mat_image_enlarge')}" onclick="App.openImageLightbox(this.querySelector('img').src)">
+          <button type="button" class="ref-image-frame" title="${this.t('mat_image_enlarge')}" data-act="openImageLightbox">
             <img src="${imgUrl}" alt="${esc(m.name)}">
             <span class="ref-image-hint">${this.t('mat_image_hover')}</span>
           </button>

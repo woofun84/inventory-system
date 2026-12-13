@@ -297,6 +297,7 @@ const App = {
     this.initTableScrollHints();
     document.addEventListener('keydown', e => this.onClickableKeydown(e));
     this.initDrawerOverlayClick();
+    this.initGlobalClickDelegate();
   },
 
   // 小屏（≤1024px）详情抽屉：点击遮罩关闭详情。
@@ -316,6 +317,124 @@ const App = {
       if (insp.contains(e.target)) return; // 点在抽屉内部 → 不关闭
       split.classList.remove('open', 'wide', 'has-doc', 'doc-wide');
       split.querySelectorAll(':scope > .pu-insp').forEach(el => { el.hidden = true; el.innerHTML = ''; });
+    });
+  },
+
+  // 全局点击委托：统一接管 01-core.js / 02-ui-kit.js 模板层里的 onclick，
+  // 改为 data-act + data-xxx 参数的形式，避免 inline event handler 字符串。
+  // 已存在的 onkeydown / oninput / onchange 不动，仅覆盖 click。
+  initGlobalClickDelegate() {
+    document.addEventListener('click', (e) => {
+      const t = e.target;
+
+      // 1) sortTh 表头排序：data-sort-table + data-sort-key
+      const sortTh = t.closest('.sort-th[data-sort-table]');
+      if (sortTh) { App.onSort(sortTh.dataset.sortTable, sortTh.dataset.sortKey); return; }
+
+      // 2) 分页按钮（默认分支）：data-pg-target（绝对页）+ data-pg-table
+      const pgDef = t.closest('[data-pg-target][data-pg-table]');
+      if (pgDef) { App.onPage(pgDef.dataset.pgTable, Number(pgDef.dataset.pgTarget)); return; }
+
+      // 2b) 分页按钮（pgClick 分支，目前无模块使用但保留）：data-pg-click + data-pg-delta
+      const pgClick = t.closest('[data-pg-click][data-pg-delta]');
+      if (pgClick) { const fn = pgClick.dataset.pgClick; if (typeof App[fn] === 'function') App[fn](Number(pgClick.dataset.pgDelta)); return; }
+
+      // 3) 批量物料选择器翻页：data-mat-batch (ns) + data-dir (-1/1)
+      const matBatchPg = t.closest('[data-mat-batch][data-dir]');
+      if (matBatchPg) { App.matBatchPage(matBatchPg.dataset.matBatch, Number(matBatchPg.dataset.dir)); return; }
+
+      // 4) 清除筛选：data-clear-filter
+      const clearFilter = t.closest('[data-clear-filter]');
+      if (clearFilter) { App.clearTableFilter(clearFilter.dataset.clearFilter); return; }
+
+      // 5) 查看全部明细：data-view-all
+      const viewAll = t.closest('[data-view-all]');
+      if (viewAll) { App.docLinesViewAll(viewAll.dataset.viewAll); return; }
+
+      // 6) docInspShell tabOnClick 委托：从 data-tab-onclick-prefix 解析函数名
+      const tabOnset = t.closest('[data-tab-onset="true"][data-tab-key]');
+      if (tabOnset) {
+        const prefix = tabOnset.dataset.tabOnclickPrefix || '';
+        const m = prefix.match(/App\.(\w+)\($/);
+        if (m && typeof App[m[1]] === 'function') App[m[1]](tabOnset.dataset.tabKey);
+        return;
+      }
+
+      // 7) rowActions 行编辑/删除：data-edit-cmd / data-del-cmd（执行原始调用串）
+      const editCmd = t.closest('[data-edit-cmd]');
+      if (editCmd) { try { (0, eval)(editCmd.dataset.editCmd); } catch (_) {} return; }
+      const delCmd = t.closest('[data-del-cmd]');
+      if (delCmd) { try { (0, eval)(delCmd.dataset.delCmd); } catch (_) {} return; }
+
+      // 8) emptyState/emptyRow 空态按钮：data-empty-action
+      const emptyAction = t.closest('[data-empty-action]');
+      if (emptyAction) { try { (0, eval)(emptyAction.dataset.emptyAction); } catch (_) {} return; }
+
+      // 9) 通用 data-act：App[act](args)，参数从 data-xxx 读
+      const actEl = t.closest('[data-act]');
+      if (actEl) {
+        const act = actEl.dataset.act;
+        if (typeof App[act] !== 'function') return;
+        const ds = actEl.dataset;
+        switch (act) {
+          case 'toggleLang':
+          case 'toggleTheme':
+          case 'openSidebar':
+          case 'closeSidebar':
+          case 'logout':
+          case 'crossLinkBack':
+          case 'showCostVariance':
+            App[act](); break;
+          case 'gotoLogin':
+            App.gotoLogin(ds.gotoLoginReason || ''); break;
+          case 'gotoPage':
+            App.gotoPage(ds.gotoPage || ''); break;
+          case 'showChangePwdModal':
+            App.showChangePwdModal(ds.pwdForce === 'true'); break;
+          case 'relDocJump':
+            try { (0, eval)(ds.jumpCmd); } catch (_) {} break;
+          case 'openImageLightbox': {
+            const img = actEl.querySelector && actEl.querySelector('img');
+            App.openImageLightbox(img ? img.src : '');
+            break;
+          }
+          case 'editMaterial':
+            App.editMaterial(); break;
+          case 'pickImageFile':
+            App.pickImageFile(); break;
+          case 'matBatchRemoveRow':
+            App.matBatchRemoveRow(Number(ds.row)); break;
+          // stocktake 模块
+          case 'stCorrectPrompt':
+            App.stCorrectPrompt(Number(ds.id)); break;
+          case 'removeStocktakeLine':
+            App.removeStocktakeLine(Number(ds.id)); break;
+          case 'stCorrectFromConfirm':
+            App.stCorrectFromConfirm(Number(ds.id), actEl); break;
+          case 'switchStNewScope':
+            App.switchStNewScope(ds.scope); break;
+          case 'openStocktake':
+            App.openStocktake(ds.doc); break;
+          case 'removeRow':
+            App[ds.fn](Number(ds.row)); break;
+          case 'openStocktakeAddLinesModal':
+          case 'saveStocktakeCounts':
+          case 'stConfirmFromEdit':
+            App[act](); break;
+          // audit 模块
+          case 'auditQuickRange':
+            App.auditQuickRange(Number(ds.days)); break;
+          case 'showAuditDetail':
+            App.showAuditDetail(Number(ds.id)); break;
+          case 'resetAuditFilter':
+          case 'confirmPruneAuditLogs':
+          case 'confirmClearAuditLogs':
+            App[act](); break;
+          default:
+            App[act](actEl);
+        }
+        return;
+      }
     });
   },
 
@@ -905,8 +1024,8 @@ const App = {
 
   renderToolbar() {
     return `<div class="toolbar">
-      <button id="hdr-lang-btn" class="tool-btn tool-btn-sm" onclick="App.toggleLang()" title="${this.t('hdr_lang_tip')}">${this.lang === 'zh' ? 'EN' : '中文'}</button>
-      <button id="hdr-theme-btn" class="tool-btn" onclick="App.toggleTheme()" title="${this.t('hdr_theme_tip')}" aria-label="${this.t('hdr_theme_tip')}">${this.icon(this.theme === 'light' ? 'moon' : 'sun', 'icon--tool')}</button>
+      <button id="hdr-lang-btn" class="tool-btn tool-btn-sm" data-act="toggleLang" title="${this.t('hdr_lang_tip')}">${this.lang === 'zh' ? 'EN' : '中文'}</button>
+      <button id="hdr-theme-btn" class="tool-btn" data-act="toggleTheme" title="${this.t('hdr_theme_tip')}" aria-label="${this.t('hdr_theme_tip')}">${this.icon(this.theme === 'light' ? 'moon' : 'sun', 'icon--tool')}</button>
     </div>`;
   },
 
@@ -917,7 +1036,7 @@ const App = {
       this.t('kicked_desc'), '',
       `<div class="data-page">
         <div class="pu-empty">${this.docEsc(this.t('kicked_msg'))}</div>
-        <div class="u-mt-2"><button type="button" class="btn btn-primary" onclick="App.gotoLogin('kicked')">${this.t('kicked_relogin')}</button></div>
+        <div class="u-mt-2"><button type="button" class="btn btn-primary" data-act="gotoLogin" data-goto-login-reason="kicked">${this.t('kicked_relogin')}</button></div>
       </div>`));
   },
 
@@ -1114,7 +1233,7 @@ const App = {
       html += `<div class="nav-section-label">${s.section}</div>`;
       visibleItems.forEach(item => {
         const active = this.currentPage === item.key;
-        html += `<button type="button" class="nav-item ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} onclick="App.gotoPage('${item.key}')"><span class="nav-icon">${this.icon(item.icon, 'icon--nav')}</span><span>${item.label}</span></button>`;
+        html += `<button type="button" class="nav-item ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} data-act="gotoPage" data-goto-page="${this.docEsc(String(item.key))}"><span class="nav-icon">${this.icon(item.icon, 'icon--nav')}</span><span>${item.label}</span></button>`;
       });
     });
     html += '</div>';
@@ -1129,8 +1248,8 @@ const App = {
           <span class="sidebar-user-name">${displayName}</span>
           <span class="sidebar-user-role">${roleLabel}</span>
         </div>
-        <button class="tool-btn tool-btn-sm" onclick="App.showChangePwdModal(false)" title="${this.t('change_password')}" aria-label="${this.t('change_password')}">${this.icon('key', 'icon--tool')}</button>
-        <button class="tool-btn tool-btn-sm" onclick="App.logout()" title="${this.t('hdr_logout_tip')}" aria-label="${this.t('hdr_logout_tip')}">${this.icon('logout', 'icon--tool')}</button>
+        <button class="tool-btn tool-btn-sm" data-act="showChangePwdModal" data-pwd-force="false" title="${this.t('change_password')}" aria-label="${this.t('change_password')}">${this.icon('key', 'icon--tool')}</button>
+        <button class="tool-btn tool-btn-sm" data-act="logout" title="${this.t('hdr_logout_tip')}" aria-label="${this.t('hdr_logout_tip')}">${this.icon('logout', 'icon--tool')}</button>
       </div>`;
     }
     html += '</div>';
@@ -1146,7 +1265,7 @@ const App = {
     this._pagePristine = null;
     // 页面整体重渲染时收起即时搜索浮层，避免固定定位面板残留到新页面
     if (this.msClose) this.msClose();
-    document.getElementById('app').innerHTML = `<div class="layout">${this.renderSidebar()}<div class="sidebar-overlay" onclick="App.closeSidebar()"></div><div class="main">${html}</div></div>`;
+    document.getElementById('app').innerHTML = `<div class="layout">${this.renderSidebar()}<div class="sidebar-overlay" data-act="closeSidebar"></div><div class="main">${html}</div></div>`;
     this.scheduleTableScrollHints();
   },
 
@@ -1217,18 +1336,18 @@ const App = {
   // 只读属性 + 统一 Enter/Space 委托，避免逐个模块改模板时漏掉动态渲染的列表。
   enhanceClickables() {
     document.querySelectorAll(
-      '.action-link:not([role]), .q-search-item:not([role]), .metric-card[onclick]:not([role])'
+      '.action-link:not([role]), .q-search-item:not([role]), .metric-card[onclick]:not([role]), .metric-card[data-act]:not([role])'
     ).forEach(el => {
       el.setAttribute('role', 'button');
       el.setAttribute('tabindex', '0');
     });
   },
 
-  // Enter / Space 触发带 onclick 的自定义“按钮”；不干扰输入框与已有键盘处理的表格行
+  // Enter / Space 触发带 onclick 或 data-act 的自定义“按钮”；不干扰输入框与已有键盘处理的表格行
   onClickableKeydown(e) {
     if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
     const el = e.target;
-    if (!el || !el.matches || !el.matches('[role="button"][onclick]')) return;
+    if (!el || !el.matches || !el.matches('[role="button"][onclick], [role="button"][data-act]')) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
     e.preventDefault();
     el.click();
@@ -1257,7 +1376,7 @@ const App = {
   pageWrap(title, desc, headerRight, bodyHtml) {
     const tools = this.renderToolbar();
     const right = (headerRight || '') + tools;
-    return `<div class="page-header-row"><div class="page-heading"><button type="button" class="nav-toggle" onclick="App.openSidebar()" aria-label="${this.t('nav_menu')}" title="${this.t('nav_menu')}">${this.icon('menu', 'icon--tool')}</button><div class="page-heading-text"><div class="page-title">${title}</div>${desc ? `<div class="page-desc">${desc}</div>` : ''}</div></div><div>${right}</div></div><div class="page-body">${bodyHtml}</div>`;
+    return `<div class="page-header-row"><div class="page-heading"><button type="button" class="nav-toggle" data-act="openSidebar" aria-label="${this.t('nav_menu')}" title="${this.t('nav_menu')}">${this.icon('menu', 'icon--tool')}</button><div class="page-heading-text"><div class="page-title">${title}</div>${desc ? `<div class="page-desc">${desc}</div>` : ''}</div></div><div>${right}</div></div><div class="page-body">${bodyHtml}</div>`;
   },
 
   async api(url, method = 'GET', body = null) {
@@ -1465,7 +1584,7 @@ const App = {
   crossLinkBackBtn(kind, docNo) {
     const b = this._linkBack;
     if (!b || b.toKind !== kind || b.toDoc !== docNo) return '';
-    return `<button type="button" class="btn btn-outline btn-sm pu-mback" onclick="App.crossLinkBack()">← ${this.t('doc_back_to_source', { doc: this.docEsc(b.fromDoc) })}</button>`;
+    return `<button type="button" class="btn btn-outline btn-sm pu-mback" data-act="crossLinkBack">← ${this.t('doc_back_to_source', { doc: this.docEsc(b.fromDoc) })}</button>`;
   },
   // crossLinkBackBtn 的点击处理：清除跳转记忆 → 回跳到来源单据详情。
   crossLinkBack() {

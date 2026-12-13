@@ -549,7 +549,7 @@ Object.assign(App, {
     this.setMain(this.pageWrap(this.icon('plus', 'icon--title') + ' ' + pageTitle, this.t('ibd_create_hint'), '',
       `<div class="data-page" id="ib-new-root">
         <div class="pu-edit-bar">
-          <span class="action-link" onclick="App.backToInboundList()">← ${this.t('ibd_back_list')}</span>
+          <span class="action-link" data-act="backToInboundList">← ${this.t('ibd_back_list')}</span>
           ${this.ibdStatusBadge('draft')}
         </div>
         <div class="pu-card">
@@ -569,11 +569,22 @@ Object.assign(App, {
         <div id="ib-preload"></div>
         <div class="form-note ib-create-hint" id="ib_create_hint">${this.t('ibd_create_gate_hint')}</div>
         <div class="pu-edit-actions">
-          <button class="btn btn-outline" onclick="App.backToInboundList()">${this.t('cancel')}</button>
-          <button class="btn btn-primary" onclick="App.createInboundDoc()">${this.t('pu_create_and_add')}</button>
+          <button class="btn btn-outline" data-act="backToInboundList">${this.t('cancel')}</button>
+          <button class="btn btn-primary" data-act="createInboundDoc">${this.t('pu_create_and_add')}</button>
         </div>
       </div>`));
     this.ibOnTypeChange();
+    // 新建页根容器 click 委托
+    const newRoot = document.getElementById('ib-new-root');
+    if (newRoot) newRoot.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      e.preventDefault();
+      switch (a.dataset.act) {
+        case 'backToInboundList': App.backToInboundList(); break;
+        case 'createInboundDoc': App.createInboundDoc(); break;
+      }
+    });
   },
 
   // 空内容门槛的就地提示：把「为什么没建单」贴在按钮上方，而不是弹到屏幕右上角。
@@ -1262,7 +1273,7 @@ Object.assign(App, {
     const jump = o.onClick || `App.crossDocJump('${o.target}','${this.docEsc(o.doc.doc_no)}','${o.fromKind}','${this.docEsc(o.fromDoc)}')`;
     return `<div class="rel-item${voided ? ' rel-item-voided' : ''}">
       <div class="rel-line">
-        <button type="button" class="pu-lk rel-no" onclick="${jump.replace(/"/g, '&quot;')}">${this.docEsc(o.doc.doc_no)}</button>
+        <button type="button" class="pu-lk rel-no" data-act="relDocJump" data-jump-cmd="${jump.replace(/"/g, '&quot;')}">${this.docEsc(o.doc.doc_no)}</button>
         <span class="rel-cell rel-date">${this.docEsc(this.fmtDocDate(o.doc.date, o.doc.created_at, o.doc.confirmed_at) || '–')}</span>
         <span class="rel-cell rel-type">${this.docEsc(o.typeLabel || '')}</span>
         <span class="rel-cell rel-status">${o.statusBadge || ''}</span>
@@ -1684,7 +1695,7 @@ Object.assign(App, {
       `${this.t(isCorr ? 'ibd_corr_title' : (isReturn ? 'ibd_edit_title_return' : 'ibd_edit_title'))} · ${typeLabel}`, '',
       `<div id="ib-edit-root" class="data-page">
         <div class="pu-edit-bar">
-          <span class="action-link" data-doc="${this.docEsc(backNo)}" onclick="App.backToInboundDetail(this.dataset.doc)">← ${this.t('ibd_back_detail')}</span>
+          <span class="action-link" data-doc="${this.docEsc(backNo)}" data-act="backToInboundDetail">← ${this.t('ibd_back_detail')}</span>
           ${this.ibdStatusBadge(detail.status)}
         </div>
         <div class="pu-card">
@@ -1699,6 +1710,23 @@ Object.assign(App, {
       </div>`));
 
     this.renderInboundEdit();
+    // 编辑页根容器 click 委托
+    const editRoot = document.getElementById('ib-edit-root');
+    if (editRoot) editRoot.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      e.preventDefault();
+      switch (a.dataset.act) {
+        case 'backToInboundDetail': App.backToInboundDetail(a.dataset.doc); break;
+        case 'showInboundBatchPicker': App.showInboundBatchPicker(); break;
+        case 'saveInboundDraft': App.saveInboundDraft(); break;
+        case 'confirmCorrectionDoc': App.confirmCorrectionDoc(); break;
+        case 'addInboundEditRow': App.addInboundEditRow(); break;
+        case 'confirmInboundDocFromEdit': App.confirmInboundDocFromEdit(); break;
+        case 'removeInboundEditRow': App.removeInboundEditRow(Number(a.dataset.row)); break;
+        case 'loadInboundCorrectionPending': App.loadInboundCorrectionPending(); break;
+      }
+    });
   },
 
   // 编辑页数据加载：写回 _ibDetail / _ibSupplierList 等模块态，调用方据此渲染。
@@ -1907,19 +1935,19 @@ Object.assign(App, {
     if (btnBox) {
       // 批量添加只给「零星入库」草稿（含更正草稿）：采购入库的物料必须从来源采购行选、关联退货档来源行锁定，均不适用
       const batchBtn = (!linked && d.txn_type === '零星入库')
-        ? `<button class="btn btn-outline" onclick="App.showInboundBatchPicker()">${this.t('obd_batch_add')}</button>` : '';
+        ? `<button class="btn btn-outline" data-act="showInboundBatchPicker">${this.t('obd_batch_add')}</button>` : '';
       if (this._ibCorrection) {
-        btnBox.innerHTML = `<button class="btn btn-outline" onclick="App.addInboundEditRow()">+ ${this.t('ibd_add_line')}</button>
+        btnBox.innerHTML = `<button class="btn btn-outline" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button>
            ${batchBtn}
-           <button class="btn btn-outline" onclick="App.saveInboundDraft()">${this.t('ibd_corr_save')}</button>
-           <button class="btn btn-primary" onclick="App.confirmCorrectionDoc()">${this.t('ibd_corr_confirm')}</button>`;
+           <button class="btn btn-outline" data-act="saveInboundDraft">${this.t('ibd_corr_save')}</button>
+           <button class="btn btn-primary" data-act="confirmCorrectionDoc">${this.t('ibd_corr_confirm')}</button>`;
       } else {
         const editPermMod = isReturn ? 'returns' : 'inbound';
         btnBox.innerHTML = isDraft
-          ? `${(linked || (this._ibEditLines || []).length) ? '' : `<button class="btn btn-outline" onclick="App.addInboundEditRow()">+ ${this.t('ibd_add_line')}</button>`}
+          ? `${(linked || (this._ibEditLines || []).length) ? '' : `<button class="btn btn-outline" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button>`}
              ${batchBtn}
-             ${this.can(editPermMod, 'manage') ? `<button class="btn btn-outline" onclick="App.saveInboundDraft()">${this.t('ibd_save_draft')}</button>` : ''}
-             ${this.can(editPermMod, 'post') ? `<button class="btn btn-primary" onclick="App.confirmInboundDocFromEdit()">${this.t(isReturn ? 'ibd_confirm_return' : 'ibd_confirm')}</button>` : ''}`
+             ${this.can(editPermMod, 'manage') ? `<button class="btn btn-outline" data-act="saveInboundDraft">${this.t('ibd_save_draft')}</button>` : ''}
+             ${this.can(editPermMod, 'post') ? `<button class="btn btn-primary" data-act="confirmInboundDocFromEdit">${this.t(isReturn ? 'ibd_confirm_return' : 'ibd_confirm')}</button>` : ''}`
           : '';
       }
     }
@@ -2063,7 +2091,7 @@ Object.assign(App, {
           <td class="u-min-w-140"><input value="${this.docEsc(l.remarks || '')}" oninput="App.ibEditSet(${i},'remarks',this.value)"></td>
           ${r.corrUnrecCell}
           <td class="pu-edit-amt u-fs-xs${r.availCls ? ' ' + r.availCls : ''}"${(r.availTitle || corrRefTip) ? ` title="${this.docEsc(corrRefTip ? this.t('ibd_corr_current_qty_title') : r.availTitle)}"` : ''}>${r.availText}</td>
-          <td class="text-center"><button type="button" class="pu-edit-del" onclick="App.removeInboundEditRow(${i})">${this.t('in_remove_row')}</button></td>
+          <td class="text-center"><button type="button" class="pu-edit-del" data-act="removeInboundEditRow" data-row="${i}">${this.t('in_remove_row')}</button></td>
         </tr>`;
   },
 
@@ -2114,7 +2142,7 @@ Object.assign(App, {
       tbody = this.emptyRow(colCount, `
         ${this.t('ibd_no_lines')}
         ${isCorr ? `<div class="u-warning-mt-2">${this.t('ibd_corr_void_only_hint')}</div>` : ''}
-        ${isDraft && !linked ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" onclick="App.addInboundEditRow()">+ ${this.t('ibd_add_line')}</button></div>` : ''}
+        ${isDraft && !linked ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button></div>` : ''}
       `, { pad: 26 });
     } else {
       tbody = lines.map((l, i) =>
@@ -2140,7 +2168,7 @@ Object.assign(App, {
           filterHtml = `<div class="pu-matfilter">
             <span class="pu-msearch-host"><input id="ib_ol_kw" type="search" value="" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.ibOlKwInput(this)" onfocus="App.ibOlMsOpen(this)" onblur="App.msBlur()" onkeydown="App.msKey(event)" oncompositionstart="App.msCompositionStart()" oncompositionend="App.msCompositionEnd(this)"></span>
             <span class="pu-mu" id="ib_ol_cnt">${pending.length}</span>
-            ${isCorr ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.loadInboundCorrectionPending()">${this.t('ibd_corr_load_pending')}</button>` : ''}
+            ${isCorr ? `<button type="button" class="btn btn-outline btn-sm" data-act="loadInboundCorrectionPending">${this.t('ibd_corr_load_pending')}</button>` : ''}
           </div>`;
         } else {
           const cats = [...new Set(mats.map(m => m.category).filter(Boolean))].sort();
@@ -2150,7 +2178,7 @@ Object.assign(App, {
             <label>${this.t('mat_category')}<select id="ib_mat_cat">${catOpts}</select></label>
             <span class="pu-msearch-host"><input id="ib_mat_kw" type="search" value="${this.docEsc(this._ibMatKw || '')}" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.ibMatKwInput(this)" onfocus="App.ibMsOpen(this)" onblur="App.msBlur()" onkeydown="App.msKey(event)" oncompositionstart="App.msCompositionStart()" oncompositionend="App.msCompositionEnd(this)"></span>
             <span class="pu-mu" id="ib_mat_cnt">${this.ibMatFiltered().length} / ${mats.length}</span>
-            ${isCorr ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.loadInboundCorrectionPending()">${this.t('ibd_corr_load_pending')}</button>` : ''}
+            ${isCorr ? `<button type="button" class="btn btn-outline btn-sm" data-act="loadInboundCorrectionPending">${this.t('ibd_corr_load_pending')}</button>` : ''}
           </div>`;
         }
       }

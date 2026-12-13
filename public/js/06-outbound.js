@@ -551,14 +551,33 @@ Object.assign(App, {
       icon: 'plus',
       title: pageTitle,
       desc: this._obNoOrigin ? this.t('ret_no_origin_hint') : this.t('obd_create_hint'),
-      backHtml: `<span class="action-link" onclick="App.backToOutboundList()">← ${this.t('obd_back_list')}</span>`,
+      backHtml: `<span class="action-link" data-act="backToOutboundList">← ${this.t('obd_back_list')}</span>`,
       badge: this.obdStatusBadge('draft'),
       formHtml,
       extraHtml: '<div id="ob-preload"></div>',
-      actions: `<button class="btn btn-outline" onclick="App.backToOutboundList()">${this.t('cancel')}</button>
-          <button class="btn btn-primary" onclick="App.createOutboundDoc()">${this.t('pu_create_and_add')}</button>`
+      actions: `<button class="btn btn-outline" data-act="backToOutboundList">${this.t('cancel')}</button>
+          <button class="btn btn-primary" data-act="createOutboundDoc">${this.t('pu_create_and_add')}</button>`
     });
     if (preset && originDocNo && !this._obNoOrigin) this.obLoadOriginPreview();
+    // 根容器 click 委托（新建/编辑页共用 outbound-content）
+    const root = document.getElementById('outbound-content');
+    if (root) root.addEventListener('click', this._obRootActHandler || (this._obRootActHandler = (e) => {
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      e.preventDefault();
+      switch (a.dataset.act) {
+        case 'backToOutboundList': App.backToOutboundList(); break;
+        case 'createOutboundDoc': App.createOutboundDoc(); break;
+        case 'backToOutboundDetail': App.backToOutboundDetail(a.dataset.doc); break;
+        case 'addOutboundEditRow': App.addOutboundEditRow(); break;
+        case 'showOutboundBatchPicker': App.showOutboundBatchPicker(); break;
+        case 'saveOutboundDraft': App.saveOutboundDraft(); break;
+        case 'confirmOutboundCorrection': App.confirmOutboundCorrection(); break;
+        case 'fillOutboundOriginLines': App.fillOutboundOriginLines(); break;
+        case 'confirmOutboundDocFromEdit': App.confirmOutboundDocFromEdit(); break;
+        case 'removeOutboundEditRow': App.removeOutboundEditRow(Number(a.dataset.row)); break;
+      }
+    }));
   },
 
   // 退库建单/切原单：去向、领用人自动带出（不覆盖用户手改过的值）
@@ -1301,12 +1320,31 @@ Object.assign(App, {
       icon: 'edit',
       title: this.docEsc(isCorr ? this._obCorrection.original_doc_no : detail.doc_no),
       desc: `${this.t(isCorr ? 'ibd_corr_title' : (this._obIsReturn ? 'obd_edit_title_return' : 'obd_edit_title'))} · ${this.obTypeLabel(detail.txn_type)}`,
-      backHtml: `<span class="action-link" data-doc="${this.docEsc(backNo)}" onclick="App.backToOutboundDetail(this.dataset.doc)">← ${this.t('obd_back_detail')}</span>`,
+      backHtml: `<span class="action-link" data-doc="${this.docEsc(backNo)}" data-act="backToOutboundDetail">← ${this.t('obd_back_detail')}</span>`,
       badge: this.obdStatusBadge(detail.status),
       showLines: true,
       linesTitleKey: isCorr ? 'ibd_corr_section_lines' : (this._obIsReturn ? 'obd_section_lines_return' : 'obd_tab_lines')
     });
     this.renderOutboundEdit();
+    // 根容器 click 委托（与新建页同根容器，每次重绘需要重新绑定）
+    const root = document.getElementById('outbound-content');
+    if (root) root.addEventListener('click', this._obRootActHandler || (this._obRootActHandler = (e) => {
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      e.preventDefault();
+      switch (a.dataset.act) {
+        case 'backToOutboundList': App.backToOutboundList(); break;
+        case 'createOutboundDoc': App.createOutboundDoc(); break;
+        case 'backToOutboundDetail': App.backToOutboundDetail(a.dataset.doc); break;
+        case 'addOutboundEditRow': App.addOutboundEditRow(); break;
+        case 'showOutboundBatchPicker': App.showOutboundBatchPicker(); break;
+        case 'saveOutboundDraft': App.saveOutboundDraft(); break;
+        case 'confirmOutboundCorrection': App.confirmOutboundCorrection(); break;
+        case 'fillOutboundOriginLines': App.fillOutboundOriginLines(); break;
+        case 'confirmOutboundDocFromEdit': App.confirmOutboundDocFromEdit(); break;
+        case 'removeOutboundEditRow': App.removeOutboundEditRow(Number(a.dataset.row)); break;
+      }
+    }));
   },
 
   // ========== 2C：领料退库的原出库单关联 ==========
@@ -1421,21 +1459,21 @@ Object.assign(App, {
       let btns = '';
       if (isDraft) {
         if (this._obCorrection) {
-          if (!(this._obEditLines || []).length) btns += `<button class="btn btn-outline" onclick="App.addOutboundEditRow()">+ ${this.t('obd_add_line')}</button>`;
-          btns += `<button class="btn btn-outline" onclick="App.showOutboundBatchPicker()">${this.t('obd_batch_add')}</button>`;
-          btns += `<button class="btn btn-outline" onclick="App.saveOutboundDraft()">${this.t('ibd_corr_save')}</button>`;
-          btns += `<button class="btn btn-primary" onclick="App.confirmOutboundCorrection()">${this.t('ibd_corr_confirm')}</button>`;
+          if (!(this._obEditLines || []).length) btns += `<button class="btn btn-outline" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>`;
+          btns += `<button class="btn btn-outline" data-act="showOutboundBatchPicker">${this.t('obd_batch_add')}</button>`;
+          btns += `<button class="btn btn-outline" data-act="saveOutboundDraft">${this.t('ibd_corr_save')}</button>`;
+          btns += `<button class="btn btn-primary" data-act="confirmOutboundCorrection">${this.t('ibd_corr_confirm')}</button>`;
         } else {
           if (this._obIsReturn && !this._obNoOrigin) {
-            btns += `<button class="btn btn-outline" onclick="App.fillOutboundOriginLines()">${this.t('ret_fill_origin')}</button>`;
+            btns += `<button class="btn btn-outline" data-act="fillOutboundOriginLines">${this.t('ret_fill_origin')}</button>`;
           } else {
             // 有明细时只留上方物料搜索框（选中即加行），避免「加空行」与「搜物料加行」两个入口并存
-            if (!(this._obEditLines || []).length) btns += `<button class="btn btn-outline" onclick="App.addOutboundEditRow()">+ ${this.t('obd_add_line')}</button>`;
-            btns += `<button class="btn btn-outline" onclick="App.showOutboundBatchPicker()">${this.t('obd_batch_add')}</button>`;
+            if (!(this._obEditLines || []).length) btns += `<button class="btn btn-outline" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>`;
+            btns += `<button class="btn btn-outline" data-act="showOutboundBatchPicker">${this.t('obd_batch_add')}</button>`;
           }
-          btns += `<button class="btn btn-outline" onclick="App.saveOutboundDraft()">${this.t('obd_save_draft')}</button>`;
+          btns += `<button class="btn btn-outline" data-act="saveOutboundDraft">${this.t('obd_save_draft')}</button>`;
           const editPermMod = this._obIsReturn ? 'returns' : 'outbound';
-          if (this.can(editPermMod, 'post')) btns += `<button class="btn btn-primary" onclick="App.confirmOutboundDocFromEdit()">${this.t(this._obIsReturn ? 'obd_confirm_return' : 'obd_confirm')}</button>`;
+          if (this.can(editPermMod, 'post')) btns += `<button class="btn btn-primary" data-act="confirmOutboundDocFromEdit">${this.t(this._obIsReturn ? 'obd_confirm_return' : 'obd_confirm')}</button>`;
         }
       }
       btnBox.innerHTML = btns;
@@ -1478,7 +1516,7 @@ Object.assign(App, {
       tbody = this.emptyRow(headers.length, `
         ${this.t('obd_no_lines')}
         ${this._obCorrection ? `<div class="u-warning-mt-2">${this.t('ibd_corr_void_only_hint')}</div>` : ''}
-        <div class="u-mt-10">${isDraft ? `<button class="btn btn-primary btn-sm" onclick="App.addOutboundEditRow()">+ ${this.t('obd_add_line')}</button>` : ''}</div>
+        <div class="u-mt-10">${isDraft ? `<button class="btn btn-primary btn-sm" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>` : ''}</div>
       `, { pad: 26 });
     } else {
       tbody = lines.map((l, i) => {
@@ -1511,7 +1549,7 @@ Object.assign(App, {
           const minAttr = corrReturn ? 'min="0"' : 'min="0.01"';
           const qtyInput = `<div class="pu-qty-wrap"><input type="number" step="0.01" ${minAttr}${maxAttr} class="ob-edit-qty" data-idx="${i}" value="${l.qty || ''}" oninput="App.onOutEditQtyInput(${i}, this)" onpaste="App.qtyPaste(event)">${l.material_unit ? `<span class="pu-qty-unit">${this.docEsc(l.material_unit)}</span>` : ''}</div>`;
           const remarksInput = `<input data-idx="${i}" value="${this.docEsc(l.remarks || '')}" oninput="App._obEditLines[${i}].remarks=this.value">`;
-          const delBtn = `<button type="button" class="pu-edit-del" onclick="App.removeOutboundEditRow(${i})">${this.t('in_remove_row')}</button>`;
+          const delBtn = `<button type="button" class="pu-edit-del" data-act="removeOutboundEditRow" data-row="${i}">${this.t('in_remove_row')}</button>`;
           return `<tr>
             <td class="u-min-w-220">${codeCell}</td>
             <td class="u-min-w-110">${qtyInput}<div class="line-error-tip" data-ob-qty-tip="${i}"></div></td>

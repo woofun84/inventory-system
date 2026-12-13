@@ -6,7 +6,7 @@
 Object.assign(App, {
   // ========== 供应商档案 ==========
   async renderSuppliers() {
-    const addBtn = this.can('suppliers','create') ? `<button class="btn btn-primary" onclick="App.editSupplier()">+ ${this.t('sup_add')}</button>` : '';
+    const addBtn = this.can('suppliers','create') ? `<button class="btn btn-primary" data-act="editSupplier">+ ${this.t('sup_add')}</button>` : '';
     const toolbar = this.renderTableToolbar('sup_filter', 'App.onSuppliersFilter()', addBtn);
     this.setMain(this.pageWrap(this.icon('truck', 'icon--title') + ' ' + this.t('sup_title'), this.t('sup_desc'), '', `<div id="suppliers-content" class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="suppliers-scroll"></div><div class="pu-pager" id="suppliers-pager"></div></div>`));
     try {
@@ -47,16 +47,17 @@ Object.assign(App, {
         const disabled = s.status === 'disabled';
         const nameCell = `<strong>${this.docEsc(s.name)}</strong>${disabled ? ` <span class="badge badge-muted">${this.t('sup_status_disabled')}</span>` : ''}`;
         const acts = [
-          this.can('suppliers', 'edit') ? `<span class="action-link" onclick="App.editSupplier(${s.id})">${this.t('edit')}</span>` : '',
+          this.can('suppliers', 'edit') ? `<span class="action-link" data-act="editSupplier" data-id="${s.id}">${this.t('edit')}</span>` : '',
           disabled
-            ? (this.can('suppliers', 'edit') ? `<span class="action-link" onclick="App.enableSupplier(${s.id})">${this.t('sup_enable')}</span>` : '')
-            : (this.can('suppliers', 'delete') ? `<span class="action-link danger" onclick="App.deleteSupplier(${s.id})">${this.t('sup_disable')}</span>` : ''),
+            ? (this.can('suppliers', 'edit') ? `<span class="action-link" data-act="enableSupplier" data-id="${s.id}">${this.t('sup_enable')}</span>` : '')
+            : (this.can('suppliers', 'delete') ? `<span class="action-link danger" data-act="deleteSupplier" data-id="${s.id}">${this.t('sup_disable')}</span>` : ''),
         ].join('');
         return `<tr><td class="text-center">${startIdx + i + 1}</td><td>${nameCell}</td><td>${this.docEsc(s.contact || '')}</td><td>${this.docEsc(s.phone || '')}</td><td>${this.cellClip(s.remarks)}</td><td class="text-center">${acts}</td></tr>`;
       }).join('');
     }
     document.getElementById('suppliers-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('suppliers-pager').innerHTML = this.renderPager(tid, sorted.length);
+    App.bindActDelegation(document.getElementById('suppliers-content'));
   },
 
   async editSupplier(id) {
@@ -127,6 +128,7 @@ Object.assign(App, {
       if (data.loginLock && this.can('settings', 'security')) html += this.renderLoginLock(data.loginLock);
       document.getElementById('settings-content').innerHTML = html;
       if (data.docNoRules) this.previewDocNo();
+      App.bindActDelegation(document.getElementById('settings-content'));
     } catch (e) { document.getElementById('settings-content').innerHTML = this.emptyState(this.docEsc(e.message)); }
   },
 
@@ -139,7 +141,7 @@ Object.assign(App, {
         const cells = s.fields.map(f => '<td>' + this.docEsc(item[f] || '') + '</td>').join('');
         const del = item.builtin
           ? '<td class="text-center"></td>'
-          : canDelete ? '<td class="text-center"><span class="action-link danger" onclick="App.deleteParam(\'' + s.key + '\',' + item.id + ')">' + this.t('delete') + '</span></td>' : '<td></td>';
+          : canDelete ? `<td class="text-center"><span class="action-link danger" data-act="deleteParam" data-type="${this.docEsc(s.key)}" data-pid="${item.id}">${this.t('delete')}</span></td>` : '<td></td>';
         return '<tr>' + cells + del + '</tr>';
       }).join('')
       : this.emptyRow(s.headers.length + 1, this.t('noData'), { cls: 'set-empty' });
@@ -147,7 +149,7 @@ Object.assign(App, {
     if (canCreate) {
       const inputs = s.fields.map((f, idx) =>
         '<div class="form-group"><label>' + s.headers[idx] + '</label><input id="add_' + s.key + '_' + f + '" placeholder="' + s.headers[idx] + '"></div>').join('');
-      addRow = '<div class="set-add">' + inputs + '<button class="btn btn-primary btn-sm" onclick="App.addParam(\'' + s.key + '\')">+ ' + this.t('add') + '</button></div>';
+      addRow = `<div class="set-add">${inputs}<button class="btn btn-primary btn-sm" data-act="addParam" data-type="${this.docEsc(s.key)}">+ ${this.t('add')}</button></div>`;
     }
     return `<div class="pu-card">
       <div class="pu-card-title"><span>${String(n).padStart(2, '0')}</span><div>${s.title}<small>${s.count != null ? s.count : items.length}</small></div></div>
@@ -162,14 +164,14 @@ Object.assign(App, {
       <div class="pu-card-title"><span>05</span><div>${this.t('set_backup_title')}<small>${this.t('set_backup_desc')}</small></div></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_backup_download')}</b><p>${this.t('set_backup_download_desc')}</p></div>
-        <button class="btn btn-primary" id="set_backup_btn" onclick="App.downloadBackup(this)">${this.t('set_backup_btn')}</button>
+        <button class="btn btn-primary" id="set_backup_btn" data-act="downloadBackup">${this.t('set_backup_btn')}</button>
       </div>
       <div class="set-sep"></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_restore_title')}</b><p>${this.t('set_restore_desc')}</p></div>
         <div class="set-op-actions">
           <input type="file" id="set_restore_file" accept=".zip,.db" class="set-file">
-          <button class="btn btn-danger-outline" onclick="App.confirmRestore()">${this.t('set_restore_btn')}</button>
+          <button class="btn btn-danger-outline" data-act="confirmRestore">${this.t('set_restore_btn')}</button>
         </div>
       </div>
     </div>`;
@@ -227,9 +229,9 @@ Object.assign(App, {
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_auto_latest')}</b><p>${lines.join('<br>')}</p></div>
         <div class="set-op-actions">
-          <button class="btn btn-outline btn-sm" onclick="App.toggleAutoBackup()">${this.t(s.enabled ? 'set_auto_disable' : 'set_auto_enable')}</button>
-          <button class="btn btn-primary btn-sm" onclick="App.saveAutoBackup()">${this.t('set_auto_save')}</button>
-          <button class="btn btn-outline btn-sm" onclick="App.runAutoBackupNow(this)">${this.t('set_auto_run_now')}</button>
+          <button class="btn btn-outline btn-sm" data-act="toggleAutoBackup">${this.t(s.enabled ? 'set_auto_disable' : 'set_auto_enable')}</button>
+          <button class="btn btn-primary btn-sm" data-act="saveAutoBackup">${this.t('set_auto_save')}</button>
+          <button class="btn btn-outline btn-sm" data-act="runAutoBackupNow">${this.t('set_auto_run_now')}</button>
         </div>
       </div>
     </div>`;
@@ -299,7 +301,7 @@ Object.assign(App, {
       <div class="pu-card-title"><span>07</span><div>${this.t('set_cv_title')}<small>${this.t('set_cv_desc')}</small></div></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_cv_op')}</b><p>${this.t('set_cv_op_desc')}</p></div>
-        <button class="btn btn-primary" onclick="App.confirmSettleVariance()">${this.t('set_cv_btn')}</button>
+        <button class="btn btn-primary" data-act="confirmSettleVariance">${this.t('set_cv_btn')}</button>
       </div>
     </div>`;
   },
@@ -310,12 +312,12 @@ Object.assign(App, {
       <div class="pu-card-title"><span>08</span><div>${this.t('set_clear_title')}<small>${this.t('set_clear_desc')}</small></div></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_clear_business')}</b><p>${this.t('set_clear_business_desc')}</p></div>
-        <button class="btn btn-danger-outline" onclick="App.confirmClear('business')">${this.t('set_clear_business_btn')}</button>
+        <button class="btn btn-danger-outline" data-act="confirmClear" data-mode="business">${this.t('set_clear_business_btn')}</button>
       </div>
       <div class="set-sep"></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_reset_all')}</b><p>${this.t('set_reset_all_desc')}</p></div>
-        <button class="btn btn-danger-outline" onclick="App.confirmClear('reset')">${this.t('set_reset_all_btn')}</button>
+        <button class="btn btn-danger-outline" data-act="confirmClear" data-mode="reset">${this.t('set_reset_all_btn')}</button>
       </div>
     </div>`;
   },
@@ -341,7 +343,7 @@ Object.assign(App, {
         `<input id="docno_${k}" value="${this.docEsc(v)}" maxlength="8" ${dis} oninput="App.previewDocNo()"></div>`;
     }).join('');
     const actions = canEdit
-      ? `<button class="btn btn-primary btn-sm" onclick="App.saveDocNoRules()">${this.t('set_docno_save')}</button>`
+      ? `<button class="btn btn-primary btn-sm" data-act="saveDocNoRules">${this.t('set_docno_save')}</button>`
       : '';
     const today = this.today();
     return `<div class="pu-card">
@@ -367,7 +369,7 @@ Object.assign(App, {
     const canEdit = this.can('settings', 'security');
     const dis = canEdit ? '' : 'disabled';
     const actions = canEdit
-      ? `<button class="btn btn-primary btn-sm" onclick="App.saveLoginLock()">${this.t('set_lock_save')}</button>`
+      ? `<button class="btn btn-primary btn-sm" data-act="saveLoginLock">${this.t('set_lock_save')}</button>`
       : '';
     const steps = (p.ladderMinutes || []).map((m, i) =>
       `<div class="form-group u-min-w-110"><label data-lock-step="${i}">${this.t('set_lock_step').replace('{n}', p.threshold + i)}</label>` +
@@ -628,5 +630,44 @@ Object.assign(App, {
   },
 
   async deleteParam(type, id) { this.confirmDialog(this.t('cf_delete_param'), '', async () => { try { await this.api(`/api/params/${type}/${id}`, 'DELETE'); this.toast(this.t('deleted')); this.renderSettings(); } catch (e) { this.toast(e.message, 'error'); } }); },
+
+  // 各 render 函数末尾调用，给根容器挂上 data-act 事件委托；重复 render 不会重复绑定
+  bindActDelegation(root) {
+    if (!root || root.dataset.actDelegated) return;
+    root.dataset.actDelegated = '1';
+    root.addEventListener('click', e => {
+      const el = e.target.closest('[data-act]');
+      if (!el) return;
+      const act = el.dataset.act;
+      const id = el.dataset.id != null ? Number(el.dataset.id) : null;
+      switch (act) {
+        // 供应商（08）
+        case 'editSupplier': App.editSupplier(id); break;
+        case 'enableSupplier': App.enableSupplier(id); break;
+        case 'deleteSupplier': App.deleteSupplier(id); break;
+        // 用户（09）
+        case 'editUser': App.editUser(id); break;
+        case 'unlockUser': App.unlockUser(id); break;
+        // 参数设置（08）
+        case 'deleteParam': App.deleteParam(el.dataset.type, Number(el.dataset.pid)); break;
+        case 'addParam': App.addParam(el.dataset.type); break;
+        // 备份（08）
+        case 'downloadBackup': App.downloadBackup(el); break;
+        case 'confirmRestore': App.confirmRestore(); break;
+        // 自动备份（08）
+        case 'toggleAutoBackup': App.toggleAutoBackup(); break;
+        case 'saveAutoBackup': App.saveAutoBackup(); break;
+        case 'runAutoBackupNow': App.runAutoBackupNow(el); break;
+        // CV / 清库（08）
+        case 'confirmSettleVariance': App.confirmSettleVariance(); break;
+        case 'confirmClear': App.confirmClear(el.dataset.mode); break;
+        // 设置保存（08）
+        case 'saveDocNoRules': App.saveDocNoRules(); break;
+        case 'saveLoginLock': App.saveLoginLock(); break;
+        // Dashboard（03）
+        case 'showCostVariance': App.showCostVariance(); break;
+      }
+    });
+  },
 
 });
