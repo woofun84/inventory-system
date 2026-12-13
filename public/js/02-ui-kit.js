@@ -71,9 +71,7 @@ Object.assign(App, {
 
   // 数量 + 单位后缀：宽屏整表与窄栏统一走这里，保证单位只出现一次
   qtyWithUnit(v, unit) {
-    const u = String(unit == null ? '' : unit).replace(/[&<>"']/g, ch => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[ch]));
+    const u = this.docEsc(unit);
     return `${this.fmtQty(v)}${u ? ' ' + u : ''}`;
   },
 
@@ -241,6 +239,74 @@ Object.assign(App, {
     const m = String(docNo == null ? '' : docNo).match(/-R(\d+)$/);
     if (!m) return '';
     return `<span class="badge badge-info">${this.t('doc_revision', { n: Number(m[1]) })}</span>`;
+  },
+
+  // ========== 单据详情卡骨架（所有业务模块共用，避免 5 份手写结构漂移） ==========
+  // 生成 <aside class="pu-insp"> 的 innerHTML；aside 的 hidden/open/wide 态由调用方控制。
+  // 设计：模块只负责准备"数据 + 已转义 HTML 片段"，shell 负责统一结构。
+  //
+  // cfg = {
+  //   bodyPrefix           string  返回列表按钮 / 跨模块返回按钮 HTML（已含完整属性）
+  //   headTypeLabel        string  类型 + 小徽标（HTML 已转义）
+  //   headDocNo            string  单号（已转义）
+  //   revisionBadgeHtml    string  docRevisionBadge() 输出，或 ''
+  //   statusBadgeHtml      string  docStatusBadge() 输出
+  //   navHtml              string  docNavHtml() 输出
+  //   wideOn               boolean 是否 wide
+  //   toggleWideIcon       string  icon name（maximize / restore），默认自动推断
+  //   toggleWideAttr       string  放大按钮属性串（如 'onclick="App.retToggleWide()"' 或 'data-ib="wide"'）
+  //   closeAttr            string  关闭按钮属性串
+  //   metaRows             [[label, value], ...] 或 [[label, value, extraAttr], ...]
+  //                         · value 空/null/undefined → roText → 「–」
+  //                         · extraAttr 直接拼入 <div>：如 `id="ib_d_supplier" data-ib-field="supplier"`
+  //   bannerHtml           string  voided 条 + 更正链 banners（已转义）
+  //   tabs                 [[key, label, count], ...]
+  //   activeTab            string  当前激活的 tab key
+  //   tabOnClick           string  tab 的 onclick 前缀（如 'App.retSetDt('），shell 生成 `onclick="${prefix}'${key}')"`
+  //   tabAction            string  第二种模式：tab 的 data-xxx 值（如 'dt'），配合 tabDataPrefix 生成 data 属性
+  //   tabDataPrefix        string  tab 的 data 属性前缀（如 'ib' → 生成 `data-ib="dt" data-id="${key}"`）
+  //   panelId              string  pu-dpanel 的 id
+  //   footHtml             string  底部操作条按钮拼接
+  // }
+  docInspShell(cfg) {
+    const c = cfg || {};
+    const ro = (v) => (v == null || v === '') ? this.roText(v) : this.docEsc(String(v));
+    // metaRows: 支持 [label, value] 或 [label, value, extraAttr]
+    const meta = (c.metaRows || []).map(row => {
+      const [k, v, extra] = row;
+      const attr = extra ? ` ${extra}` : '';
+      return `<div${attr}><dt>${this.docEsc(String(k))}</dt><dd>${ro(v)}</dd></div>`;
+    }).join('');
+    const tabs = (c.tabs || []).map(([k, label, n]) => {
+      const attrs = [];
+      if (c.tabOnClick) attrs.push(`onclick="${c.tabOnClick}'${k}')"`);
+      if (c.tabDataAttr) attrs.push(`${c.tabDataAttr}="${c.tabDataAttr}-${k}"`);
+      if (c.tabDataPrefix && c.tabAction) {
+        attrs.push(`data-${c.tabDataPrefix}="${c.tabAction}" data-id="${this.docEsc(k)}"`);
+      }
+      return `<button type="button" class="pu-dtab" role="tab" aria-selected="${c.activeTab === k}" ${attrs.join(' ')}>${label} ${n}</button>`;
+    }).join('');
+    return `
+      <div class="pu-insp-body">
+      ${c.bodyPrefix || ''}
+      <div class="pu-insp-head">
+        <div>
+          <small>${c.headTypeLabel || ''}</small>
+          <h2>${c.headDocNo || ''} ${c.revisionBadgeHtml || ''}</h2>
+          <span class="pu-badge">${c.statusBadgeHtml || ''}</span>
+        </div>
+        <div>
+          ${c.navHtml || ''}
+          <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!c.wideOn}" title="${c.wideOn ? this.t('pu_collapse') : this.t('pu_expand')}" ${c.toggleWideAttr || ''}>${this.icon(c.wideOn ? (c.toggleWideIcon || 'restore') : (c.toggleWideIcon || 'maximize'), 'icon--tool')}</button>
+          <button type="button" class="btn btn-outline btn-sm" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}" ${c.closeAttr || ''}>${this.icon('close', 'icon--tool')}</button>
+        </div>
+      </div>
+      <dl class="pu-insp-meta">${meta}</dl>
+      ${c.bannerHtml || ''}
+      ${tabs ? `<div class="pu-dtabs" role="tablist">${tabs}</div>` : ''}
+      <div class="pu-dpanel" id="${c.panelId || ''}"></div>
+      </div>
+      ${c.footHtml ? `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${c.footHtml}</div>` : ''}`;
   },
 
   // 单据号单元格：主单号为主视觉，关联单号压成紧凑角标（title 保留完整单号），
@@ -826,11 +892,13 @@ Object.assign(App, {
   emptyRow(colSpan, text, opts) {
     const o = opts || {};
     const body = text != null ? text : this.t('noData');
-    const attr = o.cls ? ` class="${o.cls}"` : ` style="text-align:center;padding:${o.pad == null ? 40 : o.pad}px;color:var(--text-muted)"`;
+    // 默认走 .table-empty-row 类，不再生成 inline style（避免 padding:40px 违规）
+    const cls = o.cls ? `${o.cls} table-empty-row` : 'table-empty-row';
+    const padStyle = (o.pad != null) ? ` style="padding:${o.pad}px;color:var(--text-muted)"` : '';
     const action = o.actionLabel
       ? `<button type="button" class="btn btn-primary empty-state-action" onclick="${o.action || ''}">${this.docEsc(o.actionLabel)}</button>`
       : '';
-    return `<tr><td colspan="${colSpan}"${attr}>${body}${action}</td></tr>`;
+    return `<tr><td colspan="${colSpan}" class="${cls}"${padStyle}>${body}${action}</td></tr>`;
   },
 
   // 区块空态：opts.icon 图标；opts.pad 留白；opts.description 说明；opts.actionLabel + opts.action 引导按钮

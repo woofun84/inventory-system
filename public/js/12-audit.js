@@ -461,71 +461,55 @@
     // 清空全部日志：二次确认 + 输入确认短语（破坏性操作，后端校验 admin + 短语）
     confirmClearAuditLogs() {
       if (!this.can('audit', 'delete')) { this.toast(this.t('audit_verify_need_admin'), 'error'); return; }
-      const overlay = document.createElement('div');
-      overlay.className = 'confirm-overlay';
-      overlay.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true">
-        <div class="confirm-icon confirm-icon--warn">${this.icon('alert')}</div>
-        <div class="confirm-title">${this.t('audit_clear_confirm_title')}</div>
-        <div class="confirm-msg">${this.t('audit_clear_confirm_msg')}<div style="margin-top:10px">${this.t('audit_clear_phrase_hint')}</div>
-          <input id="audit-clear-phrase" type="text" autocomplete="off" style="margin-top:6px;width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border);border-radius:5px;background:var(--card-bg);color:var(--text)">
-        </div>
-        <div class="confirm-actions">
-          <button class="btn btn-outline" id="audit-clear-cancel">${this.t('cancel')}</button>
-          <button class="btn btn-danger" id="audit-clear-ok">${this.t('confirm')}</button>
-        </div></div>`;
-      document.body.appendChild(overlay);
-      const close = () => overlay.remove();
-      overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-      document.getElementById('audit-clear-cancel').onclick = close;
-      document.getElementById('audit-clear-ok').onclick = () => {
-        const phrase = (document.getElementById('audit-clear-phrase') || {}).value || '';
-        if (String(phrase).trim() !== '清空日志') { this.toast(this.t('audit_clear_phrase_bad'), 'error'); return; }
-        close();
-        this.doClearAuditLogs();
-      };
-      const input = document.getElementById('audit-clear-phrase');
-      if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('audit-clear-ok').click(); }; }
+      const phrase = this.t('audit_clear_phrase');
+      const bodyHtml = `<div class="confirm-input-row">${escHtml(this.t('audit_clear_phrase_hint', { phrase }))}<input id="cf-audit-clear-phrase" class="confirm-input" type="text" autocomplete="off" data-audit-confirm="clear"></div>`;
+      this.confirmDialog(
+        escHtml(this.t('audit_clear_confirm_title')),
+        escHtml(this.t('audit_clear_confirm_msg')),
+        () => {
+          const v = (document.getElementById('cf-audit-clear-phrase') || {}).value || '';
+          if (String(v).trim() !== phrase) { this.toast(this.t('audit_clear_phrase_bad'), 'error'); return; }
+          this.doClearAuditLogs();
+        },
+        undefined, 'danger',
+        { onOpened: () => {
+          const input = document.getElementById('cf-audit-clear-phrase');
+          if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('cf-ok').click(); }; }
+        }}
+      );
     },
 
     // 清理旧日志：选择截止日期 + 确认短语（保留哈希链锚点，剩余日志仍可校验）
     confirmPruneAuditLogs() {
       if (!this.can('audit', 'delete')) { this.toast(this.t('audit_verify_need_admin'), 'error'); return; }
+      const phrase = this.t('audit_prune_phrase');
       const d = new Date(Date.now() - 180 * 86400000);
       const def = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const overlay = document.createElement('div');
-      overlay.className = 'confirm-overlay';
-      overlay.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true">
-        <div class="confirm-icon confirm-icon--warn">${this.icon('alert')}</div>
-        <div class="confirm-title">${this.t('audit_prune_confirm_title')}</div>
-        <div class="confirm-msg">${this.t('audit_prune_confirm_msg')}
-          <label style="display:block;margin-top:10px">${this.t('audit_prune_date_label')}</label>
-          <input id="audit-prune-date" type="date" value="${def}" style="margin-top:6px;width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border);border-radius:5px;background:var(--card-bg);color:var(--text)">
-          <div style="margin-top:10px">${this.t('audit_prune_phrase_hint')}</div>
-          <input id="audit-prune-phrase" type="text" autocomplete="off" style="margin-top:6px;width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border);border-radius:5px;background:var(--card-bg);color:var(--text)">
-        </div>
-        <div class="confirm-actions">
-          <button class="btn btn-outline" id="audit-prune-cancel">${this.t('cancel')}</button>
-          <button class="btn btn-danger" id="audit-prune-ok">${this.t('confirm')}</button>
-        </div></div>`;
-      document.body.appendChild(overlay);
-      const close = () => overlay.remove();
-      overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-      document.getElementById('audit-prune-cancel').onclick = close;
-      document.getElementById('audit-prune-ok').onclick = () => {
-        const before = (document.getElementById('audit-prune-date') || {}).value || '';
-        const phrase = (document.getElementById('audit-prune-phrase') || {}).value || '';
-        if (!before) { this.toast(this.t('audit_prune_date_bad'), 'error'); return; }
-        if (String(phrase).trim() !== '清理日志') { this.toast(this.t('audit_prune_phrase_bad'), 'error'); return; }
-        close();
-        this.doPruneAuditLogs(before);
-      };
-      const input = document.getElementById('audit-prune-phrase');
-      if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('audit-prune-ok').click(); }; }
+      const bodyHtml = `<label class="confirm-input-row">${escHtml(this.t('audit_prune_date_label'))}</label>
+        <input id="cf-audit-prune-date" class="confirm-input" type="date" value="${def}">
+        <div class="confirm-input-row">${escHtml(this.t('audit_prune_phrase_hint', { phrase }))}</div>
+        <input id="cf-audit-prune-phrase" class="confirm-input" type="text" autocomplete="off">`;
+      this.confirmDialog(
+        escHtml(this.t('audit_prune_confirm_title')),
+        escHtml(this.t('audit_prune_confirm_msg')),
+        () => {
+          const before = (document.getElementById('cf-audit-prune-date') || {}).value || '';
+          const v = (document.getElementById('cf-audit-prune-phrase') || {}).value || '';
+          if (!before) { this.toast(this.t('audit_prune_date_bad'), 'error'); return; }
+          if (String(v).trim() !== phrase) { this.toast(this.t('audit_prune_phrase_bad'), 'error'); return; }
+          this.doPruneAuditLogs(before);
+        },
+        undefined, 'danger',
+        { onOpened: () => {
+          const input = document.getElementById('cf-audit-prune-phrase');
+          if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('cf-ok').click(); }; }
+        }}
+      );
     },
 
     async doPruneAuditLogs(before) {
       try {
-        const data = await this.api('/api/audit-logs/prune', 'POST', { before, confirm: '清理日志' });
+        const data = await this.api('/api/audit-logs/prune', 'POST', { before, confirm: this.t('audit_prune_phrase') });
         this.toast(this.t('audit_prune_done', { n: data.deleted || 0 }));
         this.getTableState('audit').page = 1;
         await this.renderAuditLogs();
@@ -536,7 +520,7 @@
 
     async doClearAuditLogs() {
       try {
-        const data = await this.api('/api/audit-logs', 'DELETE', { confirm: '清空日志' });
+        const data = await this.api('/api/audit-logs', 'DELETE', { confirm: this.t('audit_clear_phrase') });
         // 日志已清空：重置筛选并回到第一页，避免停在已无数据的页码/筛选条件上
         this._auditFilter = { module: '', action: '', keyword: '', from: '', to: '' };
         this.getTableState('audit').page = 1;

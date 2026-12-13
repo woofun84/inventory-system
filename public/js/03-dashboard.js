@@ -53,7 +53,7 @@ Object.assign(App, {
       dc.innerHTML = html;
       this.bindDashRows(dc);
       // 图表是增强层：即使脚本或画布异常，也不能让指标卡与风险清单一起消失
-      this.safeRenderCharts(data, vp);
+      await this.safeRenderCharts(data, vp);
     } catch (e) {
       document.getElementById('dashboard-content').innerHTML = this.emptyState(this.docEsc(e.message), { icon: this.icon('alert') });
     }
@@ -175,10 +175,10 @@ Object.assign(App, {
     }
   },
 
-  safeRenderCharts(data, vp) {
+  async safeRenderCharts(data, vp) {
     const created = (this.charts || []).length;
     try {
-      if (typeof window.Chart !== 'function') throw new Error('Chart.js unavailable');
+      await this.ensureChart();
       this.renderCharts(data, vp);
     } catch (e) {
       // 回收本次已创建的图表实例，避免半初始化实例泄漏

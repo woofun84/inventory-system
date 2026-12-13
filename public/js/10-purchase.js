@@ -548,13 +548,13 @@ Object.assign(App, {
     const p = q ? Math.min(100, Math.round(r / q * 100)) : 0;
     const amt = lines.reduce((a, l) => a + Number(l.order_amount || 0), 0);
 
-    const meta = isPo
-      ? [[this.t('pu_supplier'), d.supplier || '–'], [this.t('pu_date'), this.fmtDocDate(d.date, d.created_at) || '–'],
-         [this.t('pu_project'), d.project || '–'], [this.t('pu_expected'), this.fmtDate(d.expected_date) || '–'],
-         [this.t('pu_contract_default'), d.contract_no || '–'], [this.t('pu_manual_status'), this.puManualLabel(d.manual_status) || '–']]
-      : [[this.t('pu_contract_name'), d.name || '–'], [this.t('pu_supplier'), d.supplier || '–'],
-         [this.t('pu_sign_date'), this.fmtDate(d.sign_date) || '–'],
-         [this.t('pu_contract_amount'), this.hasField(d, 'amount') ? this.fmtMoney(d.amount) : '–']];
+    const metaRows = isPo
+      ? [[this.t('pu_supplier'), d.supplier], [this.t('pu_date'), this.fmtDocDate(d.date, d.created_at)],
+         [this.t('pu_project'), d.project], [this.t('pu_expected'), this.fmtDate(d.expected_date)],
+         [this.t('pu_contract_default'), d.contract_no], [this.t('pu_manual_status'), this.puManualLabel(d.manual_status)]]
+      : [[this.t('pu_contract_name'), d.name], [this.t('pu_supplier'), d.supplier],
+         [this.t('pu_sign_date'), this.fmtDate(d.sign_date)],
+         [this.t('pu_contract_amount'), this.hasField(d, 'amount') ? this.fmtMoney(d.amount) : null]];
 
     const tabs = isPo
       ? [['lines', this.t('pu_tab_detail_lines'), lines.length], ['inbound', this.t('pu_tab_inbound'), relInb.length],
@@ -596,30 +596,31 @@ Object.assign(App, {
       foot += `<button class="btn btn-danger" data-pu="d-entity">${this.t('delete')}</button>`;
     }
 
-    box.innerHTML = `
-      <div class="pu-insp-body">
-      <button type="button" class="btn btn-outline btn-sm pu-mback" data-pu="icl">← ${this.t('pu_back_list')}</button>
-      <div class="pu-insp-head">
-        <div>
-          <small>${isPo ? this.t('pu_tab_orders') : this.t('pu_tab_contracts')}</small>
-          <h2>${this.docEsc(id)}</h2>
-          ${isPo ? `<span class="pu-badge">${this.puOrderStatusBadge(d.status)}${this.puDeliveryBadge((d.summary || {}).delivery_status)}</span>` : this.puContractStatusBadge(d.status)}
-        </div>
-        <div>
-          ${this.docNavHtml()}
-          <button type="button" class="btn btn-outline btn-sm" data-pu="wide" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
-          <button type="button" class="btn btn-outline btn-sm" data-pu="icl" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}">${this.icon('close', 'icon--tool')}</button>
-        </div>
-      </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${m[0]}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
-      <div class="pu-prog-wrap">
-        <div class="pu-rate-row"><strong>${this.t('pu_progress')} ${p}%</strong><span class="pu-mu">${this.fmtQty(r)} / ${this.fmtQty(q)}${lines.length && this.hasField(lines[0], 'order_amount') ? ' · ' + this.fmtMoney(amt) : ''}</span></div>
-        <div class="pu-prog" role="progressbar" aria-label="${this.t('pu_progress')}" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>
-      </div>
-      <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" data-pu="dt" data-id="${k}">${label} ${n}</button>`).join('')}</div>
-      <div class="pu-dpanel" id="pu-dpanel"></div>
-      </div>
-      <div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${foot}</div>`;
+    // 进度条（采购单专属）作为 bannerHtml 传入 docInspShell
+    const progressBanner = `<div class="pu-prog-wrap"><div class="pu-rate-row"><strong>${this.t('pu_progress')} ${p}%</strong><span class="pu-mu">${this.fmtQty(r)} / ${this.fmtQty(q)}${lines.length && this.hasField(lines[0], 'order_amount') ? ' · ' + this.fmtMoney(amt) : ''}</span></div><div class="pu-prog" role="progressbar" aria-label="${this.t('pu_progress')}" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div></div>`;
+
+    // —— 详情卡结构：docInspShell（ui-kit 公共骨架）——
+    box.innerHTML = this.docInspShell({
+      bodyPrefix: `<button type="button" class="btn btn-outline btn-sm pu-mback" data-pu="icl">← ${this.t('pu_back_list')}</button>`,
+      headTypeLabel: isPo ? this.t('pu_tab_orders') : this.t('pu_tab_contracts'),
+      headDocNo: this.docEsc(id),
+      revisionBadgeHtml: '',
+      statusBadgeHtml: isPo
+        ? `${this.puOrderStatusBadge(d.status)}${this.puDeliveryBadge((d.summary || {}).delivery_status)}`
+        : this.puContractStatusBadge(d.status),
+      navHtml: this.docNavHtml(),
+      wideOn: s.wide,
+      toggleWideAttr: 'data-pu="wide"',
+      closeAttr: 'data-pu="icl"',
+      metaRows: metaRows,
+      bannerHtml: progressBanner,
+      tabs: tabs,
+      activeTab: s.dt,
+      tabDataPrefix: 'pu',
+      tabAction: 'dt',
+      panelId: 'pu-dpanel',
+      footHtml: foot,
+    });
     this.puRenderDetailPanel();
     this.pinPager('pu-pager');
   },

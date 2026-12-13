@@ -130,6 +130,23 @@
   --elev-1: var(--shadow);
   --elev-2: var(--shadow-popover);
   --elev-3: var(--shadow-lg);
+  /* ===== z-index 层级令牌（叠层系统：modal / drawer / popover / toast 等） =====
+     设计规则：上层叠下层靠令牌而非 DOM 顺序；同一令牌内仍靠 DOM 顺序决胜。
+     sticky/frozen 小层级（2/3/4/5/6）属组件内部实现，不入令牌体系。
+     例外：cmdk 和 lightbox 同值 3000（两者几乎不会同时出现，靠 DOM 顺序区分）。 */
+  --z-sidebar-drawer-mask: 890;
+  --z-sidebar-drawer: 900;
+  --z-drawer-mask: 999;
+  --z-drawer: 1000;
+  --z-modal: 1000;       /* modal 遮罩，与 drawer 同层 */
+  --z-kicked: 2100;      /* 踢下线遮罩，阻止全页交互（高于 toast 2000） */
+  --z-overlay: 1100;
+  --z-popup: 1200;       /* combo menu / msearch / datepicker trigger */
+  --z-datepicker: 1300;
+  --z-banner: 1500;      /* conn-banner 断网横幅 */
+  --z-toast: 2000;
+  --z-cmdk: 3000;
+  --z-lightbox: 3000;
   /* ===== 动效时长：微交互 / 进出场；reduced-motion 由全局规则统一降级 ===== */
   --dur-fast: 0.15s;
   --dur-motion: 0.22s;

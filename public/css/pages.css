@@ -21,7 +21,7 @@
     bottom: 0;
     left: 0;
     width: min(82vw, 260px);
-    z-index: 900;
+    z-index: var(--z-sidebar-drawer);
     transform: translateX(-100%);
     transition: transform var(--dur-motion) ease;
     box-shadow: var(--shadow-sidebar);
@@ -37,7 +37,7 @@
     position: fixed;
     inset: 0;
     background: var(--overlay-bg);
-    z-index: 890;
+    z-index: var(--z-sidebar-drawer-mask);
   }
   body.nav-open .sidebar-overlay { display: block; }
 
@@ -108,7 +108,7 @@
   .filter-toggle { flex: 1 1 0; justify-content: center; }
   /* 分页器极限紧凑：只留 ‹ 当前页/总页数 › + 每页下拉，数字页码整段隐藏
      （当前位置由「当前页 / 总页数」文本表达，首尾仍可经箭头逐级到达） */
-  .pu-pager label { font-size: 10px; }
+  .pu-pager label { font-size: var(--fs-xxs); }
   .pu-pager label::before { content: ''; display: none; }
   .pu-pager label select { height: 24px; padding: 0 4px; font-size: 11px; }
   .pu-pager-nums { display: none; }
@@ -228,47 +228,7 @@
 }
 
 
-/* ==========================================
-   顶栏工具按钮（语言/主题切换）
-   ========================================== */
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1_5);
-}
-.tool-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--card-bg);
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: var(--fs-lg);
-  transition: all 0.15s;
-  flex-shrink: 0;
-}
-.tool-btn:hover {
-  border-color: var(--primary);
-  color: var(--primary);
-  background: var(--primary-light);
-}
-.tool-btn:active:not(:disabled) { background: var(--table-row-hover); transform: translateY(1px); }
-.tool-btn.active {
-  background: var(--primary);
-  color: var(--on-solid);
-  border-color: var(--primary);
-}
-.tool-btn-sm {
-  width: auto;
-  padding: var(--space-1) var(--space-2_5);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  gap: var(--space-1);
-}
+
 
 /* ==========================================
    确认弹窗（替代原生 confirm）
@@ -281,7 +241,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 3000;
+  z-index: var(--z-lightbox);
   animation: fadeIn 0.15s ease;
 }
 .confirm-box {
@@ -317,6 +277,21 @@
   margin-bottom: 20px;
   line-height: 1.6;
 }
+/* confirmDialog bodyHtml 里的输入区：统一表单控件令牌，避免调用方内联 style */
+.confirm-input-row { display: block; margin-top: var(--space-2); }
+.confirm-input {
+  display: block;
+  margin-top: var(--space-1);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.confirm-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-alpha); }
 .confirm-actions {
   display: flex;
   gap: var(--space-2);
@@ -682,7 +657,7 @@
    宽度由 JS 按内容自然撑开并夹在 [搜索框宽, 视口宽-16]，风格与入库明细物料候选框一致 */
 #q-root .q-search-panel {
   position: fixed;
-  z-index: 1200;
+  z-index: var(--z-popup);
   overflow-y: auto;
   scrollbar-gutter: stable;
   border: 1px solid var(--border);
@@ -783,7 +758,7 @@
 /* 有隐藏列时亮起，和默认排序表头的浅主色底同一套"生效态"语义 */
 .pu-col-btn.is-active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 .pu-col-menu {
-  position: fixed; z-index: 1300; width: 220px;
+  position: fixed; z-index: var(--z-datepicker); width: 220px;
   display: flex; flex-direction: column; padding: var(--space-2);
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--card-bg); color: var(--text); box-shadow: var(--shadow-popover);
@@ -1127,7 +1102,7 @@ button.pu-kpi { cursor: pointer; }
 }
 /* ≤640 全局把 .btn 命中区抬到 44px，翻页组同步放大，避免一组按钮两种高度 */
 @media (max-width: 640px) {
-  .pu-docnav-btn { width: 34px; font-size: 18px; }
+  .pu-docnav-btn { width: 34px; font-size: var(--fs-lg); }
   .pu-docnav-pos { min-width: 44px; }
 }
 .pu-insp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-4); margin: 0 var(--space-4) var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
@@ -1312,7 +1287,7 @@ button.pu-kpi { cursor: pointer; }
 #pu-root.pu-dense .table-wrap thead th { padding: var(--space-1_5) var(--space-2_5); height: auto; }
 
 /* --- 右侧抽屉（到货履历） --- */
-.pu-ov { position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: 1100; display: flex; justify-content: flex-end; }
+.pu-ov { position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: var(--z-overlay); display: flex; justify-content: flex-end; }
 .pu-drawer { background: var(--card-bg); width: min(560px, 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--border); animation: puSlide .18s ease-out; }
 @keyframes puSlide { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 .pu-drawer-h { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); }
@@ -1381,7 +1356,7 @@ button.pu-kpi { cursor: pointer; }
 .pu-edit-del:hover { text-decoration: underline; }
 /* 批量新增：可输入过滤的类别/单位 combobox（菜单挂在 body 上，避免被表格裁切） */
 .mat-combo { position: relative; }
-.mat-combo-menu { position: fixed; z-index: 1200; max-height: 190px; overflow: auto; padding: var(--space-1) 0; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--elev-2); }
+.mat-combo-menu { position: fixed; z-index: var(--z-popup); max-height: 190px; overflow: auto; padding: var(--space-1) 0; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--elev-2); }
 .mat-combo-menu[hidden] { display: none; }
 .mat-combo-item { padding: var(--space-1_5) var(--space-2_5); font-size: var(--fs-sm); color: var(--text); cursor: pointer; white-space: nowrap; }
 .mat-combo-item:hover, .mat-combo-item.active { background: var(--bg); }
@@ -1402,7 +1377,7 @@ button.pu-kpi { cursor: pointer; }
 @media (max-width: 640px) {
   .pu-matfilter > input, .pu-matfilter .pu-msearch-host { flex: 1 1 160px; width: auto; min-width: 140px; max-width: 100%; }
 }
-.pu-msearch { position: fixed; z-index: 1200; padding: var(--space-1); overflow: auto; scrollbar-gutter: stable; background: var(--card-bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--elev-2); }
+.pu-msearch { position: fixed; z-index: var(--z-popup); padding: var(--space-1); overflow: auto; scrollbar-gutter: stable; background: var(--card-bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--elev-2); }
 .pu-msearch-state { padding: var(--space-3); font-size: var(--fs-sm); color: var(--text-muted); text-align: center; }
 .pu-msearch-item { display: flex; align-items: center; gap: var(--space-2); padding: 7px var(--space-2); border-radius: var(--radius-sm); font-size: var(--fs-sm); cursor: pointer; }
 .pu-msearch-item:hover, .pu-msearch-item.active { background: var(--primary-light); }
@@ -1445,11 +1420,11 @@ button.pu-kpi { cursor: pointer; }
   .pu-split.open:not(.wide) > .pu-insp:not([hidden]),
   .pu-split.open.wide.has-doc > .pu-insp:not([hidden]) {
     position: fixed; inset: 0 0 0 auto; width: min(92vw, 480px); max-height: 100dvh;
-    z-index: 1000; box-shadow: var(--shadow-lg);
+    z-index: var(--z-drawer); box-shadow: var(--shadow-lg);
   }
   .pu-split.open:not(.wide)::before,
   .pu-split.open.wide.has-doc::before {
-    content: ''; position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: 999;
+    content: ''; position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: var(--z-drawer-mask);
   }
 
   /* 业务模块展开详情全屏（.wide）：小屏同样变抽屉 + 遮罩，覆盖桌面端 .wide 的 position:static 规则 */
@@ -1457,10 +1432,10 @@ button.pu-kpi { cursor: pointer; }
   .pu-split.open.wide .pu-list { display: block; }
   .pu-split.open.wide > .pu-insp:not([hidden]) {
     position: fixed !important; inset: 0 0 0 auto; width: min(92vw, 480px); max-height: 100dvh;
-    z-index: 1000; box-shadow: var(--shadow-lg);
+    z-index: var(--z-drawer); box-shadow: var(--shadow-lg);
   }
   .pu-split.open.wide::before {
-    content: ''; position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: 999;
+    content: ''; position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: var(--z-drawer-mask);
   }
   .pu-mback { display: inline-flex; }
 
@@ -1525,13 +1500,13 @@ button.pu-kpi { cursor: pointer; }
   .q-ins-split.wide.has-doc > .pu-insp:not([hidden]),
   .q-ins-split.doc-wide > .pu-insp:not([hidden]) {
     position: fixed; inset: 0 0 0 auto; width: min(92vw, 480px); max-height: 100dvh;
-    z-index: 1000; box-shadow: var(--shadow-lg);
+    z-index: var(--z-drawer); box-shadow: var(--shadow-lg);
   }
   .q-ins-split.open:not(.wide)::before,
   .q-ins-split.wide::before,
   .q-ins-split.wide.has-doc::before,
   .q-ins-split.doc-wide::before {
-    content: ''; position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: 999;
+    content: ''; position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: var(--z-drawer-mask);
   }
 }
 
@@ -1634,6 +1609,31 @@ button.pu-kpi { cursor: pointer; }
 #q-analysis .q-an-class dd { margin: 0; text-align: right; }
 #q-analysis .q-an-note { font-size: var(--fs-xs); color: var(--text-muted); margin: var(--space-1_5) 0 var(--space-2_5); }
 #q-analysis .q-an-scroll { max-height: 420px; overflow: auto; }
+
+/* 查询中心：工具栏/scope 内联样式工具类（原 07-stock.js 里的内联 style 抽离） */
+.pu-viewtab .icon { margin-right: 5px; }
+.pu-select-w78 { min-width: 78px; height: var(--control-h); }
+.pu-select-w80 { min-width: 80px; }
+.pu-select-w84 { min-width: 84px; }
+.pu-select-w90 { width: 90px; }
+.pu-select-w96 { min-width: 96px; }
+.pu-select-w132 { min-width: 132px; }
+.pu-toolbar--flush { padding: 0; }
+.q-scope-num {
+  width: 58px;
+  height: var(--control-h);
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  padding: var(--space-1) var(--space-2);
+}
+.q-scope-num:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-alpha); }
+.q-scope-box { display: inline-flex; align-items: center; gap: var(--space-2); }
+.q-flow-arrow { opacity: 0.7; margin-right: 3px; }
 @media (max-width: 1400px) {
   #q-analysis .q-an-class { grid-template-columns: repeat(2, 1fr); }
 }

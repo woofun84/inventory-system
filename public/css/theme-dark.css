@@ -143,7 +143,7 @@
   color: var(--table-cell-fg);
 }
 [data-theme="dark"] .btn-outline:hover {
-  background: #334155;
+  background: var(--hover-bg);
   border-color: var(--primary);
 }
 
@@ -152,7 +152,7 @@
   color-scheme: dark;
 }
 [data-theme="dark"] select option {
-  background-color: #1e293b;
+  background-color: var(--card-bg);
   color: var(--text);
 }
 [data-theme="dark"] select option:checked {

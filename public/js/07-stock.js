@@ -45,8 +45,8 @@ Object.assign(App, {
         <div class="q-gsearch"><div class="pu-search">
           ${this.icon('search')}
           <span class="q-gsearch-scope">${this.t('q_search_scope')}</span>
-          <input id="q_global" autocomplete="off" placeholder="${this.t('q_search_ph')}" aria-label="${this.t('q_search_ph')}" onfocus="App.qSearchFocus()" onblur="App.qSearchBlur()" oninput="App.qSearchInput()" onkeydown="App.qSearchKey(event)">
-          <button type="button" class="q-gsearch-clear" id="q_global_clear" title="${this.t('pu_clear_filter')}" aria-label="${this.t('pu_clear_filter')}" onclick="App.qClearGlobalSearch()">${this.icon('close')}</button>
+          <input id="q_global" autocomplete="off" placeholder="${this.t('q_search_ph')}" aria-label="${this.t('q_search_ph')}" data-q-focus="qSearchFocus" data-q-blur="qSearchBlur" data-q-input="qSearchInput" data-q-keydown="qSearchKey">
+          <button type="button" class="q-gsearch-clear" id="q_global_clear" title="${this.t('pu_clear_filter')}" aria-label="${this.t('pu_clear_filter')}" data-q-act="qClearGlobalSearch">${this.icon('close')}</button>
         </div>
         <!-- 候选结果做浮层：挂在此容器内，position:absolute 相对 .q-gsearch 定位，不占文档流 -->
         <div id="q-search-panel" class="q-search-panel" hidden></div>
@@ -56,6 +56,8 @@ Object.assign(App, {
     </div>`));
     document.querySelector('.page-body')?.classList.add('pu-page-body');
     this.qRenderTabs();
+    // ===== 事件委托（query-center 统一入口：把分散的 inline onclick/onchange/... 换成 data-q-act 属性） =====
+    this.qDelegInit();
     // 与入库/出库详情一致：document 捕获阶段监听，点击卡片以外区域逐层收起（三个板块共用，只绑定一次）
     if (!this._qOutBound) {
       this._qOutBound = true;
@@ -97,7 +99,101 @@ Object.assign(App, {
     const nav = document.getElementById('q-tabs');
     if (!nav) return;
     const active = this.qBoard || 'stock';
-    nav.innerHTML = this.qBoards().map(b => `<button type="button" class="pu-viewtab" role="tab" data-board="${b[0]}" aria-selected="${b[0] === active}" onclick="App.qSwitchBoard('${b[0]}')"><span style="margin-right:5px">${this.icon(b[2])}</span>${this.t(b[1])}</button>`).join('');
+    nav.innerHTML = this.qBoards().map(b => `<button type="button" class="pu-viewtab" role="tab" data-board="${b[0]}" aria-selected="${b[0] === active}" data-q-act="qSwitchBoard" data-q-p1="${b[0]}"><span class="icon">${this.icon(b[2])}</span>${this.t(b[1])}</button>`).join('');
+  },
+
+  // ===== query-center 事件委托（单入口：#q-root 下所有 handler 走 data-q-act 分发） =====
+  // 为什么：07-stock.js 曾有 67 处 inline onclick/onchange/...，重复绑定 CSP 风险 + 每行渲染都要拼字符串
+  // 统一换成 data-q-act="methodName" + 静态参数 data-q-p1/p2/p3；delegate 再根据 handler 签名补齐 checked/value/dataset/event/element
+  qDelegInit() {
+    const root = document.getElementById('q-root');
+    if (!root || this._qDelegBound) return;
+    this._qDelegBound = true;
+    const bind = (kind) => root.addEventListener(kind, (ev) => this._qDelegDispatch(kind, ev), false);
+    bind('click'); bind('change'); bind('input'); bind('keydown'); bind('focus'); bind('blur');
+  },
+
+  // 各 handler 签名不同：delegate 根据 act 名称路由，保证原签名不动
+  _qDelegDispatch(kind, ev) {
+    const actAttr = 'q' + kind.charAt(0).toUpperCase() + kind.slice(1); // e.g. 'qFocus', 'qChange'
+    // 向上遍历：只把「我们自己的委托属性」作为事件边界。
+    // ⚠️ 不能用 startsWith('q') —— 会误吞旧委托 data-q / data-qstock / data-qrcv（document 层监听，不是 #q-root 层）
+    //    那些旧属性继续由 document 捕获处理（批量条的 data-q / data-qstock / data-qrcv 按钮）
+    const EVENT_ATTRS = ['qClick','qChange','qInput','qFocus','qBlur','qKeydown'];
+    let el = ev.target;
+    while (el && el !== document) {
+      if (el.dataset.qAct) break;
+      if (EVENT_ATTRS.some(a => el.dataset[a] != null)) break;
+      el = el.parentElement;
+    }
+    if (!el) return;
+    // 按事件类型优先取专用属性（data-q-focus / data-q-input / ...），回退到通用 data-q-act
+    const act = el.dataset[actAttr] || el.dataset.qAct;
+    if (!act) {
+      // 元素是事件边界（有 data-q-act 或 data-q-click/change/input/...）但没有当前事件类型的 handler
+      // → 阻止冒泡：防止 checkbox click 触发到父 tr 的 row click handler
+      ev.stopPropagation();
+      return;
+    }
+    // HTML 属性名是 data-q-p1/p2/p3，dataset 驼峰化后是 qP1/qP2/qP3（不是 p1/p2/p3）
+    const p = ['qP1','qP2','qP3'].map(k => el.dataset[k]).filter(v => v != null);
+    const fn = this[act];
+    if (typeof fn !== 'function') return;
+
+    // —— 签名分类分发 ——
+    // 1. checked 来自 el.checked（批次全选 / 单行勾选）
+    if (act === 'qStockPickToggle') {
+      const code = el.dataset.qstockPick || p[0] || '';
+      fn.call(this, code, !!el.checked);
+      return;
+    }
+    if (act === 'qStockPickAll' || act === 'qPickAll' || act === 'qRcvPickAll') {
+      fn.call(this, !!el.checked);
+      return;
+    }
+    if (act === 'qPickToggle') {
+      const no = el.dataset.qPick || p[0] || '';
+      fn.call(this, no, !!el.checked);
+      return;
+    }
+    if (act === 'qRcvPickToggle') {
+      const rc = el.dataset.qrcvPick || p[0] || '';
+      fn.call(this, rc, !!el.checked);
+      return;
+    }
+
+    // 2. value 来自 el.value（筛选 select / number input / inline search input）
+    if (act === 'qAnStDays' || act === 'qAnStCustom' || act === 'qAnAbcRange' || act === 'qAnAbcClass' || act === 'qAnTurnRange' || act === 'qDocLinesQuery') {
+      fn.call(this, el.value);
+      return;
+    }
+
+    // 3. event 对象本身（keydown 里要读 key）
+    if (act === 'qSearchKey') {
+      fn.call(this, ev);
+      return;
+    }
+
+    // 4. 元素本身（qSearchGo 需要 .dataset.kind/key/source；qAccToggle 是按钮 .parentNode.querySelector('.pu-line-d')）
+    if (act === 'qSearchGo' || act === 'qAccToggle') {
+      fn.call(this, el);
+      return;
+    }
+
+    // 5. 单据打开带 source 对象（两个静态 data 属性 → 组装成 {source:...}）
+    if (act === 'qCardDocOpen') {
+      const no = p[0] || el.dataset.docno || '';
+      const src = p[1] || el.dataset.src || el.dataset.source || '';
+      fn.call(this, no, src ? { source: src } : {});
+      return;
+    }
+    if (act === 'qDocsCardOpen') {
+      fn.call(this, p[0] || '', p[1] || el.dataset.source || '');
+      return;
+    }
+
+    // 6. 默认：位置参数（qSwitchBoard('stock'), qAlertOpen(code), qInsViewAll('stock','flow'), ...）
+    fn.call(this, ...p);
   },
 
   // 按需渲染：切换板块才装配该板块内容，避免首次加载把四个板块一起拉起来
@@ -137,17 +233,17 @@ Object.assign(App, {
     panel.innerHTML = `<div id="q-stock">
       <div class="pu-toolbar">
         <div class="pu-filter-inner">
-          <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="q_keyword" placeholder="${this.t('quick_filter_ph')}" oninput="App.qStockFilter()"></div>
-          <div class="pu-daterange"><label class="u-nowrap">${this.t('stock_category')}</label><select id="q_category" onchange="App.qStockFilter()" class="u-select-transparent" style="min-width:132px"><option value="">${this.t('stock_all')}</option>${this.params.categories.map(c => `<option value="${this.docEsc(c.name)}">${this.docEsc(c.name)}</option>`).join('')}</select></div>
-          <div class="pu-daterange"><label class="u-nowrap">${this.t('stock_status')}</label><select id="q_status" onchange="App.qStockFilter()" class="u-select-transparent" style="min-width:96px"><option value="">${this.t('stock_all')}</option><option value="正常">${this.t('st_normal')}</option><option value="补货">${this.t('st_restock')}</option><option value="缺货">${this.t('st_out')}</option></select></div>
+          <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="q_keyword" placeholder="${this.t('quick_filter_ph')}" data-q-input="qStockFilter"></div>
+          <div class="pu-daterange"><label class="u-nowrap">${this.t('stock_category')}</label><select id="q_category" data-q-change="qStockFilter" class="u-select-transparent pu-select-w132"><option value="">${this.t('stock_all')}</option>${this.params.categories.map(c => `<option value="${this.docEsc(c.name)}">${this.docEsc(c.name)}</option>`).join('')}</select></div>
+          <div class="pu-daterange"><label class="u-nowrap">${this.t('stock_status')}</label><select id="q_status" data-q-change="qStockFilter" class="u-select-transparent pu-select-w96"><option value="">${this.t('stock_all')}</option><option value="正常">${this.t('st_normal')}</option><option value="补货">${this.t('st_restock')}</option><option value="缺货">${this.t('st_out')}</option></select></div>
           <span class="pu-filter-actions">
-            <button type="button" class="btn btn-outline btn-sm" onclick="App.qStockReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+            <button type="button" class="btn btn-outline btn-sm" data-q-act="qStockReset" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
           </span>
         </div>
         <div class="pu-head-actions">
-          ${this.qScopeControlHtml('stock', "App.qScopeToggle('stock')")}
-          <button class="btn btn-outline" onclick="App.qStockExport()">${this.t('doc_export')}</button>
-          <button class="btn btn-outline" onclick="App.qStockPrint()">${this.t('doc_print')}</button>
+          ${this.qScopeControlHtml('stock')}
+          <button class="btn btn-outline" data-q-act="qStockExport">${this.t('doc_export')}</button>
+          <button class="btn btn-outline" data-q-act="qStockPrint">${this.t('doc_print')}</button>
         </div>
       </div>
       <div class="pu-kpis" id="q_stock_kpis"></div>
@@ -263,18 +359,18 @@ Object.assign(App, {
   },
 
   // 报表范围控件：全部 / 当前页 / 自定义条目区间。库存查询与单据查询共用，打印/导出同口径。
-  qScopeControlHtml(prefix, onChange) {
+  qScopeControlHtml(prefix) {
     const sid = `q_${prefix}_scope`, box = `q_${prefix}_custom`;
     const fid = `q_${prefix}_from`, tid = `q_${prefix}_to`;
-    // 数字框用内联样式，避免为两个板块新增 CSS 类（check-unused 零引用阻断）
-    const ipt = 'style="width:58px;height:var(--control-h);padding:0 6px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card-bg);color:var(--text);font-size:var(--fs-sm)"';
+    // 数字框统一走 pages.css .q-scope-num（查询中心工具栏工具类）
+    const ipt = 'class="q-scope-num"';
     return `<label class="u-label-inline-gap6" for="${sid}">${this.t('q_print_scope')}</label>
-      <select class="u-select-transparent" id="${sid}" style="min-width:78px;height:var(--control-h)" onchange="${onChange}">
+      <select class="u-select-transparent pu-select-w78" id="${sid}" data-q-change="qScopeToggle" data-q-p1="${prefix}">
         <option value="all">${this.t('stock_all')}</option>
         <option value="page">${this.t('q_scope_page')}</option>
         <option value="custom">${this.t('q_scope_custom')}</option>
       </select>
-      <span id="${box}" style="display:none;align-items:center;gap:4px" class="u-nowrap">
+      <span id="${box}" style="display:none" class="u-nowrap q-scope-box">
         <input type="number" min="1" step="1" id="${fid}" aria-label="${this.t('q_scope_from')}" ${ipt}>
         <span>–</span>
         <input type="number" min="1" step="1" id="${tid}" aria-label="${this.t('q_scope_to')}" ${ipt}>
@@ -487,7 +583,7 @@ Object.assign(App, {
     // 勾选：按物料编码记住所选行，翻页/换筛选/切板块时清空（避免看不见的选中被误打印）
     const picks = this.qStockPicks();
     const allOn = pageData.length > 0 && pageData.every(m => picks.has(String(m.code)));
-    const pickTh = `<th class="pu-batch-col"><input type="checkbox" data-qstock-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onchange="App.qStockPickAll(this.checked)"></th>`;
+    const pickTh = `<th class="pu-batch-col"><input type="checkbox" data-qstock-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} data-q-change="qStockPickAll"></th>`;
     const headers = [
       ['code', this.t('mat_code')], ['name', this.t('mat_name')], ['spec', this.t('mat_spec')],
       ['category', this.t('mat_category')], ['brand', this.t('mat_brand')], ['unit', this.t('mat_unit')],
@@ -507,10 +603,8 @@ Object.assign(App, {
     else {
       const esc = this.docEsc.bind(this);
       tbody = pageData.map(m => {
-        // 编码作为 onclick 的字符串参数：先 JSON 字符串化，再做 HTML 属性转义
-        const codeArg = this.docEsc(JSON.stringify(String(m.code == null ? '' : m.code)));
-        const pickTd = `<td class="pu-batch-col" onclick="event.stopPropagation()"><input type="checkbox" data-qstock-pick="${this.docEsc(m.code)}" aria-label="${this.t('pu_batch_col')}"${picks.has(String(m.code)) ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.qStockPickToggle(this.dataset.qstockPick, this.checked)"></td>`;
-        return `<tr class="pu-row" data-key="${this.docEsc(m.code)}" onclick="App.qCardOpen(${codeArg})">${pickTd}<td class="cell-code">${this.docEsc(m.code)}</td><td class="q-ell" title="${esc(m.name)}">${this.docEsc(m.name)}</td><td class="q-ell" title="${esc(m.spec)}">${this.docEsc(m.spec || '')}</td><td>${this.docEsc(m.category)}</td><td class="q-ell q-static-col" title="${esc(m.brand)}">${this.docEsc(m.brand || '')}</td><td>${this.docEsc(m.unit)}</td><td class="text-right q-live-col"><strong>${this.docEsc(m.on_hand)}</strong></td><td class="text-right">${this.docEsc(m.min_stock)}</td><td class="text-center">${this.statusBadge(m.stock_status)}</td></tr>`;
+        const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-qstock-pick="${this.docEsc(m.code)}" aria-label="${this.t('pu_batch_col')}"${picks.has(String(m.code)) ? ' checked' : ''} data-q-change="qStockPickToggle"></td>`;
+        return `<tr class="pu-row" data-key="${this.docEsc(m.code)}" data-q-act="qCardOpen" data-q-p1="${this.docEsc(m.code)}">${pickTd}<td class="cell-code">${this.docEsc(m.code)}</td><td class="q-ell" title="${esc(m.name)}">${this.docEsc(m.name)}</td><td class="q-ell" title="${esc(m.spec)}">${this.docEsc(m.spec || '')}</td><td>${this.docEsc(m.category)}</td><td class="q-ell q-static-col" title="${esc(m.brand)}">${this.docEsc(m.brand || '')}</td><td>${this.docEsc(m.unit)}</td><td class="text-right q-live-col"><strong>${this.docEsc(m.on_hand)}</strong></td><td class="text-right">${this.docEsc(m.min_stock)}</td><td class="text-center">${this.statusBadge(m.stock_status)}</td></tr>`;
       }).join('');
     }
     const kpis = [[this.t('stock_types'), total], ...(vp ? [[this.t('stock_total_value'), this.fmtMoney(totalValue)]] : []), [this.t('stock_alerts'), alerts]];
@@ -643,7 +737,7 @@ Object.assign(App, {
     }
     const esc = this.docEsc.bind(this);
     const head = (label, group) => `<div class="q-search-ghead">${label}<span class="q-search-count">${this.t('q_search_total', { n: group.total })}${group.total > group.rows.length ? ' · ' + this.t('q_search_top', { n: group.rows.length }) : ''}</span></div>`;
-    const item = (kind, key, source, main, meta) => `<div class="q-search-item" data-kind="${kind}" data-key="${esc(key)}"${source ? ` data-source="${esc(source)}"` : ''} onclick="App.qSearchGo(this)"><span class="q-search-main">${main}</span><span class="q-search-meta">${meta}</span></div>`;
+    const item = (kind, key, source, main, meta) => `<div class="q-search-item" data-kind="${kind}" data-key="${esc(key)}"${source ? ` data-source="${esc(source)}"` : ''} data-q-act="qSearchGo"><span class="q-search-main">${main}</span><span class="q-search-meta">${meta}</span></div>`;
     let html = '';
     if (mats.total) {
       html += `<div class="q-search-group">${head(this.t('q_search_group_mat'), mats)}`
@@ -749,18 +843,22 @@ Object.assign(App, {
   },
 
   // 移动端详情卡首行左侧的「返回列表」：与业务模块同一位置、同一文案（桌面端 CSS 隐藏）
-  qMbackHtml(onclick) {
-    return `<button type="button" class="btn btn-outline btn-sm pu-mback" onclick="${onclick}">← ${this.t('pu_back_list')}</button>`;
+  // —— 委托改造：调用方传 { act, p1?, p2? } 对象，delegate 走 data-q-act + data-q-p1/p2
+  qMbackHtml(opts) {
+    const o = opts || {};
+    const attrs = [`data-q-act="${o.act || ''}"`];
+    if (o.p1 != null) attrs.push(`data-q-p1="${o.p1}"`);
+    if (o.p2 != null) attrs.push(`data-q-p2="${o.p2}"`);
+    return `<button type="button" class="btn btn-outline btn-sm pu-mback" ${attrs.join(' ')}>← ${this.t('pu_back_list')}</button>`;
   },
 
   // 共用卡片外壳：与业务模块详情卡同构 —— 小类章（类型）→ 单号/名称 → 状态徽标，
   // 常驻 meta（页签以外固定可见，不再藏进「基本信息」页签）+ 页签 + ⤢ 原地放大 + ✕ 关闭
   // o: {kicker, title, badge, meta, note, tabs, active, expanded, headExtra, actions}
   qInsShell(board, o) {
-    const tabs = (o.tabs || []).map(t => `<button type="button" class="pu-dtab" role="tab" aria-selected="${o.active === t.k}" onclick="App.qInsTab('${board}','${t.k}')">${t.label}${t.n != null ? ` ${t.n}` : ''}</button>`).join('');
-    // 嵌套单据卡自带 ⤢ / ✕（作用于单据小卡而不是板块主卡），由调用方传 actions:false 关掉本层按钮
-    const acts = o.actions === false ? '' : `<button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!o.expanded}" title="${this.t(o.expanded ? 'pu_collapse' : 'pu_expand')}" onclick="App.qInsExpand('${board}')">${this.icon(o.expanded ? 'restore' : 'maximize', 'icon--tool')}</button>
-          <button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qInsClose('${board}')">${this.icon('close', 'icon--tool')}</button>`;
+    const tabs = (o.tabs || []).map(t => `<button type="button" class="pu-dtab" role="tab" aria-selected="${o.active === t.k}" data-q-act="qInsTab" data-q-p1="${board}" data-q-p2="${t.k}">${t.label}${t.n != null ? ` ${t.n}` : ''}</button>`).join('');
+    const acts = o.actions === false ? '' : `<button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!o.expanded}" title="${this.t(o.expanded ? 'pu_collapse' : 'pu_expand')}" data-q-act="qInsExpand" data-q-p1="${board}">${this.icon(o.expanded ? 'restore' : 'maximize', 'icon--tool')}</button>
+          <button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" data-q-act="qInsClose" data-q-p1="${board}">${this.icon('close', 'icon--tool')}</button>`;
     return `<div class="pu-insp-head">
         <div>
           ${o.kicker ? `<small>${o.kicker}</small>` : ''}
@@ -938,14 +1036,14 @@ Object.assign(App, {
     const esc = this.docEsc.bind(this);
     const no = (d && (src === 'stocktake' ? d.stocktake_no : d.doc_no)) || (st && st.docNo) || '';
     const kind = d ? this.qDocKindOf(src, d) : src;
-    const headExtra = `<button type="button" class="btn btn-outline btn-sm" aria-pressed="${expanded}" title="${this.t(expanded ? 'pu_collapse' : 'pu_expand')}" onclick="App.qCardDocExpand()">${this.icon(expanded ? 'restore' : 'maximize', 'icon--tool')}</button>`
-      + `<button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qCardDocClose()">${this.icon('close', 'icon--tool')}</button>`;
+    const headExtra = `<button type="button" class="btn btn-outline btn-sm" aria-pressed="${expanded}" title="${this.t(expanded ? 'pu_collapse' : 'pu_expand')}" data-q-act="qCardDocExpand">${this.icon(expanded ? 'restore' : 'maximize', 'icon--tool')}</button>`
+      + `<button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" data-q-act="qCardDocClose">${this.icon('close', 'icon--tool')}</button>`;
     if (!d) {
-      return '<div class="pu-insp-body">' + this.qMbackHtml('App.qCardDocClose()') + this.qInsShell(board, {
+      return '<div class="pu-insp-body">' + this.qMbackHtml({ act: 'qCardDocClose' }) + this.qInsShell(board, {
         kicker: this.t('q_doc_head'), title: esc(no || '–'), actions: false, headExtra,
       }) + `<div class="pu-dpanel">${this.emptyState(this.t('q_no_data'))}</div></div>`;
     }
-    return '<div class="pu-insp-body">' + this.qMbackHtml('App.qCardDocClose()') + this.qInsShell(board, {
+    return '<div class="pu-insp-body">' + this.qMbackHtml({ act: 'qCardDocClose' }) + this.qInsShell(board, {
       kicker: esc(this.qDocTypeLabel(this.qDocTypeOf(src, d))),
       title: esc(no) + ' ' + this.docRevisionBadge(no),
       badge: this.qDocStatusBadge(this.qDocStatusOf(src, d)),
@@ -954,7 +1052,7 @@ Object.assign(App, {
       actions: false,
       headExtra,
     }) + `<div class="pu-dpanel">${this.qDocLinesBodyHtml(src, d, expanded)}</div></div>`
-      + (expanded ? `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}"><button class="btn btn-primary" onclick="App.qOpenModuleDoc('${kind}','${esc(no)}')">${this.t('q_open_module')}</button></div>` : '');
+      + (expanded ? `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}"><button class="btn btn-primary" data-q-act="qOpenModuleDoc" data-q-p1="${kind}" data-q-p2="${esc(no)}">${this.t('q_open_module')}</button></div>` : '');
   },
 
   // 单据小卡正文：meta 已在头部常驻，这里只放明细（+ 展开后的关联）
@@ -1043,11 +1141,11 @@ Object.assign(App, {
     } catch (e) {
       if (seq !== this._qCardSeq) return;
       const box = document.getElementById('q_stock_insp');
-      if (box) box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('stock')") + this.qInsShell('stock', {
+      if (box) box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml({ act: 'qInsClose', p1: 'stock' }) + this.qInsShell('stock', {
         kicker: this.t('q_card_info'),
         title: this.docEsc(code),
         actions: false,
-        headExtra: `<button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qInsClose('stock')">${this.icon('close', 'icon--tool')}</button>`,
+        headExtra: `<button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" data-q-act="qInsClose" data-q-p1="stock">${this.icon('close', 'icon--tool')}</button>`,
       }) + `<div class="pu-dpanel">${this.emptyState(this.docEsc(e.message))}</div></div>`;
     }
   },
@@ -1063,11 +1161,11 @@ Object.assign(App, {
     const status = row.stock_status || m.stock_status || m.status || '';
     // 操作按钮走全站统一的详情卡底栏：打印（次要）在左、编辑物料（主操作）在右；无编辑权限时仍保留打印
     const foot = `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">
-      <button type="button" class="btn btn-outline" onclick="App.qCardFlowExport()">${this.t('doc_export')}</button>
-      <button type="button" class="btn btn-outline" onclick="App.qCardFlowPrint()">${this.t('doc_print')}</button>
-      ${this.can('materials', 'create') ? `<button type="button" class="btn btn-primary" onclick="App.qEditMaterial()">${this.t('q_edit_material')}</button>` : ''}
+      <button type="button" class="btn btn-outline" data-q-act="qCardFlowExport">${this.t('doc_export')}</button>
+      <button type="button" class="btn btn-outline" data-q-act="qCardFlowPrint">${this.t('doc_print')}</button>
+      ${this.can('materials', 'create') ? `<button type="button" class="btn btn-primary" data-q-act="qEditMaterial">${this.t('q_edit_material')}</button>` : ''}
     </div>`;
-    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('stock')") + this.qInsShell('stock', {
+    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml({ act: 'qInsClose', p1: 'stock' }) + this.qInsShell('stock', {
       kicker: this.t('q_card_info'),
       title: this.docEsc(m.name || st.key),
       badge: status ? this.statusBadge(status) : '',
@@ -1152,19 +1250,19 @@ Object.assign(App, {
           + `<div>${this.t('ledger_status')} ${r.voided ? this.t('ledger_voided') : this.t('ledger_active')}</div>`,
       }));
       return (items.length ? this.qAccListHtml(items) : `<div class="pu-empty">${this.t('q_no_data')}</div>`)
-        + (this._qCardTotal > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('stock','flow')">${this.t('q_view_all_count', { n: this._qCardTotal })}</button>` : '');
+        + (this._qCardTotal > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" data-q-act="qInsViewAll" data-q-p1="stock" data-q-p2="flow">${this.t('q_view_all_count', { n: this._qCardTotal })}</button>` : '');
     }
     const biz = [['', 'stock_all'], ['采购入库', 'in_purchase'], ['零星入库', 'in_other'], ['采购退货', 'in_return'], ['零星退货', 'in_misc_return'], ['正常出库', 'out_normal'], ['领料退库', 'out_return'], ['盘盈', 'ledger_adj_gain'], ['盘亏', 'ledger_adj_loss'], ['其它', 'ledger_adj_other'], ['期初结存', 'ledger_opening_flow']]
       .map(o => `<option value="${o[0]}">${this.t(o[1])}</option>`).join('');
-    return `<div class="pu-toolbar u-mb-10" style="padding:0">
+    return `<div class="pu-toolbar u-mb-10 pu-toolbar--flush">
         <div class="pu-filter-inner">
           ${this.dateRangeHtml({ fromId: 'q_c_start', toId: 'q_c_end', onChange: 'App.qCardFlowReload()', label: this.t('ledger_date') })}
-          <div class="pu-daterange"><label class="u-nowrap">${this.t('ledger_type')}</label><select class="u-plain-control" id="q_c_type" onchange="App.qCardFlowReload()">${biz}</select></div>
-          <div class="pu-daterange"><label class="u-nowrap">${this.t('q_direction')}</label><select id="q_c_dir" onchange="App.qCardFlowReload()" class="u-select-transparent" style="min-width:80px"><option value="">${this.t('stock_all')}</option><option value="in">${this.t('q_dir_in')}</option><option value="out">${this.t('q_dir_out')}</option><option value="adj">${this.t('q_dir_adj')}</option></select></div>
-          <label class="u-label-inline-gap6"><input type="checkbox" id="q_c_voided" class="u-check-inline" onchange="App.qCardFlowReload()"> ${this.t('ledger_show_voided')}</label>
+          <div class="pu-daterange"><label class="u-nowrap">${this.t('ledger_type')}</label><select class="u-plain-control" id="q_c_type" data-q-change="qCardFlowReload">${biz}</select></div>
+          <div class="pu-daterange"><label class="u-nowrap">${this.t('q_direction')}</label><select id="q_c_dir" data-q-change="qCardFlowReload" class="u-select-transparent pu-select-w80"><option value="">${this.t('stock_all')}</option><option value="in">${this.t('q_dir_in')}</option><option value="out">${this.t('q_dir_out')}</option><option value="adj">${this.t('q_dir_adj')}</option></select></div>
+          <label class="u-label-inline-gap6"><input type="checkbox" id="q_c_voided" class="u-check-inline" data-q-change="qCardFlowReload"> ${this.t('ledger_show_voided')}</label>
         </div>
       </div>
-      <div class="data-scroll" id="q_card_flow_scroll" style="overflow-x:auto"></div>
+      <div class="data-scroll" id="q_card_flow_scroll"></div>
       <div class="pu-pager" id="q_card_flow_pager"></div>`;
   },
 
@@ -1273,7 +1371,7 @@ Object.assign(App, {
   // 手风琴行与业务模块同一条 CSS（.pu-line-h / .pu-line-d），差异只在数据来源。
   qAccListHtml(items) {
     return `<ul class="pu-lines">${items.map(it => `<li class="pu-line">
-        <button type="button" class="pu-line-h" aria-expanded="false" onclick="App.qAccToggle(this)">
+        <button type="button" class="pu-line-h" aria-expanded="false" data-q-act="qAccToggle">
           <span class="pu-line-n">${it.title}</span>
           <span class="pu-line-q">${it.qty || ''}</span>
         </button>
@@ -1581,7 +1679,7 @@ Object.assign(App, {
       tbody = pageData.map(r => {
         const cells = [
           `<td>${this.ledgerDateCell(r)}</td>`,
-          `<td title="${esc(r.doc_no)}">${r.doc_no ? `<button type="button" class="pu-lk" onclick="App.qCardDocOpen('${esc(r.doc_no)}',{source:'${this.qCardDocSrc(r.doc_no, r)}'})"><span class="q-h-clip q-h-w-doc">${esc(r.doc_no)} ${this.docRevisionBadge(r.doc_no)}</span></button>` : '–'}</td>`,
+          `<td title="${esc(r.doc_no)}">${r.doc_no ? `<button type="button" class="pu-lk" data-q-act="qCardDocOpen" data-q-p1="${esc(r.doc_no)}" data-q-p2="${this.qCardDocSrc(r.doc_no, r)}"><span class="q-h-clip q-h-w-doc">${esc(r.doc_no)} ${this.docRevisionBadge(r.doc_no)}</span></button>` : '–'}</td>`,
           `<td class="text-center">${this.ledgerTypeBadge(r)}</td>`,
           `<td class="text-right">${this.qFlowQtyText(r)}</td>`,
         ];
@@ -1631,18 +1729,18 @@ Object.assign(App, {
     panel.innerHTML = `<div id="q-docs">
       <div class="pu-toolbar">
         <div class="pu-filter-inner">
-          <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="q_d_keyword" autocomplete="off" placeholder="${this.t('q_doc_search_ph')}" aria-label="${this.t('q_doc_search_ph')}" oninput="App.qDocsReload()"></div>
-          <div class="pu-daterange"><label class="u-nowrap">${this.t('q_doc_type')}</label><select class="u-plain-control" id="q_d_type" onchange="App.qDocsReload()">${types}</select></div>
-          <div class="pu-daterange"><label class="u-nowrap">${this.t('q_doc_status')}</label><select id="q_d_status" onchange="App.qDocsReload()" class="u-select-transparent" style="min-width:84px"><option value="">${this.t('stock_all')}</option><option value="draft">${this.t('q_status_draft')}</option><option value="posted">${this.t('q_status_posted')}</option><option value="voided">${this.t('q_status_voided')}</option></select></div>
+          <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="q_d_keyword" autocomplete="off" placeholder="${this.t('q_doc_search_ph')}" aria-label="${this.t('q_doc_search_ph')}" data-q-input="qDocsReload"></div>
+          <div class="pu-daterange"><label class="u-nowrap">${this.t('q_doc_type')}</label><select class="u-plain-control" id="q_d_type" data-q-change="qDocsReload">${types}</select></div>
+          <div class="pu-daterange"><label class="u-nowrap">${this.t('q_doc_status')}</label><select id="q_d_status" data-q-change="qDocsReload" class="u-select-transparent pu-select-w84"><option value="">${this.t('stock_all')}</option><option value="draft">${this.t('q_status_draft')}</option><option value="posted">${this.t('q_status_posted')}</option><option value="voided">${this.t('q_status_voided')}</option></select></div>
           ${this.dateRangeHtml({ fromId: 'q_d_start', toId: 'q_d_end', onChange: 'App.qDocsReload()', label: this.t('ledger_date') })}
           <span class="pu-filter-actions">
-            <button type="button" class="btn btn-outline btn-sm" onclick="App.qDocsReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+            <button type="button" class="btn btn-outline btn-sm" data-q-act="qDocsReset" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
           </span>
         </div>
         <div class="pu-head-actions">
-          ${this.qScopeControlHtml('docs', "App.qScopeToggle('docs')")}
-          <button class="btn btn-outline" onclick="App.qDocsExport()">${this.t('doc_export')}</button>
-          <button class="btn btn-outline" onclick="App.qDocsPrint()">${this.t('doc_print')}</button>
+          ${this.qScopeControlHtml('docs')}
+          <button class="btn btn-outline" data-q-act="qDocsExport">${this.t('doc_export')}</button>
+          <button class="btn btn-outline" data-q-act="qDocsPrint">${this.t('doc_print')}</button>
         </div>
       </div>
       <div id="q-batch" class="pu-batch" hidden></div>
@@ -1844,7 +1942,7 @@ Object.assign(App, {
     );
     const picks = this.qPicks();
     const allOn = d.rows.length > 0 && d.rows.every(r => picks.has(r.doc_no));
-    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-q-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onchange="App.qPickAll(this.checked)"></th>`;
+    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-q-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} data-q-change="qPickAll"></th>`;
     const head = pickCol + cols.map(c => {
       const th = this.sortTh(c.label, c.key, tid, c.align);
       return c.tight ? th.replace('<th ', '<th data-tight="1" ') : th;
@@ -1854,7 +1952,7 @@ Object.assign(App, {
     if (!d.rows.length) tbody = this.emptyRow(cols.length + 1);
     else {
       tbody = d.rows.map(r => {
-        const pickTd = `<td class="pu-batch-col" onclick="event.stopPropagation()"><input type="checkbox" data-q-pick="${esc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.qPickToggle(this.dataset.qPick, this.checked)"></td>`;
+        const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-q-pick="${esc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''} data-q-change="qPickToggle"></td>`;
         const cells = [
           `<td title="${esc(r.doc_no)}"><button type="button" class="pu-lk${r.status === 'voided' ? ' is-voided' : ''}"><span class="q-h-clip q-h-w-doc">${esc(r.doc_no)}</span></button></td>`,
           `<td class="text-center">${this.qDocTypeBadge(r.doc_type)}</td>`,
@@ -1866,7 +1964,7 @@ Object.assign(App, {
           `<td class="text-center">${this.qDocStatusBadge(r.status)}</td>`,
           `<td title="${esc(r.handler)}"><span class="q-h-clip q-h-w-handler">${esc(r.handler)}</span></td>`
         );
-        return `<tr class="q-row${r.status === 'voided' ? ' is-voided' : ''}" data-key="${esc(r.doc_no)}" onclick="App.qDocsCardOpen('${esc(r.doc_no)}','${r.source}')">${pickTd}${cells.join('')}</tr>`;
+        return `<tr class="q-row${r.status === 'voided' ? ' is-voided' : ''}" data-key="${esc(r.doc_no)}" data-q-act="qDocsCardOpen" data-q-p1="${esc(r.doc_no)}" data-q-p2="${r.source}">${pickTd}${cells.join('')}</tr>`;
       }).join('');
     }
     const t = d.totals || {};
@@ -2004,7 +2102,7 @@ Object.assign(App, {
       headExtra: this.docNavHtml(),
     });
     if (!d) {
-      box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('docs')") + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
+      box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml({ act: 'qInsClose', p1: 'docs' }) + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
       return;
     }
     // 窄卡 = 搜索 + 计数 + 手风琴摘要 5 行 + 查看全部（与业务模块明细页签同形态）；
@@ -2017,11 +2115,11 @@ Object.assign(App, {
         const kw = st.lq || '';
         const f = kw ? lines.filter(l => this.matchKeywords([l.code, l.material_name, l.material_spec, l.material_brand, l.remarks], kw)) : lines;
         body = `<div class="pu-lqtoolbar">
-            <input id="q_docs_lqi" type="search" value="${this.docEsc(kw)}" placeholder="${this.t('pu_inline_search_ph')}" aria-label="${this.t('pu_inline_search_ph')}" oninput="App.qDocLinesQuery(this.value)">
+            <input id="q_docs_lqi" type="search" value="${this.docEsc(kw)}" placeholder="${this.t('pu_inline_search_ph')}" aria-label="${this.t('pu_inline_search_ph')}" data-q-input="qDocLinesQuery">
           </div>`
           + (lines.length ? `<p class="pu-cnt">${this.t('pu_shown_count', { shown: Math.min(5, f.length), total: f.length })}</p>` : '')
           + (f.length
-            ? this.qDocLinesAccHtml(f.slice(0, 5), sc, d) + (f.length > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('docs','lines')">${this.t('q_view_all_count', { n: f.length })}</button>` : '')
+            ? this.qDocLinesAccHtml(f.slice(0, 5), sc, d) + (f.length > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" data-q-act="qInsViewAll" data-q-p1="docs" data-q-p2="lines">${this.t('q_view_all_count', { n: f.length })}</button>` : '')
             : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`);
       }
     } else if (st.tab === 'related') {
@@ -2030,9 +2128,9 @@ Object.assign(App, {
     } else {
       body = this.qDocLogsHtml(sc, d);
     }
-    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('docs')") + head
+    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml({ act: 'qInsClose', p1: 'docs' }) + head
       + `<div class="pu-dpanel">${body}</div></div>`
-      + `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}"><button class="btn btn-primary" onclick="App.qOpenModuleDoc('${this.qDocKindOf(sc, d)}','${this.docEsc(st.key)}')">${this.t('q_open_module')}</button></div>`;
+      + `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}"><button class="btn btn-primary" data-q-act="qOpenModuleDoc" data-q-p1="${this.qDocKindOf(sc, d)}" data-q-p2="${this.docEsc(st.key)}">${this.t('q_open_module')}</button></div>`;
   },
 
   // 单据明细页签的行内搜索：只重渲染页签正文并回焦，和入库/出库明细搜索一致
@@ -2081,16 +2179,16 @@ Object.assign(App, {
         <div class="pu-filter-inner">
           <div class="pu-search u-search-flex">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-            <input id="q_r_kw" autocomplete="off" placeholder="${this.t('q_rcv_search_ph')}" oninput="App.qReceiversFilter()">
+            <input id="q_r_kw" autocomplete="off" placeholder="${this.t('q_rcv_search_ph')}" data-q-input="qReceiversFilter">
           </div>
           ${this.dateRangeHtml({ fromId: 'q_r_start', toId: 'q_r_end', onChange: 'App.qReceiversFilter()', label: this.t('ledger_date') })}
           <span class="pu-filter-actions">
-            <button type="button" class="btn btn-outline btn-sm" onclick="App.qReceiversReset()" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+            <button type="button" class="btn btn-outline btn-sm" data-q-act="qReceiversReset" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
           </span>
         </div>
         <div class="pu-head-actions">
-          <button class="btn btn-outline" onclick="App.qReceiversExport()">${this.t('doc_export')}</button>
-          <button class="btn btn-outline" onclick="App.qReceiversPrint()">${this.t('doc_print')}</button>
+          <button class="btn btn-outline" data-q-act="qReceiversExport">${this.t('doc_export')}</button>
+          <button class="btn btn-outline" data-q-act="qReceiversPrint">${this.t('doc_print')}</button>
         </div>
       </div>
       <div class="u-tip-box u-mb-10">${this.t('q_rcv_rule')}</div>
@@ -2297,7 +2395,7 @@ Object.assign(App, {
     const pageData = this.paginate(sorted, st.page, st.pageSize);
     const picks = this.qRcvPicks();
     const allOn = pageData.length > 0 && pageData.every(r => picks.has(String(r.receiver)));
-    const pickTh = `<th class="pu-batch-col"><input type="checkbox" data-qrcv-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onchange="App.qRcvPickAll(this.checked)"></th>`;
+    const pickTh = `<th class="pu-batch-col"><input type="checkbox" data-qrcv-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} data-q-change="qRcvPickAll"></th>`;
 
     const cols = [
       { key: 'receiver', label: this.t('out_receiver') },
@@ -2315,7 +2413,7 @@ Object.assign(App, {
     if (!pageData.length) tbody = this.emptyRow(cols.length + 1);
     else {
       tbody = pageData.map(r => {
-        const pickTd = `<td class="pu-batch-col" onclick="event.stopPropagation()"><input type="checkbox" data-qrcv-pick="${esc(r.receiver)}" aria-label="${this.t('pu_batch_col')}"${picks.has(String(r.receiver)) ? ' checked' : ''} onclick="event.stopPropagation()" onchange="App.qRcvPickToggle(this.dataset.qrcvPick, this.checked)"></td>`;
+        const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-qrcv-pick="${esc(r.receiver)}" aria-label="${this.t('pu_batch_col')}"${picks.has(String(r.receiver)) ? ' checked' : ''} data-q-change="qRcvPickToggle"></td>`;
         const cells = [
           `<td title="${esc(r.receiver)}"><span class="q-h-clip q-h-w-party">${esc(r.receiver)}</span></td>`,
           `<td class="text-right">${r.doc_count}</td>`,
@@ -2326,7 +2424,7 @@ Object.assign(App, {
         ];
         if (vp) cells.push(`<td class="text-right">${this.fmtMoney(r.amount || 0)}</td>`);
         cells.push(`<td>${esc(r.last_date)}</td>`);
-        return `<tr class="q-row" data-key="${esc(r.receiver)}" onclick="App.qReceiverDetail('${esc(r.receiver)}')">${pickTd}${cells.join('')}</tr>`;
+        return `<tr class="q-row" data-key="${esc(r.receiver)}" data-q-act="qReceiverDetail" data-q-p1="${esc(r.receiver)}">${pickTd}${cells.join('')}</tr>`;
       }).join('');
     }
     document.getElementById('q_rcv_scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${tbody}</tbody></table></div>`;
@@ -2376,17 +2474,17 @@ Object.assign(App, {
       expanded: st.expanded,
     });
     if (!d) {
-      box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('receivers')") + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
+      box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml({ act: 'qInsClose', p1: 'receivers' }) + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
       return;
     }
     // 同上：展开态保留页签，只把当前页签切成完整表格（+分页），不纵向堆叠
     const limit = st.expanded ? 0 : 5;
     const body = st.tab === 'mats' ? this.qRcvMatsHtml(mats, limit) : this.qRcvDocsHtml(docs, limit);
     // 底栏与其余详情卡同高：导出/打印只作用于当前领用人（复用批量「一人一份」的数据构造）
-    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml("App.qInsClose('receivers')") + head + `<div class="pu-dpanel">${body}</div></div>`
+    box.innerHTML = '<div class="pu-insp-body">' + this.qMbackHtml({ act: 'qInsClose', p1: 'receivers' }) + head + `<div class="pu-dpanel">${body}</div></div>`
       + `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">
-        <button type="button" class="btn btn-outline" onclick="App.qRcvCardExport()">${this.t('doc_export')}</button>
-        <button type="button" class="btn btn-outline" onclick="App.qRcvCardPrint()">${this.t('doc_print')}</button>
+        <button type="button" class="btn btn-outline" data-q-act="qRcvCardExport">${this.t('doc_export')}</button>
+        <button type="button" class="btn btn-outline" data-q-act="qRcvCardPrint">${this.t('doc_print')}</button>
       </div>`;
   },
 
@@ -2461,7 +2559,7 @@ Object.assign(App, {
     const esc = this.docEsc.bind(this);
     const tid = 'qrcv_docs';
     const more = limit && rows.length > limit
-      ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('receivers','docs')">${this.t('q_view_all_count', { n: rows.length })}</button>` : '';
+      ? `<button type="button" class="btn btn-outline btn-sm pu-more" data-q-act="qInsViewAll" data-q-p1="receivers" data-q-p2="docs">${this.t('q_view_all_count', { n: rows.length })}</button>` : '';
     // 收起态：手风琴行（单号 + 日期 + 数量），点开看业务类型/金额/状态
     if (limit) {
       const items = rows.slice(0, limit).map(x => ({
@@ -2477,7 +2575,7 @@ Object.assign(App, {
     const sorted = this.sortData(rows, ps.sortKey, ps.sortDir);
     const shown = this.paginate(sorted, ps.page, ps.pageSize);
     const cols = [
-      { key: 'doc_no', label: this.t('ledger_doc'), render: x => `<button class="pu-lk${x.status === 'voided' ? ' is-voided' : ''}" onclick="App.qCardDocOpen('${esc(x.doc_no)}',{source:'outbound'})">${esc(x.doc_no)}</button>` },
+      { key: 'doc_no', label: this.t('ledger_doc'), render: x => `<button class="pu-lk${x.status === 'voided' ? ' is-voided' : ''}" data-q-act="qCardDocOpen" data-q-p1="${esc(x.doc_no)}" data-q-p2="outbound">${esc(x.doc_no)}</button>` },
       { key: 'kind', label: this.t('q_col_biz'), align: 'center', render: x => (x.kind === 'return' ? `<span class="badge badge-warning">${this.t('out_return')}</span>` : `<span class="badge badge-muted">${this.t('out_normal')}</span>`) },
       { key: 'date', label: this.t('ledger_date'), render: x => esc(this.fmtDocDate(x.date, x.created_at, x.confirmed_at)) },
       { key: 'qty', label: this.t('q_qty'), align: 'right', render: x => x.qty },
@@ -2495,7 +2593,7 @@ Object.assign(App, {
     const esc = this.docEsc.bind(this);
     const tid = 'qrcv_mats';
     const more = limit && mats.length > limit
-      ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('receivers','mats')">${this.t('q_view_all_count', { n: mats.length })}</button>` : '';
+      ? `<button type="button" class="btn btn-outline btn-sm pu-more" data-q-act="qInsViewAll" data-q-p1="receivers" data-q-p2="mats">${this.t('q_view_all_count', { n: mats.length })}</button>` : '';
     // 收起态：与单据明细同一手风琴形态（编码 + 名称 + 规格 / 数量）
     if (limit) {
       const items = mats.slice(0, limit).map(m => ({
@@ -2539,7 +2637,7 @@ Object.assign(App, {
     if (!this._qAnTab) this._qAnTab = 'overview';
     panel.innerHTML = `<div id="q-analysis">
       <nav class="pu-viewtabs q-an-subtabs" id="q_an_tabs" role="tablist">
-        ${this.qAnTabs().map(([k, label]) => `<button type="button" class="pu-viewtab" role="tab" data-an="${k}" aria-selected="${this._qAnTab === k}" onclick="App.qAnSwitch('${k}')">${this.t(label)}</button>`).join('')}
+        ${this.qAnTabs().map(([k, label]) => `<button type="button" class="pu-viewtab" role="tab" data-an="${k}" aria-selected="${this._qAnTab === k}" data-q-act="qAnSwitch" data-q-p1="${k}">${this.t(label)}</button>`).join('')}
       </nav>
       <div id="q_an_body"></div>
     </div>`;
@@ -2633,7 +2731,7 @@ Object.assign(App, {
     // 预警清单：低于安全库存（补货/缺货）
     const alertRows = lowList.slice().sort((a, b) => (a.on_hand - a.min_stock) - (b.on_hand - b.min_stock));
     document.getElementById('q_an_alert_box').innerHTML = alertRows.length
-      ? `<div class="table-wrap"><table><thead><tr><th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th class="text-right">${this.t('q_qty')}</th><th class="text-right">${this.t('stock_min')}</th><th class="text-right">${this.t('q_an_gap')}</th><th class="text-center">${this.t('stock_status')}</th></tr></thead><tbody>${alertRows.map(m => `<tr class="q-row" onclick="App.qAlertOpen('${esc(m.code)}')">
+      ? `<div class="table-wrap"><table><thead><tr><th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th class="text-right">${this.t('q_qty')}</th><th class="text-right">${this.t('stock_min')}</th><th class="text-right">${this.t('q_an_gap')}</th><th class="text-center">${this.t('stock_status')}</th></tr></thead><tbody>${alertRows.map(m => `<tr class="q-row" data-q-act="qAlertOpen" data-q-p1="${esc(m.code)}">
         <td>${esc(m.code)}</td>
         <td title="${esc(m.name + (m.spec ? ' · ' + m.spec : ''))}"><span class="q-h-clip q-h-w-name">${esc(m.name)}${m.spec ? ' · ' + esc(m.spec) : ''}</span></td>
         <td class="text-right">${m.on_hand}</td>
@@ -2675,8 +2773,8 @@ Object.assign(App, {
     body.innerHTML = `
       <div class="pu-toolbar"><div class="pu-filter-inner">
         <label for="q_an_days">${this.t('q_an_st_days')}</label>
-        <select id="q_an_days" onchange="App.qAnStDays(this.value)">${this.qAnDaysOptions(st.days)}</select>
-        <input id="q_an_days_custom" type="number" min="1" max="3650" value="${isFixed ? '' : Number(st.days)}" placeholder="${this.t('q_an_days')}" style="width:90px;${isFixed ? 'display:none' : ''}" onchange="App.qAnStCustom(this.value)">
+        <select id="q_an_days" data-q-change="qAnStDays">${this.qAnDaysOptions(st.days)}</select>
+        <input id="q_an_days_custom" type="number" min="1" max="3650" value="${isFixed ? '' : Number(st.days)}" placeholder="${this.t('q_an_days')}" class="pu-select-w90"${isFixed ? ' style="display:none"' : ''} data-q-change="qAnStCustom">
         <span class="pu-sep"></span>
         <span class="q-an-note u-m-0">${this.t('q_an_rule_stagnant')}</span>
       </div></div>
@@ -2757,7 +2855,7 @@ Object.assign(App, {
     const cols = vp ? 8 : 6;
     const body = shown.length ? shown.map(r => {
       const b = this.qAnBucket(r.days_idle, st.data.days);
-      return `<tr class="q-row" onclick="App.qAlertOpen('${esc(r.code)}')">
+      return `<tr class="q-row" data-q-act="qAlertOpen" data-q-p1="${esc(r.code)}">
         <td>${esc(r.code)}</td>
         <td title="${esc(r.name + (r.spec ? ' · ' + r.spec : ''))}"><span class="q-h-clip q-h-w-name">${esc(r.name)}${r.spec ? ' · ' + esc(r.spec) : ''}</span></td>
         <td class="text-right">${r.on_hand}</td>
@@ -2790,9 +2888,9 @@ Object.assign(App, {
     body.innerHTML = `
       <div class="pu-toolbar"><div class="pu-filter-inner">
         <label for="q_an_abc_range">${this.t('q_an_range')}</label>
-        <select id="q_an_abc_range" onchange="App.qAnAbcRange(this.value)">${this.qAnRangeOptions(st.range)}</select>
+        <select id="q_an_abc_range" data-q-change="qAnAbcRange">${this.qAnRangeOptions(st.range)}</select>
         <label for="q_an_abc_cls">${this.t('q_an_class')}</label>
-        <select id="q_an_abc_cls" onchange="App.qAnAbcClass(this.value)">
+        <select id="q_an_abc_cls" data-q-change="qAnAbcClass">
           <option value="">${this.t('q_an_class_all')}</option>
           ${['A', 'B', 'C', 'N'].map(c => `<option value="${c}"${st.cls === c ? ' selected' : ''}>${this.t('q_an_class_' + c.toLowerCase())}</option>`).join('')}
         </select>
@@ -2858,7 +2956,7 @@ Object.assign(App, {
           <dt>${this.t('q_an_out_amount')}</dt><dd>${this.fmtMoney(s.out_amount)}</dd>
           <dt>${this.t('q_an_share')}</dt><dd>${Number(s.share || 0).toFixed(2)}%</dd>
           <dt>${this.t('q_an_stock_amount')}</dt><dd>${this.fmtMoney(s.stock_value)}</dd>` : '';
-      return `<button type="button" aria-pressed="${this._qAnAbc.cls === k}" onclick="App.qAnAbcClass('${k}')">
+      return `<button type="button" aria-pressed="${this._qAnAbc.cls === k}" data-q-act="qAnAbcClass" data-q-p1="${k}">
         <h4>${this.qAnClassBadge(k)} ${this.t('q_an_class_' + k.toLowerCase())}</h4>
         <dl>
           <dt>${this.t('q_an_items')}</dt><dd>${s.count}</dd>${amountRows}
@@ -2880,7 +2978,7 @@ Object.assign(App, {
     const sorted = this.sortData(rows, ps.sortKey, ps.sortDir);
     const shown = this.paginate(sorted, ps.page, ps.pageSize);
     const cols = vp ? 7 : 4;
-    const body = shown.length ? shown.map(r => `<tr class="q-row" onclick="App.qAlertOpen('${esc(r.code)}')">
+    const body = shown.length ? shown.map(r => `<tr class="q-row" data-q-act="qAlertOpen" data-q-p1="${esc(r.code)}">
         <td>${esc(r.code)}</td>
         <td title="${esc(r.name + (r.spec ? ' · ' + r.spec : ''))}"><span class="q-h-clip q-h-w-name">${esc(r.name)}${r.spec ? ' · ' + esc(r.spec) : ''}</span></td>
         ${vp ? `<td class="text-right">${this.fmtMoney(r.out_amount)}</td>` : ''}
@@ -2909,7 +3007,7 @@ Object.assign(App, {
     body.innerHTML = `
       <div class="pu-toolbar"><div class="pu-filter-inner">
         <label for="q_an_turn_range">${this.t('q_an_range')}</label>
-        <select id="q_an_turn_range" onchange="App.qAnTurnRange(this.value)">${this.qAnRangeOptions(st.range)}</select>
+        <select id="q_an_turn_range" data-q-change="qAnTurnRange">${this.qAnRangeOptions(st.range)}</select>
         <span class="pu-sep"></span>
         <span class="q-an-note u-m-0">${this.t('q_an_rule_turnover')}</span>
       </div></div>
@@ -3007,7 +3105,7 @@ Object.assign(App, {
     const esc = this.docEsc.bind(this);
     const rows = this.sortData(d.slowest || [], ps.sortKey, ps.sortDir);
     const cols = vp ? 6 : 4;
-    const body = rows.length ? rows.map(r => `<tr class="q-row" onclick="App.qAlertOpen('${esc(r.code)}')">
+    const body = rows.length ? rows.map(r => `<tr class="q-row" data-q-act="qAlertOpen" data-q-p1="${esc(r.code)}">
         <td>${esc(r.code)}</td>
         <td title="${esc(r.name + (r.spec ? ' · ' + r.spec : ''))}"><span class="q-h-clip q-h-w-name">${esc(r.name)}${r.spec ? ' · ' + esc(r.spec) : ''}</span></td>
         <td class="text-right">${r.on_hand}</td>
@@ -3028,7 +3126,7 @@ Object.assign(App, {
     const cfg = FLOW_BIZ_LABELS[bt];
     // 空值与未知业务类型统一显示占位，不回退粗方向
     if (!cfg) return '<span class="badge badge-muted">-</span>';
-    const arrow = cfg[0] ? `<span style="opacity:.7;margin-right:3px">${cfg[0]}</span>` : '';
+    const arrow = cfg[0] ? `<span class="q-flow-arrow">${cfg[0]}</span>` : '';
     const noOrigin = (bt === '领料退库' && !Number(r.return_line_id || 0))
       ? ` <span class="badge badge-danger u-fs-10">${this.t('ledger_no_origin')}</span>` : '';
     return `<span class="badge ${this.docTypeBadgeClass(bt)}">${arrow}${this.t(cfg[1])}</span>${noOrigin}`;

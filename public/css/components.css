@@ -155,6 +155,50 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allo
 .btn:active:not(:disabled):not([disabled]) { transform: translateY(0); filter: brightness(0.94); box-shadow: none; }
 .btn:disabled,
 .btn[disabled] { opacity: 0.55; cursor: not-allowed; transform: none; box-shadow: none; }
+
+/* ==========================================
+   顶栏工具按钮（语言/主题切换，login.html 与主应用共用）
+   2025-12 从 pages.css 迁来：原本 pages.css 独占定义导致 login.html 复制一份内联
+   ========================================== */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1_5);
+}
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: var(--fs-lg);
+  transition: all 0.15s;
+  flex-shrink: 0;
+}
+.tool-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+.tool-btn:active:not(:disabled) { background: var(--table-row-hover); transform: translateY(1px); }
+.tool-btn.active {
+  background: var(--primary);
+  color: var(--on-solid);
+  border-color: var(--primary);
+}
+.tool-btn-sm {
+  width: auto;
+  padding: var(--space-1) var(--space-2_5);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  gap: var(--space-1);
+}
+
 /* 统一焦点环：覆盖按钮、链接、输入、自定义按钮；原有局部 focus-visible 规则以更高特异性保留 */
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--primary);
@@ -227,6 +271,8 @@ tbody tr:last-child td { border-bottom: none; }
 .table-wrap .badge { padding: var(--space-1) var(--space-2); font-size: var(--fs-xxs); border-radius: 12px; }
 .table-wrap .text-right { text-align: right; font-variant-numeric: tabular-nums; }
 .table-wrap .empty-state { padding: 45px var(--space-5); }
+/* 表格空态 td：默认 40px 垂直留白（非八档间距），register in tokenViolations allowlist */
+.table-empty-row { text-align: center; padding: 40px var(--space-4); color: var(--text-muted); font-size: var(--fs-sm); }
 /* 固定列宽表格：列宽由 colgroup 精确分配，长文本截断为省略号，表格不撑出容器。
    状态/操作列加 .no-clip 保留徽标与按钮的完整显示。 */
 .clip-table { table-layout: fixed; width: 100%; }
@@ -391,7 +437,7 @@ tbody tr:last-child td { border-bottom: none; }
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: var(--z-modal);
   animation: fadeIn 0.15s ease;
 }
 .modal {
@@ -630,7 +676,7 @@ tbody tr:last-child td { border-bottom: none; }
 .cmdk {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  z-index: var(--z-cmdk);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -684,7 +730,7 @@ tbody tr:last-child td { border-bottom: none; }
   /* 避开页头 60px：原 20px 会盖住语言/主题工具按钮，用户点不到 */
   top: 68px;
   right: 20px;
-  z-index: 2000;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -761,7 +807,7 @@ tbody tr:last-child td { border-bottom: none; }
 .conn-banner {
   position: fixed;
   top: 0; left: 0; right: 0;
-  z-index: 1500;
+  z-index: var(--z-banner);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -797,7 +843,7 @@ body.conn-offline #app {
 }
 
 /* ========== 被挤下线提示 ========== */
-.kicked-overlay { z-index: 2100; }
+.kicked-overlay { z-index: var(--z-kicked); }
 .kicked-modal { max-width: 520px; }
 .kicked-modal .modal-header { font-weight: 600; }
 .kicked-desc { color: var(--text); line-height: 1.7; }
@@ -995,7 +1041,7 @@ body.conn-offline #app {
 .image-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  z-index: var(--z-lightbox);
   background: var(--overlay-bg-strong);
   display: flex;
   align-items: center;

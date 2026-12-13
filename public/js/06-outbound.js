@@ -828,25 +828,25 @@ Object.assign(App, {
     const logs = Array.isArray(d.logs) ? d.logs : [];
     if (!['lines', 'related', 'logs'].includes(s.dt)) s.dt = 'lines';
 
-    const meta = [
-      [this.t('obd_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '–'],
-      [this.t(d.txn_type === '领料退库' ? 'out_return_destination' : 'obd_destination'), d.destination || '–'],
-      [this.t(d.txn_type === '领料退库' ? 'out_return_receiver' : 'obd_receiver'), d.receiver || '–'],
-      [this.t('obd_handler'), d.handler || '–'],
-      [this.t('obd_created_by'), d.created_by || '–'],
-      [this.t('obd_created_at'), this.fmtDateTime(d.created_at) || '–'],
+    const metaRows = [
+      [this.t('obd_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at)],
+      [this.t(d.txn_type === '领料退库' ? 'out_return_destination' : 'obd_destination'), d.destination],
+      [this.t(d.txn_type === '领料退库' ? 'out_return_receiver' : 'obd_receiver'), d.receiver],
+      [this.t('obd_handler'), d.handler],
+      [this.t('obd_created_by'), d.created_by],
+      [this.t('obd_created_at'), this.fmtDateTime(d.created_at)],
     ];
-    if (d.confirmed_by) meta.push([this.t('obd_confirmed_by'), d.confirmed_by]);
-    if (d.confirmed_at) meta.push([this.t('obd_confirmed_at'), this.fmtDateTime(d.confirmed_at)]);
+    if (d.confirmed_by) metaRows.push([this.t('obd_confirmed_by'), d.confirmed_by]);
+    if (d.confirmed_at) metaRows.push([this.t('obd_confirmed_at'), this.fmtDateTime(d.confirmed_at)]);
     // 无原单退库：退库原因随单头展示，便于追溯
     if (d.txn_type === '领料退库' && String(d.return_reason || '').trim()) {
-      meta.push([this.t('ret_return_reason'), d.return_reason]);
+      metaRows.push([this.t('ret_return_reason'), d.return_reason]);
     }
     if (d.status === 'voided') {
-      meta.push([this.t('ibd_voided_at'), this.fmtDateTime(d.voided_at) || '–']);
-      meta.push([this.t('ibd_voided_by'), d.voided_by || '–']);
+      metaRows.push([this.t('ibd_voided_at'), this.fmtDateTime(d.voided_at)]);
+      metaRows.push([this.t('ibd_voided_by'), d.voided_by]);
     }
-    meta.push([this.t('obd_remarks'), d.remarks || '–']);
+    metaRows.push([this.t('obd_remarks'), d.remarks]);
 
     const tabs = [
       ['lines', this.t('obd_tab_lines'), lines.length],
@@ -861,29 +861,26 @@ Object.assign(App, {
       : '';
 
     box.classList.remove('ob-voided-panel');
-    box.innerHTML = `
-      <div class="pu-insp-body">
-      <button type="button" class="btn btn-outline btn-sm pu-mback" data-ob="icl">← ${this.t('pu_back_list')}</button>
-      ${this.crossLinkBackBtn('outbound', d.doc_no)}
-      <div class="pu-insp-head">
-        <div>
-          <small>${this.obTypeLabel(d.txn_type)}</small>
-          <h2>${this.docEsc(d.doc_no)} ${this.docRevisionBadge(d.doc_no)}</h2>
-          <span class="pu-badge">${this.obdStatusBadge(d.status)}</span>
-        </div>
-        <div>
-          ${this.docNavHtml()}
-          <button type="button" class="btn btn-outline btn-sm" data-ob="wide" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
-          <button type="button" class="btn btn-outline btn-sm" data-ob="icl" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}">${this.icon('close', 'icon--tool')}</button>
-        </div>
-      </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${this.docEsc(m[0])}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
-      ${originBar}
-      ${this.obCorrectionBarHtml(d)}
-      <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" data-ob="dt" data-id="${k}">${label} ${n}</button>`).join('')}</div>
-      <div class="pu-dpanel" id="ob-dpanel"></div>
-      </div>
-      <div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${this.obRenderFoot(d, lines)}</div>`;
+    // —— 详情卡结构：docInspShell（ui-kit 公共骨架）——
+    box.innerHTML = this.docInspShell({
+      bodyPrefix: `<button type="button" class="btn btn-outline btn-sm pu-mback" data-ob="icl">← ${this.t('pu_back_list')}</button> ${this.crossLinkBackBtn('outbound', d.doc_no)}`,
+      headTypeLabel: this.obTypeLabel(d.txn_type),
+      headDocNo: this.docEsc(d.doc_no),
+      revisionBadgeHtml: this.docRevisionBadge(d.doc_no),
+      statusBadgeHtml: this.obdStatusBadge(d.status),
+      navHtml: this.docNavHtml(),
+      wideOn: s.wide,
+      toggleWideAttr: 'data-ob="wide"',
+      closeAttr: 'data-ob="icl"',
+      metaRows: metaRows,
+      bannerHtml: originBar + this.obCorrectionBarHtml(d),
+      tabs: tabs,
+      activeTab: s.dt,
+      tabDataPrefix: 'ob',
+      tabAction: 'dt',
+      panelId: 'ob-dpanel',
+      footHtml: this.obRenderFoot(d, lines),
+    });
     this.obRenderDetailPanel();
     this.pinPager('ob-pager');
   },

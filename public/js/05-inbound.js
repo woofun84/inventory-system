@@ -1063,22 +1063,6 @@ Object.assign(App, {
     return this.openReturnDoc(docNo);
   },
 
-  async crossLinkBack() {
-    const b = this._linkBack;
-    if (!b) return;
-    this._linkBack = null;
-    if (b.fromKind === 'inbound') return this.openInboundDoc(b.fromDoc);
-    if (b.fromKind === 'outbound') return this.openOutboundDoc(b.fromDoc);
-    return this.openReturnDoc(b.fromDoc);
-  },
-
-  // 目标详情页顶部「← 返回 <来源单号>」（仅跨单据跳转后出现）
-  crossLinkBackBtn(kind, docNo) {
-    const b = this._linkBack;
-    if (!b || b.toKind !== kind || b.toDoc !== docNo) return '';
-    return `<button type="button" class="btn btn-outline btn-sm" onclick="App.crossLinkBack()">← ${this.t('doc_back_to_source', { doc: this.docEsc(b.fromDoc) })}</button>`;
-  },
-
   async ibOpen(docNo) {
     const s = this.ibState();
     if (s.sel !== docNo) { s.dt = 'lines'; s.lq = ''; s.ex = new Set(); }
@@ -1146,22 +1130,23 @@ Object.assign(App, {
     const typeLabel = this.ibTypeLabel(d.txn_type);
     const isMiscReturn = d.txn_type === '零星退货';
     const isAnyReturn = isMiscReturn || d.txn_type === '采购退货';
-    const meta = [
-      [this.t('ibd_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '–'],
-      [isMiscReturn ? this.t('ibd_source_unit') : this.t('ibd_supplier'), (isMiscReturn ? d.source_unit : d.supplier) || '–', 'supplier'],
-      [this.t('ibd_handler'), d.handler || '–'],
-      [this.t('in_po_no'), d.po_no || '–'],
-      [this.t('in_contract'), d.contract_no || '–'],
-      [this.t('ibd_created_by'), d.created_by || '–'],
-      [this.t('ibd_created_at'), this.fmtDateTime(d.created_at) || '–'],
+    // metaRows：[label, value, extraAttr?] — extraAttr 用于运行时可能更新的字段（如供应商）
+    const metaRows = [
+      [this.t('ibd_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at)],
+      [isMiscReturn ? this.t('ibd_source_unit') : this.t('ibd_supplier'), isMiscReturn ? d.source_unit : d.supplier, 'id="ib_d_supplier" data-ib-field="supplier"'],
+      [this.t('ibd_handler'), d.handler],
+      [this.t('in_po_no'), d.po_no],
+      [this.t('in_contract'), d.contract_no],
+      [this.t('ibd_created_by'), d.created_by],
+      [this.t('ibd_created_at'), this.fmtDateTime(d.created_at)],
     ];
-    if (d.confirmed_by) meta.push([this.t('ibd_confirmed_by'), d.confirmed_by]);
-    if (d.confirmed_at) meta.push([this.t('ibd_confirmed_at'), this.fmtDateTime(d.confirmed_at)]);
+    if (d.confirmed_by) metaRows.push([this.t('ibd_confirmed_by'), d.confirmed_by]);
+    if (d.confirmed_at) metaRows.push([this.t('ibd_confirmed_at'), this.fmtDateTime(d.confirmed_at)]);
     if (d.status === 'voided') {
-      meta.push([this.t('ibd_voided_at'), this.fmtDateTime(d.voided_at) || '–']);
-      meta.push([this.t('ibd_voided_by'), d.voided_by || '–']);
+      metaRows.push([this.t('ibd_voided_at'), this.fmtDateTime(d.voided_at)]);
+      metaRows.push([this.t('ibd_voided_by'), d.voided_by]);
     }
-    meta.push([this.t('ibd_remarks'), d.remarks || '–']);
+    metaRows.push([this.t('ibd_remarks'), d.remarks]);
 
     const relatedReturns = Array.isArray(d.related_returns) ? d.related_returns : [];
     // 页签顺序统一：明细 → 关联退货单 → 操作日志（日志永远最后）
@@ -1207,28 +1192,26 @@ Object.assign(App, {
       foot += `<button type="button" class="btn btn-danger" data-ib="del">${lines.length ? this.t('ibd_delete_draft') : this.t('ibd_delete_empty')}</button>`;
     }
 
-    box.innerHTML = `
-      <div class="pu-insp-body">
-      <button type="button" class="btn btn-outline btn-sm pu-mback" data-ib="icl">← ${this.t('pu_back_list')}</button>
-      ${this.crossLinkBackBtn('inbound', d.doc_no)}
-      <div class="pu-insp-head">
-        <div>
-          <small>${typeLabel}</small>
-          <h2>${this.docEsc(d.doc_no)} ${this.docRevisionBadge(d.doc_no)}</h2>
-          <span class="pu-badge">${this.ibdStatusBadge(d.status)}</span>
-        </div>
-        <div>
-          ${this.docNavHtml()}
-          <button type="button" class="btn btn-outline btn-sm" data-ib="wide" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
-          <button type="button" class="btn btn-outline btn-sm" data-ib="icl" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}">${this.icon('close', 'icon--tool')}</button>
-        </div>
-      </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div${m[2] ? ` id="ib_d_${m[2]}" data-ib-field="${m[2]}"` : ''}><dt>${this.docEsc(m[0])}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
-      ${this.ibCorrectionBarHtml(d)}
-      <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" data-ib="dt" data-id="${k}">${label} ${n}</button>`).join('')}</div>
-      <div class="pu-dpanel" id="ib-dpanel"></div>
-      </div>
-      <div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${foot}</div>`;
+    // —— 详情卡结构：docInspShell（ui-kit 公共骨架）——
+    box.innerHTML = this.docInspShell({
+      bodyPrefix: `<button type="button" class="btn btn-outline btn-sm pu-mback" data-ib="icl">← ${this.t('pu_back_list')}</button> ${this.crossLinkBackBtn('inbound', d.doc_no)}`,
+      headTypeLabel: typeLabel,
+      headDocNo: this.docEsc(d.doc_no),
+      revisionBadgeHtml: this.docRevisionBadge(d.doc_no),
+      statusBadgeHtml: this.ibdStatusBadge(d.status),
+      navHtml: this.docNavHtml(),
+      wideOn: s.wide,
+      toggleWideAttr: 'data-ib="wide"',
+      closeAttr: 'data-ib="icl"',
+      metaRows: metaRows,
+      bannerHtml: this.ibCorrectionBarHtml(d),
+      tabs: tabs,
+      activeTab: s.dt,
+      tabDataPrefix: 'ib',
+      tabAction: 'dt',
+      panelId: 'ib-dpanel',
+      footHtml: foot,
+    });
     this.ibRenderDetailPanel();
     this.pinPager('ib-pager');
   },

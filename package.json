@@ -7,8 +7,9 @@
     "start": "node server.js",
     "build": "node tools/build.js",
     "init-db": "node init-db.js",
-    "check": "npm run check:syntax && npm run check:dead",
+    "check": "npm run check:syntax && npm run check:tokens && npm run check:dead",
     "check:syntax": "node tools/check-syntax.js",
+    "check:tokens": "node tools/check-tokens.js",
     "check:dead": "node tools/check-unused.js",
     "smoke": "node tools/smoke.js",
     "test:e2e": "node tests/e2e/prepare-db.js && playwright test"

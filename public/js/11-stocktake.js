@@ -414,15 +414,15 @@ Object.assign(App, {
     const logs = d.logs || [];
     if (!['lines', 'related', 'logs'].includes(s.dt)) s.dt = 'lines';
 
-    const meta = [
-      [this.t('st_handler'), d.handler || '–'],
+    const metaRows = [
+      [this.t('st_handler'), d.handler],
       [this.t('st_scope'), this.stScopeLabel(d)],
-      [this.t('adj_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '–'],
-      [this.t('ibd_created_by'), d.created_by || '–'],
-      [this.t('ibd_created_at'), this.fmtDateTime(d.created_at) || '–'],
+      [this.t('adj_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at)],
+      [this.t('ibd_created_by'), d.created_by],
+      [this.t('ibd_created_at'), this.fmtDateTime(d.created_at)],
     ];
-    if (d.confirmed_at) meta.push([this.t('st_confirmed_at'), this.fmtDateTime(d.confirmed_at)]);
-    meta.push([this.t('st_remark'), d.remarks || '–']);
+    if (d.confirmed_at) metaRows.push([this.t('st_confirmed_at'), this.fmtDateTime(d.confirmed_at)]);
+    metaRows.push([this.t('st_remark'), d.remarks]);
 
     // 页签顺序统一：明细 → 调整记录 → 操作日志（日志永远最后）
     // 调整记录页签恒显示，无差异时面板内给空态文案
@@ -452,26 +452,26 @@ Object.assign(App, {
     // 盘点表打印：只读输出，详情卡已按查看权进入，不挂写权限
     acts += `<button type="button" class="btn btn-outline btn-sm" data-st="print">${this.t('doc_print')}</button>`;
 
-    box.innerHTML = `
-      <div class="pu-insp-body">
-      <button type="button" class="btn btn-outline btn-sm pu-mback" data-st="icl">← ${this.t('pu_back_list')}</button>
-      <div class="pu-insp-head">
-        <div>
-          <small>${this.t('st_title')}</small>
-          <h2>${this.docEsc(d.stocktake_no)}</h2>
-          <span class="pu-badge">${this.stStatusBadge(d.status)}</span>
-        </div>
-        <div>
-          ${this.docNavHtml()}
-          <button type="button" class="btn btn-outline btn-sm" data-st="wide" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
-          <button type="button" class="btn btn-outline btn-sm" data-st="icl" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}">${this.icon('close', 'icon--tool')}</button>
-        </div>
-      </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${this.docEsc(m[0])}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
-      <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" data-st="dt" data-id="${k}">${label} ${n}</button>`).join('')}</div>
-      <div class="pu-dpanel" id="st-dpanel"></div>
-      </div>
-      ${acts ? `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${acts}</div>` : ''}`;
+    // —— 详情卡结构：docInspShell（ui-kit 公共骨架）——
+    box.innerHTML = this.docInspShell({
+      bodyPrefix: `<button type="button" class="btn btn-outline btn-sm pu-mback" data-st="icl">← ${this.t('pu_back_list')}</button>`,
+      headTypeLabel: this.t('st_title'),
+      headDocNo: this.docEsc(d.stocktake_no),
+      revisionBadgeHtml: '',
+      statusBadgeHtml: this.stStatusBadge(d.status),
+      navHtml: this.docNavHtml(),
+      wideOn: s.wide,
+      toggleWideAttr: 'data-st="wide"',
+      closeAttr: 'data-st="icl"',
+      metaRows: metaRows,
+      bannerHtml: '',
+      tabs: tabs,
+      activeTab: s.dt,
+      tabDataPrefix: 'st',
+      tabAction: 'dt',
+      panelId: 'st-dpanel',
+      footHtml: acts,
+    });
     this.stRenderDetailPanel();
     this.pinPager('st-pager');
   },

@@ -761,6 +761,24 @@ const App = {
     return this._i18nLoading;
   },
 
+  // Chart.js 按需加载：首屏不同步加载，第一次渲染看板时再注入脚本。
+  ensureChart() {
+    if (typeof window.Chart === 'function') return Promise.resolve(window.Chart);
+    if (this._chartLoading) return this._chartLoading;
+    this._chartLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = '/vendor/chart.umd.min.js';
+      s.onload = () => {
+        this._chartLoading = null;
+        if (typeof window.Chart === 'function') resolve(window.Chart);
+        else reject(new Error('Chart.js loaded but window.Chart missing'));
+      };
+      s.onerror = () => { this._chartLoading = null; reject(new Error('Chart.js load failed')); };
+      document.head.appendChild(s);
+    });
+    return this._chartLoading;
+  },
+
   // 语言必须重渲染文案，但先记录当前视图（页面/单据/已填内容/滚动位置），渲染后原样恢复
   async toggleLang() {
     const next = this.lang === 'zh' ? 'en' : 'zh';
@@ -1371,7 +1389,8 @@ const App = {
     const okCls = isPrimary ? 'btn-primary' : 'btn-danger';
     const icon = this.icon(isPrimary ? 'info' : 'alert');
     const iconCls = isPrimary ? 'confirm-icon confirm-icon--info' : 'confirm-icon confirm-icon--warn';
-    overlay.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="cf-title"><div class="${iconCls}">${icon}</div><div class="confirm-title" id="cf-title">${title}</div><div class="confirm-msg">${msg}</div><div class="confirm-actions"><button class="btn btn-outline" id="cf-cancel">${this.t('cancel')}</button><button class="btn ${okCls}" id="cf-ok">${this.t('confirm')}</button></div></div>`;
+    const bodyHtml = opts && opts.bodyHtml ? opts.bodyHtml : '';
+    overlay.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="cf-title"><div class="${iconCls}">${icon}</div><div class="confirm-title" id="cf-title">${title}</div><div class="confirm-msg">${msg}${bodyHtml}</div><div class="confirm-actions"><button class="btn btn-outline" id="cf-cancel">${this.t('cancel')}</button><button class="btn ${okCls}" id="cf-ok">${this.t('confirm')}</button></div></div>`;
     document.body.appendChild(overlay);
     if (opts && opts.okDisabled) {
       const okBtn = document.getElementById('cf-ok');
@@ -1405,6 +1424,8 @@ const App = {
     // 否则「切换来源」这类无害操作每次都要先 Tab 一次
     if (isPrimary) document.getElementById('cf-ok').focus();
     else cancelBtn.focus();
+    // bodyHtml/自定义输入控件：已在 DOM 里，允许调用方在 destructive 场景下把焦点抢到 input 上
+    if (opts && typeof opts.onOpened === 'function') opts.onOpened(overlay);
   },
 
   // ===== 徽标单一事实源 =====
@@ -1437,6 +1458,23 @@ const App = {
     let html = `<span>${this.docEsc(this.t('doc_void_banner', { time, by }))}</span>`;
     if (linkHtml) html += `<span>${this.t('ibd_corr_to')} ${linkHtml}</span>`;
     return `<div class="ui-note ui-note--danger" role="status">${html}</div>`;
+  },
+
+  // 详情卡顶部「← 返回 <来源单号>」：跨单据跳转（如从退货单回到采购单）时出现。
+  // 统一收归 01-core.js 后入库/出库/退货/查询中心四个模块共用，避免各模块复制一份。
+  crossLinkBackBtn(kind, docNo) {
+    const b = this._linkBack;
+    if (!b || b.toKind !== kind || b.toDoc !== docNo) return '';
+    return `<button type="button" class="btn btn-outline btn-sm pu-mback" onclick="App.crossLinkBack()">← ${this.t('doc_back_to_source', { doc: this.docEsc(b.fromDoc) })}</button>`;
+  },
+  // crossLinkBackBtn 的点击处理：清除跳转记忆 → 回跳到来源单据详情。
+  crossLinkBack() {
+    const b = this._linkBack;
+    if (!b) return;
+    this._linkBack = null;
+    if (b.fromKind === 'inbound') return this.openInboundDoc(b.fromDoc);
+    if (b.fromKind === 'outbound') return this.openOutboundDoc(b.fromDoc);
+    return this.openReturnDoc(b.fromDoc);
   },
 
   // 业务类型 → 徽标类：同一业务类型在全项目必须同色。

@@ -12,8 +12,20 @@ const { clientIp } = require('../utils/client-ip');
 
 const router = express.Router();
 
-const CLEAR_PHRASE = '清空日志';
-const PRUNE_PHRASE = '清理日志';
+// 确认短语（支持中英双语）：客户端按界面语言发送对应短语，服务端接受任一合法短语。
+const PHRASES = {
+  clear: { zh: '清空日志', en: 'Clear all logs' },
+  prune: { zh: '清理日志', en: 'Prune old logs' },
+};
+function validPhrase(kind, input) {
+  const s = String((input || '')).trim();
+  const p = PHRASES[kind] || {};
+  return s === p.zh || s === p.en;
+}
+function phraseHint(kind, lang) {
+  const p = PHRASES[kind] || {};
+  return lang === 'en' ? p.en : p.zh;
+}
 const EXPORT_LIMIT = 5000;
 
 function actor(req, extra = {}) {
@@ -132,10 +144,11 @@ router.post('/api/audit-logs/prune', requirePerm('audit', 'delete'), (req, res) 
     return res.status(403).json({ error: '仅管理员可清理系统日志', error_en: 'Only administrators can prune system logs.' });
   }
   const before = String((req.body && req.body.before) || '').slice(0, 10);
-  if (String((req.body && req.body.confirm) || '') !== PRUNE_PHRASE) {
+  if (!validPhrase('prune', (req.body && req.body.confirm) || '')) {
+    const ph = phraseHint('prune', (req.user && req.user.lang) || 'zh');
     return res.status(400).json({
-      error: `请输入确认短语「${PRUNE_PHRASE}」后重试`,
-      error_en: `Type the confirmation phrase "${PRUNE_PHRASE}" to continue.`,
+      error: `请输入确认短语「${ph}」后重试`,
+      error_en: `Type the confirmation phrase "${ph}" to continue.`,
     });
   }
   try {
@@ -168,10 +181,11 @@ router.delete('/api/audit-logs', requirePerm('audit', 'delete'), (req, res) => {
   if (req.user && req.user.role !== 'admin') {
     return res.status(403).json({ error: '仅管理员可清空系统日志', error_en: 'Only administrators can clear system logs.' });
   }
-  if (String((req.body && req.body.confirm) || '') !== CLEAR_PHRASE) {
+  if (!validPhrase('clear', (req.body && req.body.confirm) || '')) {
+    const ph = phraseHint('clear', (req.user && req.user.lang) || 'zh');
     return res.status(400).json({
-      error: '请输入确认短语「清空日志」后重试',
-      error_en: 'Type the confirmation phrase "清空日志" to continue.',
+      error: `请输入确认短语「${ph}」后重试`,
+      error_en: `Type the confirmation phrase "${ph}" to continue.`,
     });
   }
   try {

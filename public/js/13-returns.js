@@ -867,34 +867,40 @@ Object.assign(App, {
 
     const typeLabel = this.retTypeLabel(d);
     const sum = d.summary || {};
-    // 汇总金额以服务端是否下发 summary.total_amount 为准
     const vp = this.hasField(sum, 'total_amount');
+    // 字段空值交给 docInspShell 的 ro() 处理（null/undefined → roText 「–」）
     const meta = [
-      [this.t('ret_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '–'],
-      [this.t(d.sub_type === '零星退货' ? 'ret_source_unit' : 'ret_party'), d.party || '–'],
-      [this.t('ret_handler'), d.handler || '–'],
-      [this.t('ret_ref'), d.ref_no || '–'],
+      [this.t('ret_date'), this.fmtDocDate(d.date, d.created_at, d.confirmed_at)],
+      [this.t(d.sub_type === '零星退货' ? 'ret_source_unit' : 'ret_party'), d.party],
+      [this.t('ret_handler'), d.handler],
+      [this.t('ret_ref'), d.ref_no],
       [this.t('ret_lines'), String(lines.length)],
       [this.retQtyLabel(d), this.fmtQty(Math.abs(Number(sum.total_qty || 0)))],
     ];
     if (vp) meta.push([this.t('ret_amount'), this.fmtMoney(sum.total_amount)]);
-    // 无原单退库：退库原因随单头展示
     if (d.ledger === 'outbound' && String(d.return_reason || '').trim()) {
       meta.push([this.t('ret_return_reason'), d.return_reason]);
     }
-    meta.push([this.t('ibd_remarks'), d.remarks || '–']);
+    meta.push([this.t('ibd_remarks'), d.remarks]);
 
-    // 关联原单页签恒显示（第二步统一口径），无原单时面板内给空态文案
     const tabs = [
       ['lines', this.retLinesLabel(d), lines.length],
       ['origin', this.t(d.ledger === 'inbound' ? 'retd_tab_origin_inbound' : 'retd_tab_origin_outbound'), d.origin_doc ? 1 : 0],
       ['logs', this.t('pu_tab_logs'), logs.length],
     ];
 
-    // 底部操作条：业务操作 → 打印/导出 → 修改 → 删除（高危固定最右）
+    const voidLink = d.corrected_by_doc_no
+      ? `<button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrected_by_doc_no)}')">${this.docEsc(d.corrected_by_doc_no)}</button>`
+      : '';
+    const bannerHtml = [
+      d.status === 'voided' ? this.docVoidBannerHtml(d, voidLink) : '',
+      d.status !== 'voided' && d.corrected_by_doc_no ? `<div class="ui-note ui-note--info">${this.t('ibd_corr_to')} <button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrected_by_doc_no)}')">${this.docEsc(d.corrected_by_doc_no)}</button></div>` : '',
+      d.corrects_doc_no ? `<div class="ui-note ui-note--info">${this.icon('edit')} ${this.t('ibd_corr_from')} <button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrects_doc_no)}')">${this.docEsc(d.corrects_doc_no)}</button></div>` : '',
+    ].filter(Boolean).join('');
+
+    // 底部操作条：业务操作 → 打印/导出 → 修改 → 删除
     const isDraft = d.status === 'draft';
     const isCorrDraft = isDraft && !!String(d.corrects_doc_no || '');
-    // 更正草稿：correct 或 void 都可继续编辑（void-only 用户删空明细后零行确认作废）
     const canEdit = isCorrDraft
       ? (this.can('returns', 'correct') || this.can('returns', 'void'))
       : this.can('returns', 'manage');
@@ -904,11 +910,9 @@ Object.assign(App, {
     if (isDraft && canEdit) {
       if (d.can_edit) foot += `<button type="button" class="btn btn-outline" onclick="App.${d.ledger === 'inbound' ? 'editInboundDoc' : 'editOutboundDoc'}('${this.docEsc(d.doc_no)}')">${lines.length ? this.t('ret_edit') : '+ ' + this.t('ibd_add_line')}</button>`;
     }
-    // 过账是独立动作：只有 post 权限才出现确认入口
     if (isDraft && !isCorrDraft && d.can_confirm && canPost) foot += `<button type="button" class="btn btn-primary" onclick="App.retConfirm('${this.docEsc(d.doc_no)}','${d.ledger}')">${this.t('ret_confirm')}</button>`;
     foot += `<button type="button" class="btn btn-outline" onclick="App.retPrintDoc()">${this.t('doc_print')}</button>`;
     foot += `<button type="button" class="btn btn-outline" onclick="App.retExportDoc()">${this.t('doc_export')}</button>`;
-    // 更正入口：已过账、未被更正过（作废单不可再更正），且需 returns 的 correct 或 void 权限
     if (d.can_correct && (this.can('returns', 'correct') || this.can('returns', 'void'))) {
       foot += `<button type="button" class="btn btn-outline" onclick="App.retStartCorrection('${this.docEsc(d.doc_no)}','${d.ledger}')">${this.t('ibd_corr')}</button>`;
     }
@@ -916,30 +920,25 @@ Object.assign(App, {
       foot += `<button type="button" class="btn btn-danger" onclick="App.retDelete('${this.docEsc(d.doc_no)}','${d.ledger}')">${this.t('ret_delete')}</button>`;
     }
 
-    box.innerHTML = `
-      <div class="pu-insp-body">
-      <button type="button" class="btn btn-outline btn-sm pu-mback" onclick="App.retBackToList()">← ${this.t('pu_back_list')}</button>
-      ${this.crossLinkBackBtn('returns', d.doc_no)}
-      <div class="pu-insp-head">
-        <div>
-          <small>${typeLabel}${d.no_origin ? ` · ${this.t('ret_no_origin_badge')}` : ''}</small>
-          <h2>${this.docEsc(d.doc_no)} ${this.docRevisionBadge(d.doc_no)}</h2>
-          <span class="pu-badge">${this.retStatusBadge(d.status)}</span>
-        </div>
-        <div>
-          ${this.docNavHtml()}
-          <button type="button" class="btn btn-outline btn-sm" aria-pressed="${s.wide}" title="${s.wide ? this.t('pu_collapse') : this.t('pu_expand')}" onclick="App.retToggleWide()">${this.icon(s.wide ? 'restore' : 'maximize', 'icon--tool')}</button>
-          <button type="button" class="btn btn-outline btn-sm" title="${this.t('pu_close_detail')}" aria-label="${this.t('pu_close_detail')}" onclick="App.retBackToList()">${this.icon('close', 'icon--tool')}</button>
-        </div>
-      </div>
-      <dl class="pu-insp-meta">${meta.map(m => `<div><dt>${this.docEsc(m[0])}</dt><dd>${this.roText(m[1])}</dd></div>`).join('')}</dl>
-      ${d.status === 'voided' ? this.docVoidBannerHtml(d, d.corrected_by_doc_no ? `<button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrected_by_doc_no)}')">${this.docEsc(d.corrected_by_doc_no)}</button>` : '') : ''}
-      ${d.status !== 'voided' && d.corrected_by_doc_no ? `<div class="ui-note ui-note--info">${this.t('ibd_corr_to')} <button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrected_by_doc_no)}')">${this.docEsc(d.corrected_by_doc_no)}</button></div>` : ''}
-      ${d.corrects_doc_no ? `<div class="ui-note ui-note--info">${this.icon('edit')} ${this.t('ibd_corr_from')} <button type="button" class="pu-lk" onclick="App.retSelectDoc('${this.docEsc(d.corrects_doc_no)}')">${this.docEsc(d.corrects_doc_no)}</button></div>` : ''}
-      <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" onclick="App.retSetDt('${k}')">${label} ${n}</button>`).join('')}</div>
-      <div class="pu-dpanel" id="ret-dpanel"></div>
-      </div>
-      <div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${foot}</div>`;
+    // —— 详情卡结构：docInspShell（ui-kit 公共骨架）——
+    box.innerHTML = this.docInspShell({
+      bodyPrefix: `<button type="button" class="btn btn-outline btn-sm pu-mback" onclick="App.retBackToList()">← ${this.t('pu_back_list')}</button> ${this.crossLinkBackBtn('returns', d.doc_no)}`,
+      headTypeLabel: typeLabel + (d.no_origin ? ` · ${this.t('ret_no_origin_badge')}` : ''),
+      headDocNo: this.docEsc(d.doc_no),
+      revisionBadgeHtml: this.docRevisionBadge(d.doc_no),
+      statusBadgeHtml: this.retStatusBadge(d.status),
+      navHtml: this.docNavHtml(),
+      wideOn: s.wide,
+      toggleWideAttr: 'onclick="App.retToggleWide()"',
+      closeAttr: 'onclick="App.retBackToList()"',
+      metaRows: meta,
+      bannerHtml: bannerHtml,
+      tabs: tabs,
+      activeTab: s.dt,
+      tabOnClick: 'App.retSetDt(',
+      panelId: 'ret-dpanel',
+      footHtml: foot,
+    });
     this.retRenderDetailPanel();
     this.pinPager('ret-pager');
   },
