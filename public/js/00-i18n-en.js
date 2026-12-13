@@ -261,6 +261,7 @@ I18N.en = {
     kicked_title: 'Signed in on another device', kicked_desc: 'Your account was just signed in on another device, so this session has ended. Nothing here can be saved or submitted anymore.',
     kicked_form_note: 'Your unsaved input is listed below. Copy it first, then log in again to continue:',
     kicked_view_page: 'View Page', kicked_relogin: 'Log In Again',
+    kicked_msg: 'This account has signed in on another device. The current session is no longer valid.',
     user_title: 'User Management', user_desc: 'Manage system users and role permissions', user_add: 'Add User', user_edit: 'Edit User',
     user_username: 'Username', user_name: 'Name', user_role: 'Role', user_status: 'Status', user_last_login: 'Last Login',
     user_login_state: 'Sign-in', user_normal: 'Normal', user_locked_until: 'Locked until {time}', user_unlock: 'Unlock', user_unlocked: 'Sign-in lock cleared',

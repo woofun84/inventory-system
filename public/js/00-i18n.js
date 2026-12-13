@@ -264,6 +264,7 @@ const I18N = {
     kicked_title: '该账号已在其它终端登录', kicked_desc: '你的账号刚刚在另一台设备上登录，当前终端已退出登录，无法继续保存或提交。',
     kicked_form_note: '你已填写但未提交的内容如下，可先复制保存，登录后继续录入：',
     kicked_view_page: '查看页面', kicked_relogin: '重新登录',
+    kicked_msg: '该账号已在其它终端登录，当前登录已失效',
     user_title: '用户管理', user_desc: '管理系统用户与角色权限', user_add: '新增用户', user_edit: '编辑用户',
     user_username: '用户名', user_name: '姓名', user_role: '角色', user_status: '状态', user_last_login: '最近登录',
     user_login_state: '登录状态', user_normal: '正常', user_locked_until: '锁定至 {time}', user_unlock: '解锁', user_unlocked: '已解除登录锁定',

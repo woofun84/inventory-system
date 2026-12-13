@@ -242,11 +242,9 @@ const App = {
       sessionStorage.setItem('user', JSON.stringify(me));
     } catch (e) {
       // 已被其它终端挤下线：由 handleKicked 弹出提示，不再静默跳转；
-      // 新开页面时没有"当前页面"可保留，补一层说明页避免弹窗背后空白。
+      // 新开页面时没有"当前页面"可保留，统一渲染同一张提示页，避免文案与其它模块不一致
       if (this.conn && this.conn.kicked) {
-        this.setMain(this.pageWrap(this.icon('box', 'icon--title') + ' ' + this.t('appName'), '', '',
-          '<div class="u-kicked-msg">'
-          + this.docEsc(this.t('kicked_desc')) + '</div>'));
+        this.renderKickedPage();
         return;
       }
       this.gotoLogin('expired');
@@ -894,6 +892,17 @@ const App = {
     </div>`;
   },
 
+  // 被挤下线后的统一页面：不再请求任何业务接口，只保留重新登录入口
+  renderKickedPage() {
+    this.closeSidebar();
+    this.setMain(this.pageWrap(this.icon('user', 'icon--title') + ' ' + this.t('kicked_title'),
+      this.t('kicked_desc'), '',
+      `<div class="data-page">
+        <div class="pu-empty">${this.docEsc(this.t('kicked_msg'))}</div>
+        <div class="u-mt-2"><button type="button" class="btn btn-primary" onclick="App.gotoLogin('kicked')">${this.t('kicked_relogin')}</button></div>
+      </div>`));
+  },
+
   async loadParams() {
     try {
       this.params = await this.api('/api/params');
@@ -907,6 +916,12 @@ const App = {
     // 强制改密未完成前锁定路由：防止弹窗被非常规手段关闭后仍能点侧栏进入各业务页
     if (this.user && this.user.must_change_pwd) {
       this.showChangePwdModal(true);
+      return;
+    }
+    // 被挤下线后所有页面导航统一落到同一张提示页：各模块不再各自取数，
+    // 避免出现「有的提示会话失效、有的显示暂无数据空列表」的差异
+    if (this.conn && this.conn.kicked) {
+      this.renderKickedPage();
       return;
     }
     // 地址栏没带 hash 时回到上次停留的页面（仓管每天第一件事通常是入库列表，不是看板）；
@@ -941,6 +956,8 @@ const App = {
 
   render() {
     document.title = this.t('doc_title');
+    // 被挤下线后任何重渲染都走统一提示页，避免模块各自取数后显示不同状态
+    if (this.conn && this.conn.kicked) { this.renderKickedPage(); return; }
     const pages = {
       dashboard: () => this.renderDashboard(), materials: () => this.renderMaterials(),
       inbound: () => this.renderInbound(), outbound: () => this.renderOutbound(), returns: () => this.renderReturns(),
@@ -1272,6 +1289,13 @@ const App = {
     err.code = d.code;
     err.status = 401;
     throw err;
+  },
+
+  // 列表请求失败的统一文案：被挤下线后所有模块显示同一句，
+  // 避免有的模块显示接口错误、有的模块把失败当成空列表
+  listErrText(e) {
+    if (this.conn && this.conn.kicked) return this.t('kicked_msg');
+    return String((e && e.message) || '');
   },
 
   // 统一 Toast：支持可选的行动按钮（如删除撤销），所有提示只进入 #toast-stack，

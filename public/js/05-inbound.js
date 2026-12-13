@@ -150,7 +150,7 @@ Object.assign(App, {
       this._ibList = [];
       this._ibListMeta = { total: 0, summary: null, kpiCounts: null };
       const scroll = document.getElementById('ib-scroll');
-      if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(e.message)}</div>`;
+      if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(this.listErrText(e))}</div>`;
       const pg = document.getElementById('ib-pager'); if (pg) pg.innerHTML = '';
       const kp = document.getElementById('ib-kpis'); if (kp) kp.innerHTML = '';
       return;

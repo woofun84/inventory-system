@@ -132,7 +132,7 @@ Object.assign(App, {
       this._stList = [];
       this._stListMeta = { total: 0, summary: null, kpiCounts: null };
       const scroll = document.getElementById('st-scroll');
-      if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(e.message)}</div>`;
+      if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(this.listErrText(e))}</div>`;
       const kp = document.getElementById('st-kpis'); if (kp) kp.innerHTML = '';
       const pg = document.getElementById('st-pager'); if (pg) pg.innerHTML = '';
       return;

@@ -130,7 +130,7 @@ Object.assign(App, {
       this._obList = [];
       this._obListMeta = { total: 0, summary: null, kpiCounts: null };
       const scroll = document.getElementById('ob-scroll');
-      if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(e.message)}</div>`;
+      if (scroll) scroll.innerHTML = `<div class="pu-empty">${this.docEsc(this.listErrText(e))}</div>`;
       const pg = document.getElementById('ob-pager'); if (pg) pg.innerHTML = '';
       const kp = document.getElementById('ob-kpis'); if (kp) kp.innerHTML = '';
       return;

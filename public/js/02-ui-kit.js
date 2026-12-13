@@ -560,6 +560,17 @@ Object.assign(App, {
       listTable, renderPager, kpiExtraClass, pagerId, serverPaged, kpiCounts,
       columnKey, columnCols } = cfg;
     const s = state();
+    // 被挤下线后所有列表统一显示同一句提示：此时数据已不可信，
+    // 不能有的模块报接口错误、有的模块把失败渲染成「暂无数据」空列表
+    if (this.conn && this.conn.kicked) {
+      const scrollK = document.getElementById(`${ns}-scroll`);
+      if (scrollK) scrollK.innerHTML = `<div class="pu-empty">${this.docEsc(this.t('kicked_msg'))}</div>`;
+      const pgK = document.getElementById(pagerId || `${ns}-pager`);
+      if (pgK) pgK.innerHTML = '';
+      const kpK = document.getElementById(`${ns}-kpis`);
+      if (kpK) kpK.innerHTML = '';
+      return;
+    }
     const kp = document.getElementById(`${ns}-kpis`);
     if (kp) {
       // 后端分页时 KPI 计数来自接口（按业务类型范围统计），不能拿当前页的行去数
