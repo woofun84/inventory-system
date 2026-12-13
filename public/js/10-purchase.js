@@ -810,7 +810,7 @@ Object.assign(App, {
       if (!s.sel || s.view === 'edit') return;
       const insp = document.getElementById('pu-insp');
       if (!insp || insp.hidden) return;
-      if (e.target.closest('#pu-insp, #pu-root tr[data-ra], [data-pu], #modal-overlay, .pu-ov, .toast')) return;
+      if (e.target.closest('#pu-insp, #pu-root tr[data-ra], [data-pu], .pu-pager, #modal-overlay, .pu-ov, .toast')) return;
       if (!this.inspDismissOnOutsideClick(e)) return;
       this.puCloseInspector();
     }, true);

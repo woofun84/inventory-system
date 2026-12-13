@@ -726,8 +726,9 @@ Object.assign(App, {
     this.printDocs(docs);
   },
 
-  retBatchAction(name) {
+  retBatchAction(name, el) {
     switch (name) {
+      case 'pg': return this.retPage(Number(el && el.dataset.id) || 0);
       case 'batch-confirm': return this.retBatchConfirm();
       case 'batch-export': return this.retBatchExport();
       case 'batch-print': return this.retBatchPrint();
@@ -748,7 +749,7 @@ Object.assign(App, {
       + ` · ${this.t('ibd_status_posted')} ${sum.posted || 0}`
       + ` · ${this.t('ibd_status_voided')} ${sum.voided || 0}`;
     if (sum.amount != null) tot += ` · ${this.t('ret_amount')} ${this.fmtMoney(sum.amount)}`;
-    box.innerHTML = this.puPagerHtml('returns', total, tot, { selId: 'ret-psz', pgClick: 'retPage', hideEmpty: true });
+    box.innerHTML = this.puPagerHtml('returns', total, tot, { ns: 'ret', selId: 'ret-psz', hideEmpty: true });
     const sel = box.querySelector('#ret-psz');
     if (sel) sel.onchange = () => this.retSetPageSize(sel.value);
   },
@@ -776,7 +777,7 @@ Object.assign(App, {
       const act = e.target.closest('[data-ret]');
       if (!act) return;
       e.preventDefault();
-      this.retBatchAction(act.dataset.ret);
+      this.retBatchAction(act.dataset.ret, act);
     });
 
     document.addEventListener('click', e => {
@@ -786,7 +787,7 @@ Object.assign(App, {
       const insp = document.getElementById('ret-insp');
       if (!insp || insp.hidden) return;
       // 卡内（表格/页签/按钮/弹层）、列表行（切行）、弹窗与日期弹层都不算点外
-      if (e.target.closest('#ret-insp, #ret-head-actions, #ret-root tr[data-ra], [data-ret], #modal-overlay, #confirm-overlay, .pu-ov, .toast')) return;
+      if (e.target.closest('#ret-insp, #ret-head-actions, #ret-root tr[data-ra], [data-ret], .pu-pager, #modal-overlay, #confirm-overlay, .pu-ov, .toast')) return;
       this.retBackToList();
     }, true);
     document.addEventListener('keydown', e => {

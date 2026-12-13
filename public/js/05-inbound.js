@@ -1442,7 +1442,7 @@ Object.assign(App, {
       if (!s.sel) return;
       const insp = document.getElementById('ib-insp');
       if (!insp || insp.hidden) return;
-      if (e.target.closest('#ib-insp, #ib-root tr[data-ra], [data-ib], #modal-overlay, .pu-ov, .toast')) return;
+      if (e.target.closest('#ib-insp, #ib-root tr[data-ra], [data-ib], .pu-pager, #modal-overlay, .pu-ov, .toast')) return;
       if (!this.inspDismissOnOutsideClick(e)) return;
       this.ibCloseInspector();
     }, true);

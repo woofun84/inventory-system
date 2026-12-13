@@ -731,7 +731,7 @@ Object.assign(App, {
       if (!s.sel) return;
       const insp = document.getElementById('st-insp');
       if (!insp || insp.hidden) return;
-      if (e.target.closest('#st-insp, #st-root tr[data-ra], [data-st], #modal-overlay, #confirm-overlay, .pu-ov, .toast')) return;
+      if (e.target.closest('#st-insp, #st-root tr[data-ra], [data-st], .pu-pager, #modal-overlay, #confirm-overlay, .pu-ov, .toast')) return;
       if (!this.inspDismissOnOutsideClick(e)) return;
       this.stCloseInspector();
     }, true);

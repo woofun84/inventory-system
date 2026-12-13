@@ -313,7 +313,7 @@ Object.assign(App, {
       if (!s.sel) return;
       const insp = document.getElementById('ob-insp');
       if (!insp || insp.hidden) return;
-      if (e.target.closest('#ob-insp, #ob-root tr[data-ra], [data-ob], #modal-overlay, .pu-ov, .toast')) return;
+      if (e.target.closest('#ob-insp, #ob-root tr[data-ra], [data-ob], .pu-pager, #modal-overlay, .pu-ov, .toast')) return;
       if (!this.inspDismissOnOutsideClick(e)) return;
       this.obCloseInspector();
     }, true);
