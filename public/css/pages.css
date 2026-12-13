@@ -970,13 +970,14 @@ button.pu-kpi { cursor: pointer; }
 @media (min-width: 1025px) and (max-width: 1599px) {
   .pu-split { position: relative; }
   .pu-split.open { grid-template-columns: minmax(0, 1fr); }
+  /* 右侧收起态详情卡固定到视口：左侧列表滚动时整卡停在可视区，不被滚出屏幕 */
   .pu-split.open:not(.wide) > .pu-insp {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(480px, 92%);
-    max-height: 100%;
+    position: fixed;
+    top: calc(var(--head-h) + var(--space-4));
+    right: var(--space-6);
+    bottom: var(--space-4);
+    width: min(480px, 92vw);
+    max-height: none;
     z-index: 6;
     box-shadow: var(--elev-3);
   }
