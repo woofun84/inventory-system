@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `157bf49` | 统一被挤下线提示：`router`/`render` 统一渲染会话失效页，共享列表渲染器在 kicked 状态只显示统一文案（新增中英 `kicked_msg`），入/出库/采购/盘点列表失败分支改用 `listErrText`，刷新页面同样显示统一提示 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.5750e339d7.js`、`/api/health` 200、`/js/05-inbound.js` 404，产物含 `kicked_msg`；实测采购列表、切模块、刷新三种场景文案一致；`npm run check`、`E2E 18/18` 通过 |
+| `7b5522d` | 修复 1025–1599px 覆盖式详情抽屉随页面滚动滚出屏幕：`.pu-insp` 由 `position:absolute` 改为 `fixed`，钉在内容区右侧（顶部让出 `--head-h`、右侧让出 `--space-6`），滚动明细表格时详情卡保持可见 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.caeb50e6cd.css` + `dist/app.5750e339d7.js`，`/api/health` 200；线上 CSS 已含 `pu-split.open:not(.wide)>.pu-insp{position:fixed}`；实测 1030×560 滚动 373px 后抽屉 top 仍为 76；`npm run check`、`E2E 18/18` 通过 |
