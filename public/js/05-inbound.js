@@ -427,6 +427,13 @@ Object.assign(App, {
     l.qty = this.qtyInput(el);
   },
 
+  // 退货明细数量未填：定位到第一行数量输入框；没有可填行时闪烁整块明细区
+  ibFailPreloadQty(msg) {
+    const first = document.querySelector('#ib-preload input[id^="ib_pre_qty_"]');
+    if (first) this.failField(first.id, msg);
+    else this.flagBlock('ib-preload', msg);
+  },
+
   // 新建入库单：先选类型（采购入库需有未到货来源），再进入编辑页
   async ibNewDocPicker() {
     if (!this.can('inbound', 'manage')) { this.toast(this.t('no_perm_msg'), 'error'); return; }
@@ -792,6 +799,12 @@ Object.assign(App, {
     // 空草稿不落地：没有任何明细行，且单头关键字段（供应商/来源/备注）全空时不建单
     if (!this.ibNewPageHasContent()) {
       this.ibShowCreateHint();
+      // 提示必须落到具体输入框，否则用户不知道该填哪里
+      const first = ['ib_f_supplier', 'ib_f_remarks'].find(id => {
+        const el = document.getElementById(id);
+        return el && !String(el.value || '').trim();
+      }) || 'ib_f_supplier';
+      this.failField(first, this.t('empty_draft_not_saved'));
       return;
     }
     if (!this.validateForm({ ib_f_date: [{ rule: 'required' }] })) return;
@@ -799,7 +812,7 @@ Object.assign(App, {
     const isMiscReturn = txnType === '零星退货';
     const isReturn = txnType === '采购退货' || isMiscReturn;
     if (txnType === '采购入库' && !this._ibSource) {
-      this.toast(this.t('ibd_source_required_first'), 'error');
+      this.failField('ib_f_source', this.t('ibd_source_required_first'));
       return;
     }
     const body = {
@@ -816,16 +829,17 @@ Object.assign(App, {
       if (!isMiscReturn && !this.validateForm({ ib_f_supplier: [{ rule: 'required' }] })) return;
       body.return_tier = 'inbound';
       body.origin_doc_no = document.getElementById('ib_f_origin_doc')?.value || '';
-      if (!body.origin_doc_no) { this.toast(this.t('ret_origin_inbound_required'), 'error'); return; }
+      if (!body.origin_doc_no) { this.failField('ib_f_origin_doc', this.t('ret_origin_inbound_required')); return; }
       if (!this._ibPreloadLines || this._ibPreloadLines.length === 0) {
-        this.toast(this.t('ret_no_returnable'), 'error');
+        this.flagBlock('ib-preload', this.t('ret_no_returnable'));
         return;
       }
       const chosen = (this._ibPreloadLines || []).filter(l => parseFloat(l.qty) > 0);
-      if (chosen.length === 0) { this.toast(this.t('ret_qty_required'), 'error'); return; }
+      if (chosen.length === 0) { this.ibFailPreloadQty(this.t('ret_qty_required')); return; }
       for (const l of chosen) {
         if (parseFloat(l.qty) > Number(l.max_qty || 0) + 1e-9) {
-          this.toast(this.t('ret_qty_over_available', { n: 1, max: this.fmtQty(l.max_qty) }), 'error');
+          const i = (this._ibPreloadLines || []).indexOf(l);
+          this.failField('ib_pre_qty_' + i, this.t('ret_qty_over_available', { n: 1, max: this.fmtQty(l.max_qty) }));
           return;
         }
       }

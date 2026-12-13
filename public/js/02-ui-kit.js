@@ -709,7 +709,6 @@ Object.assign(App, {
       const el = document.getElementById(fieldId);
       if (!el) return;
       const val = el.value.trim();
-      const errorEl = el.parentElement.querySelector('.form-error');
       let errorMsg = '';
       for (const r of rules[fieldId]) {
         if (r.rule === 'required' && !val) { errorMsg = r.msg || this.t('field_required'); break; }
@@ -718,13 +717,11 @@ Object.assign(App, {
         if (r.rule === 'minlen' && val && val.length < (r.param || 0)) { errorMsg = r.msg || this.t('pwd_min_len'); break; }
       }
       if (errorMsg) {
-        el.classList.add('error');
-        if (errorEl) { errorEl.textContent = errorMsg; errorEl.classList.add('show'); }
+        this.setFieldError(fieldId, errorMsg);
         valid = false;
         if (!firstBad) firstBad = fieldId;
       } else {
-        el.classList.remove('error');
-        if (errorEl) { errorEl.textContent = ''; errorEl.classList.remove('show'); }
+        this.clearFieldError(fieldId);
       }
     });
     // 校验失败必须把人带到出错的地方：长表单里错误字段常在视口外，
@@ -742,13 +739,59 @@ Object.assign(App, {
     if (errorEl) { errorEl.textContent = ''; errorEl.classList.remove('show'); }
   },
 
+  // 输入即清除该字段的错误态：统一在这里挂一次，省得每个输入框各写一句 oninput
+  initFieldErrorClear() {
+    if (this._fieldErrReady) return;
+    this._fieldErrReady = true;
+    document.addEventListener('input', e => {
+      const el = e.target;
+      if (!el || !el.id || !el.classList || !el.classList.contains('error')) return;
+      this.clearFieldError(el.id);
+    }, true);
+  },
+
   // 设置字段错误状态
   setFieldError(fieldId, msg) {
     const el = document.getElementById(fieldId);
     if (!el) return;
     el.classList.add('error');
-    const errorEl = el.parentElement.querySelector('.form-error');
-    if (errorEl) { errorEl.textContent = msg; errorEl.classList.add('show'); }
+    let errorEl = el.parentElement.querySelector('.form-error');
+    // 表单没预留 .form-error 时补一个：保证行内文案在所有模块都出现，
+    // 而不是"只有红框没说明"
+    if (!errorEl) {
+      errorEl = document.createElement('div');
+      errorEl.className = 'form-error';
+      el.parentElement.appendChild(errorEl);
+    }
+    errorEl.textContent = msg || this.t('field_required');
+    errorEl.classList.add('show');
+  },
+
+  // 校验失败统一入口：标红 + 行内文案 + 滚动定位 + 聚焦闪烁 + toast。
+  // 只弹 toast 不定位字段，用户不知道改哪里；所有提交前校验都走这里。
+  failField(fieldId, msg) {
+    if (!document.getElementById(fieldId)) {
+      if (msg) this.toast(msg, 'error');
+      return false;
+    }
+    this.setFieldError(fieldId, msg);
+    this.flagFieldError(fieldId, msg);
+    return false;
+  },
+
+  // 提示落在整块区域（明细表、勾选块）而不是单个输入框时用：
+  // 只闪烁定位 + toast，不给块级元素套红框（它们没有 .error 语义）
+  flagBlock(id, msg) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.remove('field-flash');
+      void el.offsetWidth;
+      el.classList.add('field-flash');
+      if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (this._blockFlashTimer) clearTimeout(this._blockFlashTimer);
+      this._blockFlashTimer = setTimeout(() => el.classList.remove('field-flash'), 1800);
+    }
+    if (msg) this.toast(msg, 'error');
   },
 
   // 校验失败定位：滚动到字段、高亮闪烁并弹 toast，避免"点了没反应"

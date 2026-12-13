@@ -1131,17 +1131,17 @@ Object.assign(App, {
     if (!this.validateForm({ st_f_date: [{ rule: 'required' }] })) return;
     const s = this._stNew || { scope: 'all', categories: [], codes: [] };
     if (s.scope === 'category' && !s.categories.length) {
-      this.toast(this.t('st_need_category'), 'error');
+      this.flagBlock('st-new-cat-list', this.t('st_need_category'));
       return;
     }
     // 按物料盘点：已选列表顺序即明细行顺序；未选时提示
     const matCodes = s.scope === 'specified' ? (s.matRows || []).slice() : [];
     if (s.scope === 'specified' && !matCodes.length) {
-      this.toast(this.t('st_need_material'), 'error');
+      this.flagBlock('st-new-mat-rows', this.t('st_need_material'));
       return;
     }
     if (s.scope === 'specified' && new Set(matCodes).size !== matCodes.length) {
-      this.toast(this.t('st_dup_material'), 'error');
+      this.flagBlock('st-new-mat-rows', this.t('st_dup_material'));
       return;
     }
     const body = {
@@ -1371,7 +1371,7 @@ Object.assign(App, {
     if (!lines.length) {
       // 0 行明细：没有可保存的内容，保持空单原样并提示已保存
       if (!(this._stEditLines || []).length) { this.toast(this.t('st_save_ok')); return; }
-      this.toast(this.t('st_input_count_hint'), 'error');
+      this.flagBlock('st-edit-lines', this.t('st_input_count_hint'));
       return;
     }
     try {
@@ -1491,7 +1491,7 @@ Object.assign(App, {
     const no = this._stNo;
     const s = this._stAdd;
     if (!no || !s) return;
-    if (s.codes.length === 0) { this.toast(this.t('st_need_material'), 'error'); return; }
+    if (s.codes.length === 0) { this.flagBlock('st-add-selected', this.t('st_need_material')); return; }
     // 追加物料前保留未保存的实盘，刷新后原样带回
     const pending = this.stCollectCounts();
     try {
@@ -1562,7 +1562,7 @@ Object.assign(App, {
     const rows = diffs.map(l => `<tr data-line="${l.id}">
         <td>${this.docEsc(l.code)}</td>
         <td class="text-right">${this.qtyCell(Number(l.book_qty) || 0)}</td>
-        <td class="text-right"><input class="st-cf-count" type="number" step="0.01" data-id="${l.id}" data-book="${l.book_qty}" value="${this.docEsc(l.count_qty)}" oninput="App.stCfDiffInput(${l.id}, this)"></td>
+        <td class="text-right"><input class="st-cf-count" id="st-cf-count-${l.id}" type="number" step="0.01" data-id="${l.id}" data-book="${l.book_qty}" value="${this.docEsc(l.count_qty)}" oninput="App.stCfDiffInput(${l.id}, this)"></td>
         <td class="text-right" id="st-cf-diff-${l.id}">${this.stDiffCell(Number(l.diff_qty) || 0)}</td>
         <td class="text-center">${this.can('stocktake', 'correct') ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.stCorrectFromConfirm(${l.id}, this)">${this.t('st_correct_line')}</button>` : ''}</td>
       </tr>`).join('');
@@ -1637,9 +1637,9 @@ Object.assign(App, {
     const inp = document.querySelector(`.st-cf-count[data-id="${lineId}"]`);
     const raw = inp ? String(inp.value || '').trim() : '';
     // 空值本地拦截，避免发空 body 被后端 COUNT_REQUIRED 回弹成服务端错误提示
-    if (raw === '') { this.toast(this.t('st_input_count_hint'), 'error'); return; }
+    if (raw === '') { this.failField('st-cf-count-' + lineId, this.t('st_input_count_hint')); return; }
     const count = parseFloat(raw);
-    if (isNaN(count) || count < 0) { this.toast(this.t('st_input_count_hint'), 'error'); return; }
+    if (isNaN(count) || count < 0) { this.failField('st-cf-count-' + lineId, this.t('st_input_count_hint')); return; }
     this.setButtonLoading(btn || this._actionButton, true);
     try {
       const r = await this.api('/api/stocktakes/' + encodeURIComponent(no) + '/lines/' + lineId + '/correct', 'POST',
@@ -1677,7 +1677,7 @@ Object.assign(App, {
     const el = document.getElementById('st-cf-target');
     const reasonEl = document.getElementById('st-cf-reason');
     const n = el ? parseFloat(el.value) : NaN;
-    if (isNaN(n) || n < 0) { this.toast(this.t('st_input_count_hint'), 'error'); return; }
+    if (isNaN(n) || n < 0) { this.failField('st-cf-target', this.t('st_input_count_hint')); return; }
     this.setButtonLoading(btn || this._actionButton, true);
     const body = { count_qty: n };
     if (reasonEl && reasonEl.value.trim()) body.reason = reasonEl.value.trim();

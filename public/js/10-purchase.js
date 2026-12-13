@@ -1798,7 +1798,7 @@ Object.assign(App, {
         };
         // 没有 price:edit：不提交 order_price（编辑时服务端保留原值，新增时为 0）
         if (priceEditable) payload.order_price = Number(document.getElementById('pu_l_price').value || 0);
-        if (!payload.code) { this.setFieldError('pu_l_code', this.t('pu_need_material')); return; }
+        if (!payload.code) { this.failField('pu_l_code', this.t('pu_need_material')); return; }
 
         const doSave = async () => {
           try {

@@ -271,6 +271,8 @@ const App = {
     this.initRowNav();
     // 详情栏 ‹/› 上一条下一条（与行导航的 ↑↓ 互补）
     this.initDocNav();
+    // 输入即清除字段错误态（不必给每个输入框单独挂 oninput）
+    this.initFieldErrorClear();
     // 列表列显隐菜单（四个单据列表统一）
     this.initColumnPicker();
     this._lastHash = location.hash;

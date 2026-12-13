@@ -646,6 +646,30 @@ Object.assign(App, {
     return '';
   },
 
+  // 必填提示 key → 对应输入框 id（新建页 / 编辑页前缀不同）
+  obNoOriginFieldOf(key, isNew) {
+    const p = isNew ? 'ob_f_' : 'ob_e_';
+    if (key === 'ret_no_origin_dest_required') return p + 'destination';
+    if (key === 'ret_no_origin_receiver_required') return p + 'receiver';
+    return p + 'return_reason';
+  },
+
+  // 空草稿时定位到第一个可填写的单头字段（领用去向 → 领用人 → 经手人 → 备注）
+  obFirstEmptyHeaderField(prefix) {
+    const ids = [prefix + 'destination', prefix + 'receiver', prefix + 'handler', prefix + 'remarks'];
+    return ids.find(id => {
+      const el = document.getElementById(id);
+      return el && !String(el.value || '').trim();
+    }) || ids[0];
+  },
+
+  // 退货明细数量：定位到第一行数量输入框；没有可填行时闪烁整块明细区
+  obFailPreloadQty(msg) {
+    const first = document.querySelector('#ob-preload input[id^="ob_pre_qty_"]');
+    if (first) this.failField(first.id, msg);
+    else this.flagBlock('ob-preload', msg);
+  },
+
   // 离开编辑页前处理占位空草稿：零明细且单头无关键字段时自动删除
   async obDropEmptyDraftOnLeave() {
     const d = this._obDetail;
@@ -673,15 +697,16 @@ Object.assign(App, {
   },
 
   async createOutboundDoc() {
-    // 空草稿不落地：没有任何明细行，且单头关键字段全空时不建单
+    // 空草稿不落地：没有任何明细行，且单头关键字段全空时不建单。
+    // 提示要落到具体输入框，否则用户不知道该填哪里。
     if (!this.obNewPageHasContent()) {
-      this.toast(this.t('empty_draft_not_saved'), 'error');
+      this.failField(this.obFirstEmptyHeaderField('ob_f_'), this.t('empty_draft_not_saved'));
       return;
     }
     // 无原单退库：三项必填逐个拦（前端即时提示，后端另有硬校验）
     const missing = this.obNoOriginHeaderMissing(true);
     if (missing) {
-      this.toast(this.t(missing), 'error');
+      this.failField(this.obNoOriginFieldOf(missing, true), this.t(missing));
       return;
     }
     if (!this.validateForm({ ob_f_date: [{ rule: 'required' }] })) return;
@@ -699,12 +724,13 @@ Object.assign(App, {
     const originSel = document.getElementById('ob_f_origin_doc');
     if (originSel) {
       body.origin_doc_no = originSel.value || '';
-      if (!body.origin_doc_no) { this.toast(this.t('ret_origin_required'), 'error'); return; }
+      if (!body.origin_doc_no) { this.failField('ob_f_origin_doc', this.t('ret_origin_required')); return; }
       const chosen = (this._obPreloadLines || []).filter(l => parseFloat(l.qty) > 0);
-      if (!chosen.length) { this.toast(this.t('ret_qty_required'), 'error'); return; }
+      if (!chosen.length) { this.obFailPreloadQty(this.t('ret_qty_required')); return; }
       for (const l of chosen) {
         if (parseFloat(l.qty) > Number(l.max_qty || 0) + 1e-9) {
-          this.toast(this.t('ret_qty_over_available', { n: 1, max: this.fmtQty(l.max_qty) }), 'error');
+          const i = (this._obPreloadLines || []).indexOf(l);
+          this.failField('ob_pre_qty_' + i, this.t('ret_qty_over_available', { n: 1, max: this.fmtQty(l.max_qty) }));
           return;
         }
       }
@@ -1839,7 +1865,7 @@ Object.assign(App, {
     // 无原单退库：单头三项必填（前端即时提示）
     const missing = this.obNoOriginHeaderMissing(false);
     if (missing) {
-      this.toast(this.t(missing), 'error');
+      this.failField(this.obNoOriginFieldOf(missing, false), this.t(missing));
       return;
     }
 
@@ -1997,7 +2023,7 @@ Object.assign(App, {
     // 无原单退库：单头三项必填（过账前前端即时提示，后端硬校验兜底）
     const missing = this.obNoOriginHeaderMissing(false);
     if (missing) {
-      this.toast(this.t(missing), 'error');
+      this.failField(this.obNoOriginFieldOf(missing, false), this.t(missing));
       return;
     }
 
@@ -2009,7 +2035,7 @@ Object.assign(App, {
     const lines = (this._obEditLines || []).filter(l => l.code);
 
     if (lines.length === 0) {
-      this.toast(this.t('obd_no_lines'), 'error');
+      this.flagBlock('ob-edit-lines', this.t('obd_no_lines'));
       return;
     }
 
@@ -2200,7 +2226,7 @@ Object.assign(App, {
     }
 
     if (lines.length === 0) {
-      this.toast(this.t('obd_no_lines'), 'error');
+      this.flagBlock('ob-edit-lines', this.t('obd_no_lines'));
       return;
     }
 

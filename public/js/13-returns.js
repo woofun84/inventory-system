@@ -171,7 +171,7 @@ Object.assign(App, {
       `<div class="table-wrap" id="ret-new-picker"><table><tbody>${rows}</tbody></table></div>`,
       this.t('ret_new_doc_next'), () => {
         const sel = document.querySelector('input[name="ret_new_type"]:checked');
-        if (!sel) { this.toast(this.t('ret_new_type_required'), 'error'); return; }
+        if (!sel) { this.flagBlock('ret-new-picker', this.t('ret_new_type_required')); return; }
         this.closeModal();
         this.retStartNew(sel.value);
       });
@@ -252,7 +252,7 @@ Object.assign(App, {
       <div class="u-muted-sm u-mt-10">${this.t('ret_pick_origin_hint')}</div>`;
     this.showModal(title, body, this.t('ret_pick_enter'), () => {
       const sel = document.querySelector('input[name="ret_pick"]:checked');
-      if (!sel) { this.toast(this.t('ret_pick_required'), 'error'); return; }
+      if (!sel) { this.flagBlock('ret-pick-table', this.t('ret_pick_required')); return; }
       this.closeModal();
       if (isPurchase) this.newInboundDoc('采购退货', sel.value);
       else if (isMisc) this.newInboundDoc('零星退货', sel.value);
