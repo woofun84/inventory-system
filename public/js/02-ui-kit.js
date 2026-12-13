@@ -187,6 +187,19 @@ Object.assign(App, {
     return this.tableStates[tableId];
   },
 
+  // 详情卡明细表：默认每页 10 行（≤10 全量、>10 分页），用户在下拉里改过就按用户的
+  // total 传总行数时顺带夹住越界页码（换单据/换文档后页码可能超出新数据范围）
+  detailTableState(tableId, total) {
+    const st = this.getTableState(tableId);
+    if (!st.detailInit) { st.detailInit = true; st.pageSize = 10; }
+    if (total != null) {
+      const pages = Math.max(1, Math.ceil(total / st.pageSize));
+      if (st.page > pages) st.page = pages;
+      if (st.page < 1) st.page = 1;
+    }
+    return st;
+  },
+
   sortData(data, key, dir) {
     if (!key) return data;
     const sorted = [...data].sort((a, b) => {

@@ -941,6 +941,11 @@ button.pu-kpi { cursor: pointer; }
 }
 .pu-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); flex: 1 1 0; min-height: 0; }
 .pu-split.open { grid-template-columns: minmax(0, 1fr) 480px; }
+/* 详情打开后给分栏一个最小高度：列表只有几行时，右侧卡片不再被压成「只剩头部 + meta」，
+   页签和首屏明细仍然可见（入库/出库/采购/退货/盘点/查询中心同一口径） */
+@media (min-width: 1025px) {
+  .pu-split.open { min-height: 520px; }
+}
 /* 宽表在宽屏不换行，列宽固定后总宽可能超过列表列宽；若 .data-scroll 保持
    overflow:visible，表格会横向溢出到栅格 16px 间隙里、被右侧详情卡盖住，
    视觉上就是“数据区紧贴详情卡”。在列表列边界裁切（clip 不创建滚动容器，
@@ -1147,6 +1152,9 @@ button.pu-kpi { cursor: pointer; }
 .pu-line-bar { height: 3px; background: var(--bg); margin: 0 0 var(--space-1_5) 1.4em; }
 .pu-line-bar i { display: block; height: 100%; background: var(--primary); }
 .pu-line-d { padding: 2px var(--space-1) var(--space-2_5) 1.4em; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-xs); }
+/* 手风琴明细展开区按需显隐：.pu-line-d 自带 display:flex 会盖掉 UA 的 [hidden]，
+   查询中心收起态不重渲染整卡，直接切 hidden，这里补一条显式规则 */
+.pu-line-d[hidden] { display: none; }
 .pu-line-acts { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
 .pu-odm { color: var(--danger); font-weight: 700; }
 .pu-more { width: 100%; margin-top: 10px; }

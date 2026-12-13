@@ -568,16 +568,18 @@ Object.assign(App, {
       ['status', this.t('st_status_label'), r => this.stLineStatusBadge(r.status), 'center'],
       ['remarks', this.t('st_remark'), r => this.cellClip(r.remarks)],
     ];
-    const st = this.getTableState(tid);
+    const st = this.detailTableState(tid, lines.length);
     const sorted = this.sortData(lines, st.sortKey, st.sortDir);
+    const pageRows = this.paginate(sorted, st.page, st.pageSize);
     const canCorrect = !!(this._stDetail && this._stDetail.status === 'confirmed') && this.can('stocktake', 'correct');
     const th = cols.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('') + (canCorrect ? '<th></th>' : '');
-    const body = sorted.map(r => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('')
+    const body = pageRows.map(r => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('')
       + (canCorrect
         ? `<td class="text-center">${(r.count_qty !== null && r.count_qty !== undefined) ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.stCorrectPrompt(${r.id})">${this.t('st_correct_line')}</button>` : ''}</td>`
         : '')
       + '</tr>').join('');
-    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(cols.length + (canCorrect ? 1 : 0), this.t('noData'), { pad: 24 })}</tbody></table></div>`;
+    const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(cols.length + (canCorrect ? 1 : 0), this.t('noData'), { pad: 24 })}</tbody></table></div>${pager}`;
   },
 
   // 调整记录：只列产生过差异或产生过调整的行（差异 0 且从未调整的行不出现）

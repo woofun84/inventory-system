@@ -619,7 +619,7 @@ Object.assign(App, {
       <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" data-pu="dt" data-id="${k}">${label} ${n}</button>`).join('')}</div>
       <div class="pu-dpanel" id="pu-dpanel"></div>
       </div>
-      <div class="pu-insp-foot">${foot}</div>`;
+      <div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${foot}</div>`;
     this.puRenderDetailPanel();
     this.pinPager('pu-pager');
   },
@@ -755,11 +755,13 @@ Object.assign(App, {
       ['remarks', this.t('pu_remarks'), r => this.cellClip(r.remarks)],
     ];
     const shown = cols.filter(c => c[4] !== false);
-    const st = this.getTableState('purchase_detail_lines');
+    const st = this.detailTableState('purchase_detail_lines', lines.length);
     const sorted = this.sortData(lines, st.sortKey, st.sortDir);
+    const pageRows = this.paginate(sorted, st.page, st.pageSize);
     const th = shown.map(c => this.sortTh(c[1], c[0], 'purchase_detail_lines', c[3])).join('');
-    const body = sorted.map(r => `<tr>` + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>').join('');
-    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(shown.length, this.t('noData'), { pad: 24 })}</tbody></table></div>`;
+    const body = pageRows.map(r => `<tr>` + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>').join('');
+    const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml('purchase_detail_lines', sorted.length)}</div>` : '';
+    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(shown.length, this.t('noData'), { pad: 24 })}</tbody></table></div>${pager}`;
   },
 
   // --- 采购单清单（合同详情） ---

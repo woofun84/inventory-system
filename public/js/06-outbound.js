@@ -857,7 +857,7 @@ Object.assign(App, {
       <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" data-ob="dt" data-id="${k}">${label} ${n}</button>`).join('')}</div>
       <div class="pu-dpanel" id="ob-dpanel"></div>
       </div>
-      <div class="pu-insp-foot">${this.obRenderFoot(d, lines)}</div>`;
+      <div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${this.obRenderFoot(d, lines)}</div>`;
     this.obRenderDetailPanel();
     this.pinPager('ob-pager');
   },
@@ -1130,11 +1130,13 @@ Object.assign(App, {
       ['remarks', this.t('out_remarks'), r => this.cellClip(r.remarks)],
     ];
     const shown = cols.filter(c => c[4] !== false);
-    const st = this.getTableState(tid);
+    const st = this.detailTableState(tid, lines.length);
     const sorted = this.sortData(lines, st.sortKey, st.sortDir);
+    const pageRows = this.paginate(sorted, st.page, st.pageSize);
     const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
-    const body = sorted.map(r => '<tr>' + shown.map(c => `<td${c[3] ? ' class="text-right"' : ''}>${c[2](r)}</td>`).join('') + '</tr>').join('');
-    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(shown.length, this.t('pu_no_lines'), { pad: 24 })}</tbody></table></div>`;
+    const body = pageRows.map(r => '<tr>' + shown.map(c => `<td${c[3] ? ' class="text-right"' : ''}>${c[2](r)}</td>`).join('') + '</tr>').join('');
+    const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(shown.length, this.t('pu_no_lines'), { pad: 24 })}</tbody></table></div>${pager}`;
   },
 
   obRenderRelatedReturns(d) {

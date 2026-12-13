@@ -23,7 +23,6 @@
 .u-min-w-110 { min-width: 110px; }
 .u-min-w-140 { min-width: 140px; }
 .u-min-w-220 { min-width: 220px; }
-.u-row-gap-1 { display: flex; gap: var(--space-1); }
 .u-scroll-280 { max-height: 280px; overflow: auto; }
 .u-meta-wrap { font-size: var(--fs-xs); margin-top: var(--space-1); overflow-wrap: anywhere; }
 .u-span-2 { grid-column: span 2; }
@@ -56,7 +55,6 @@
 .u-mt-1_5 { margin-top: var(--space-1_5); }   /* 6px */
 .u-mb-1_5 { margin-bottom: var(--space-1_5); } /* 6px */
 .u-mt-2 { margin-top: var(--space-2); }        /* 8px */
-.u-mt-3 { margin-top: var(--space-3); }        /* 12px */
 
 /* 字号（对应 base.css 阶梯） */
 .u-fs-11 { font-size: var(--fs-xs); }  /* 旧 11.5px 就近收敛到 xs(12) */

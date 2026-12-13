@@ -748,17 +748,24 @@ Object.assign(App, {
     return (this.qBoard === 'docs' || this.qBoard === 'receivers') ? this.qBoard : 'stock';
   },
 
-  // 共用卡片外壳：标题 / 副标题 / 徽标 + ⤢ 原地放大 + ✕ 关闭 + 页签；宽屏没有「← 返回」
+  // 共用卡片外壳：与业务模块详情卡同构 —— 小类章（类型）→ 单号/名称 → 状态徽标，
+  // 常驻 meta（页签以外固定可见，不再藏进「基本信息」页签）+ 页签 + ⤢ 原地放大 + ✕ 关闭
+  // o: {kicker, title, badge, meta, note, tabs, active, expanded, headExtra, actions}
   qInsShell(board, o) {
     const tabs = (o.tabs || []).map(t => `<button type="button" class="pu-dtab" role="tab" aria-selected="${o.active === t.k}" onclick="App.qInsTab('${board}','${t.k}')">${t.label}${t.n != null ? ` ${t.n}` : ''}</button>`).join('');
+    // 嵌套单据卡自带 ⤢ / ✕（作用于单据小卡而不是板块主卡），由调用方传 actions:false 关掉本层按钮
+    const acts = o.actions === false ? '' : `<button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!o.expanded}" title="${this.t(o.expanded ? 'pu_collapse' : 'pu_expand')}" onclick="App.qInsExpand('${board}')">${this.icon(o.expanded ? 'restore' : 'maximize', 'icon--tool')}</button>
+          <button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qInsClose('${board}')">${this.icon('close', 'icon--tool')}</button>`;
     return `<div class="pu-insp-head">
-        <div><h2>${o.title}${o.badge ? ' ' + o.badge : ''}</h2>${o.sub ? `<small>${o.sub}</small>` : ''}</div>
-        <div class="u-row-gap-1">
-          ${o.headExtra || ''}
-          <button type="button" class="btn btn-outline btn-sm" title="${this.t(o.expanded ? 'pu_collapse' : 'pu_expand')}" onclick="App.qInsExpand('${board}')">${this.icon(o.expanded ? 'restore' : 'maximize', 'icon--tool')}</button>
-          <button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qInsClose('${board}')">${this.icon('close', 'icon--tool')}</button>
+        <div>
+          ${o.kicker ? `<small>${o.kicker}</small>` : ''}
+          <h2>${o.title}</h2>
+          ${o.badge ? `<span class="pu-badge">${o.badge}</span>` : ''}
         </div>
+        <div>${o.headExtra || ''}${acts}</div>
       </div>
+      ${o.meta ? `<dl class="pu-insp-meta">${o.meta}</dl>` : ''}
+      ${o.note || ''}
       ${tabs ? `<div class="pu-dtabs" role="tablist">${tabs}</div>` : ''}`;
   },
 
@@ -882,6 +889,10 @@ Object.assign(App, {
     st.expanded = true;
     const split = document.getElementById(this.qInsIds(board).split);
     if (split) { split.classList.add('open', 'wide', 'has-doc'); split.classList.remove('doc-wide'); }
+    // 展开态的明细表分页状态：每次开新单回到第 1 页
+    this.getTableState('qdoc_lines').page = 1;
+    this._tableRenderers = this._tableRenderers || {};
+    this._tableRenderers['qdoc_lines'] = () => this.qCardDocRender();
     this.qInsRender(board);
     const box = document.getElementById('q_doc_insp');
     if (!box) return;
@@ -915,25 +926,43 @@ Object.assign(App, {
   },
 
   // 单据卡复用同一个只读详情渲染（单据查询 / 领用人 / 物料卡右侧单据卡共用）
+  // 外壳与主卡完全同构：小类章 → 单号+修订徽标 → 状态徽标，meta 常驻，明细走统一双形态
   qCardDocHtml(board, d, src) {
     const st = this.qInsState(board);
     const expanded = !!(st && st.docExpanded);
     const esc = this.docEsc.bind(this);
     const no = (d && (src === 'stocktake' ? d.stocktake_no : d.doc_no)) || (st && st.docNo) || '';
-    const kind = src === 'returns' ? 'returns' : (src === 'stocktake' ? 'stocktake' : src);
-    const headExtra = `<button type="button" class="btn btn-outline btn-sm" title="${this.t(expanded ? 'pu_collapse' : 'pu_expand')}" onclick="App.qCardDocExpand()">${this.icon(expanded ? 'restore' : 'maximize', 'icon--tool')}</button>`
+    const kind = d ? this.qDocKindOf(src, d) : src;
+    const headExtra = `<button type="button" class="btn btn-outline btn-sm" aria-pressed="${expanded}" title="${this.t(expanded ? 'pu_collapse' : 'pu_expand')}" onclick="App.qCardDocExpand()">${this.icon(expanded ? 'restore' : 'maximize', 'icon--tool')}</button>`
       + `<button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qCardDocClose()">${this.icon('close', 'icon--tool')}</button>`;
     if (!d) {
-      return `<div class="pu-insp-head"><div><h2>${esc(no || '–')}</h2></div><div class="u-row-gap-1">${headExtra}</div></div><div class="pu-dpanel">${this.emptyState(this.t('q_no_data'))}</div>`;
+      return '<div class="pu-insp-body">' + this.qInsShell(board, {
+        kicker: this.t('q_doc_head'), title: esc(no || '–'), actions: false, headExtra,
+      }) + `<div class="pu-dpanel">${this.emptyState(this.t('q_no_data'))}</div></div>`;
     }
-    return this.qDocPanel(src, d, {
-      closeBtn: false,
+    return '<div class="pu-insp-body">' + this.qInsShell(board, {
+      kicker: esc(this.qDocTypeLabel(this.qDocTypeOf(src, d))),
+      title: esc(no) + ' ' + this.docRevisionBadge(no),
+      badge: this.qDocStatusBadge(this.qDocStatusOf(src, d)),
+      meta: this.qDocMetaHtml(src, d),
+      note: this.qDocStatusOf(src, d) === 'voided' ? this.docVoidBannerHtml(d) : '',
+      actions: false,
       headExtra,
-      maxLines: expanded ? 0 : 5,
-      related: expanded,
-      foot: expanded,
-      kind,
-    });
+    }) + `<div class="pu-dpanel">${this.qDocLinesBodyHtml(src, d, expanded)}</div></div>`
+      + (expanded ? `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}"><button class="btn btn-primary" onclick="App.qOpenModuleDoc('${kind}','${esc(no)}')">${this.t('q_open_module')}</button></div>` : '');
+  },
+
+  // 单据小卡正文：meta 已在头部常驻，这里只放明细（+ 展开后的关联）
+  qDocLinesBodyHtml(source, d, expanded) {
+    const lines = d.lines || [];
+    const isSt = source === 'stocktake';
+    return `<div class="u-block-title-sm">${this.t('q_doc_lines')}</div>`
+      + (expanded
+        ? this.qDocLinesTableHtml(source, d, 'qdoc_lines')
+        : this.qDocLinesAccHtml(lines.slice(0, 5), source, d)
+          + (lines.length > 5 ? `<div class="u-mt-1_5 u-fs-11 u-muted">${this.t('q_flow_more').replace('{n}', lines.length - 5)}</div>` : ''))
+      + (expanded ? this.qRelatedHtml(d, { title: true }) : '')
+      + (isSt && d.summary ? `<div class="u-muted-xs-mt-10">${this.t('st_gain')}: ${d.summary.gain_qty} · ${this.t('st_loss')}: ${d.summary.loss_qty}</div>` : '');
   },
 
   qCardDocExpand() {
@@ -1009,7 +1038,12 @@ Object.assign(App, {
     } catch (e) {
       if (seq !== this._qCardSeq) return;
       const box = document.getElementById('q_stock_insp');
-      if (box) box.innerHTML = `<div class="pu-insp-body"><div class="pu-insp-head"><div><h2>${this.docEsc(code)}</h2></div><button class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qInsClose('stock')">${this.icon('close', 'icon--tool')}</button></div><div class="pu-dpanel">${this.emptyState(this.docEsc(e.message))}</div></div>`;
+      if (box) box.innerHTML = '<div class="pu-insp-body">' + this.qInsShell('stock', {
+        kicker: this.t('q_card_info'),
+        title: this.docEsc(code),
+        actions: false,
+        headExtra: `<button type="button" class="btn btn-outline btn-sm" title="${this.t('close')}" aria-label="${this.t('close')}" onclick="App.qInsClose('stock')">${this.icon('close', 'icon--tool')}</button>`,
+      }) + `<div class="pu-dpanel">${this.emptyState(this.docEsc(e.message))}</div></div>`;
     }
   },
 
@@ -1022,17 +1056,16 @@ Object.assign(App, {
     const row = (this._stockData || []).find(x => x.code === st.key) || {};
     // 深链/跨板块进入时目标行不在当前页，回退到台账响应里带出的物料状态
     const status = row.stock_status || m.stock_status || m.status || '';
-    const sub = [st.key, m.spec].filter(Boolean).join(' · ');
     // 操作按钮走全站统一的详情卡底栏：打印（次要）在左、编辑物料（主操作）在右；无编辑权限时仍保留打印
-    const foot = `<div class="pu-insp-foot">
+    const foot = `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">
       <button type="button" class="btn btn-outline" onclick="App.qCardFlowExport()">${this.t('doc_export')}</button>
       <button type="button" class="btn btn-outline" onclick="App.qCardFlowPrint()">${this.t('doc_print')}</button>
       ${this.can('materials', 'create') ? `<button type="button" class="btn btn-primary" onclick="App.qEditMaterial()">${this.t('q_edit_material')}</button>` : ''}
     </div>`;
     box.innerHTML = '<div class="pu-insp-body">' + this.qInsShell('stock', {
+      kicker: this.t('q_card_info'),
       title: this.docEsc(m.name || st.key),
       badge: status ? this.statusBadge(status) : '',
-      sub: this.docEsc(sub),
       tabs: [
         { k: 'info', label: this.t('q_tab_info') },
         { k: 'flow', label: this.t('q_tab_flow'), n: this._qCardTotal || 0 },
@@ -1041,7 +1074,7 @@ Object.assign(App, {
       expanded: st.expanded,
     }) + (d
       ? `<div class="pu-dpanel" id="q_card_panel">${this.qCardPanelHtml()}</div>`
-      : `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div>`) + foot + '</div>';
+      : `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div>`) + '</div>' + foot;
     this._tableRenderers = this._tableRenderers || {};
     this._tableRenderers['qcard'] = () => this.qCardFlowRender();
     if (d && st.tab === 'flow' && st.expanded) this.qCardFlowRender();
@@ -1104,19 +1137,17 @@ Object.assign(App, {
   qCardFlowPanel() {
     const st = this._qCard;
     if (!st.expanded) {
-      // 摘要固定取服务端返回的最近 5 条（已按时间倒序），不再本地截取全量
+      // 收起态与业务模块明细同形态：手风琴行（一行 = 时间 + 单号 + 数量），点开看业务类型与结存
       const rows = (this._qCardRows || []).slice(0, 5);
-      const body = rows.length
-        ? rows.map(r => `<tr>
-            <td>${this.ledgerDateCell(r)}</td>
-            <td>${r.doc_no ? `<button type="button" class="pu-lk" onclick="App.qCardDocOpen('${this.docEsc(r.doc_no)}',{source:'${this.qCardDocSrc(r.doc_no, r)}'})"><span class="q-h-clip q-h-w-doc">${this.docEsc(r.doc_no)}</span></button>` : '–'}</td>
-            <td class="text-center">${this.ledgerTypeBadge(r)}</td>
-            <td class="text-right">${this.qFlowQtyText(r)}</td>
-            <td class="text-right">${r.balance == null ? '' : r.balance}</td>
-          </tr>`).join('')
-        : `${this.emptyRow(5, this.t('q_no_data'), { cls: 'text-center' })}`;
-      return `<div class="table-wrap"><table class="q-flow u-fs-xs" style="width:100%"><thead><tr><th>${this.t('q_col_time')}</th><th>${this.t('ledger_doc')}</th><th class="text-center">${this.t('q_col_biz')}</th><th class="text-right">${this.t('q_qty')}</th><th class="text-right">${this.t('q_col_balance')}</th></tr></thead><tbody>${body}</tbody></table></div>
-        ${this._qCardTotal > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('stock','flow')">${this.t('q_view_all_count', { n: this._qCardTotal })}</button>` : ''}`;
+      const items = rows.map(r => ({
+        title: `<strong>${this.ledgerDateCell(r)}</strong> <span class="pu-mu">${this.docEsc(r.doc_no || '–')}</span>`,
+        qty: this.qFlowQtyText(r),
+        detail: `<div>${this.t('q_col_biz')} ${this.ledgerTypeBadge(r)}</div>`
+          + `<div>${this.t('q_col_balance')} <strong>${r.balance == null ? '–' : r.balance}</strong></div>`
+          + `<div>${this.t('ledger_status')} ${r.voided ? this.t('ledger_voided') : this.t('ledger_active')}</div>`,
+      }));
+      return (items.length ? this.qAccListHtml(items) : `<div class="pu-empty">${this.t('q_no_data')}</div>`)
+        + (this._qCardTotal > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('stock','flow')">${this.t('q_view_all_count', { n: this._qCardTotal })}</button>` : '');
     }
     const biz = [['', 'stock_all'], ['采购入库', 'in_purchase'], ['零星入库', 'in_other'], ['采购退货', 'in_return'], ['零星退货', 'in_misc_return'], ['正常出库', 'out_normal'], ['领料退库', 'out_return'], ['盘盈', 'ledger_adj_gain'], ['盘亏', 'ledger_adj_loss'], ['其它', 'ledger_adj_other'], ['期初结存', 'ledger_opening_flow']]
       .map(o => `<option value="${o[0]}">${this.t(o[1])}</option>`).join('');
@@ -1197,8 +1228,9 @@ Object.assign(App, {
   },
 
   // 关联单据 / 来源单据（直接复用各模块详情接口返回的 related_returns 与 origin_doc_no）
-  // 点击在同页开单据小卡，不跳页
-  qRelatedHtml(detail) {
+  // 行形态统一走全站唯一的 relatedDocItemHtml（与入库/出库/采购/退货的关联页签同构），
+  // 点击在同页开单据小卡，不跳页；opts.title=true 时补块标题（无页签的嵌套卡用）
+  qRelatedHtml(detail, opts) {
     if (!detail) return '';
     const esc = this.docEsc.bind(this);
     const srcOf = x => {
@@ -1206,15 +1238,131 @@ Object.assign(App, {
       return this.qDocSourceOf(x && x.doc_no);
     };
     const items = [];
-    if (detail.origin_doc_no) items.push({ doc_no: detail.origin_doc_no, type: this.t('q_source_doc'), status: '', src: this.qDocSourceOf(detail.origin_doc_no) });
-    (detail.related_returns || []).forEach(x => items.push({ doc_no: x.doc_no, type: x.txn_type ? this.qDocTypeLabel(x.txn_type) : this.t('q_related_docs'), status: x.status, src: srcOf(x) }));
-    if (!items.length) return `<div class="u-mt-3"><div class="u-block-title-sm">${this.t('q_related_docs')}</div><div class="u-muted-sm">${this.t('q_no_related')}</div></div>`;
-    return `<div class="u-mt-3"><div class="u-block-title-sm">${this.t('q_related_docs')}</div>
-      ${items.map(x => `<div style="display:flex;align-items:center;gap:8px;padding:3px 0">
-        <button class="pu-lk" onclick="App.qCardDocOpen('${esc(x.doc_no)}',{source:'${x.src}'})">${esc(x.doc_no)}</button>
-        <small class="u-muted">${esc(x.type)}</small>
-        ${x.status ? this.qDocStatusBadge(x.status) : ''}
-      </div>`).join('')}</div>`;
+    if (detail.origin_doc_no) items.push({
+      doc: { doc_no: detail.origin_doc_no, status: '' },
+      typeLabel: this.t('q_source_doc'),
+      statusBadge: '',
+      src: this.qDocSourceOf(detail.origin_doc_no),
+    });
+    (detail.related_returns || []).forEach(x => items.push({
+      doc: x,
+      typeLabel: x.txn_type ? this.qDocTypeLabel(x.txn_type) : this.t('q_related_docs'),
+      statusBadge: x.status ? this.qDocStatusBadge(x.status) : '',
+      qty: x.total_qty,
+      amount: x.total_amount,
+      src: srcOf(x),
+    }));
+    const title = opts && opts.title ? `<div class="u-block-title-sm">${this.t('q_related_docs')}</div>` : '';
+    if (!items.length) return `${title}<div class="u-muted-sm">${this.t('q_no_related')}</div>`;
+    return title + `<div class="rel-list">${items.map(x => this.relatedDocItemHtml({
+      doc: x.doc,
+      typeLabel: x.typeLabel,
+      statusBadge: x.statusBadge,
+      qty: x.qty,
+      amount: x.amount,
+      onClick: `App.qCardDocOpen('${esc(x.doc.doc_no)}',{source:'${x.src}'})`,
+    })).join('')}</div>`;
+  },
+
+  // ========== 明细双形态：收起 = 手风琴行；展开 = 完整表格 ==========
+  // 手风琴行与业务模块同一条 CSS（.pu-line-h / .pu-line-d），差异只在数据来源。
+  qAccListHtml(items) {
+    return `<ul class="pu-lines">${items.map(it => `<li class="pu-line">
+        <button type="button" class="pu-line-h" aria-expanded="false" onclick="App.qAccToggle(this)">
+          <span class="pu-line-n">${it.title}</span>
+          <span class="pu-line-q">${it.qty || ''}</span>
+        </button>
+        <div class="pu-line-d" hidden>${it.detail || ''}</div>
+      </li>`).join('')}</ul>`;
+  },
+
+  qAccToggle(btn) {
+    const d = btn.parentNode.querySelector('.pu-line-d');
+    const ex = btn.getAttribute('aria-expanded') === 'true';
+    btn.setAttribute('aria-expanded', String(!ex));
+    if (d) d.hidden = ex;
+  },
+
+  // 单据是否带价格列：无价格权限时服务端已删键，只能按详情自身字段判断
+  qDocHasPrice(source, d) {
+    if (source === 'stocktake' || !d) return false;
+    const lines = d.lines || [];
+    return (d.summary && 'total_amount' in d.summary) || (lines.length > 0 && ('price' in lines[0] || 'cost_price' in lines[0]));
+  },
+
+  // 单据明细（收起态）：一行「编码 名称 规格 + 数量」，点开看类别/品牌/金额/备注
+  qDocLinesAccHtml(list, source, d) {
+    const esc = this.docEsc.bind(this);
+    const isSt = source === 'stocktake';
+    const vp = this.qDocHasPrice(source, d);
+    if (!list.length) return `<div class="pu-empty">${this.t('q_no_data')}</div>`;
+    const items = list.map(l => {
+      const hasCount = l.count_qty !== null && l.count_qty !== undefined;
+      const title = `<strong>${esc(l.code)}</strong> ${esc(l.material_name || '')} <span class="pu-mu">${esc(l.material_spec || '')}</span>`;
+      if (isSt) {
+        const diff = hasCount ? (Number(l.diff_qty) || 0) : null;
+        const diffCls = diff == null ? '' : (diff > 0 ? 'num-pos' : (diff < 0 ? 'num-neg' : ''));
+        return {
+          title,
+          qty: hasCount ? this.qtyWithUnit(l.count_qty, l.material_unit) : '–',
+          detail: `<div>${this.t('mat_category')} ${esc(l.material_category || '–')} · ${this.t('mat_brand')} ${esc(l.material_brand || '–')}</div>`
+            + `<div>${this.t('st_book_qty')} ${this.qtyWithUnit(Number(l.book_qty) || 0, l.material_unit)} · ${this.t('st_count_qty')} ${hasCount ? this.qtyWithUnit(l.count_qty, l.material_unit) : '–'}</div>`
+            + `<div>${this.t('st_diff_qty')} <span class="${diffCls} u-semibold">${diff == null ? '–' : (diff > 0 ? '+' : '') + this.fmtQty(diff)}</span></div>`,
+        };
+      }
+      const price = source === 'returns' && d.ledger !== 'inbound' ? l.cost_price : l.price;
+      const amount = source === 'returns' && d.ledger !== 'inbound' ? l.cost_amount : l.amount;
+      return {
+        title,
+        qty: this.qtyWithUnit(this.qtyAbs(l.qty), l.material_unit),
+        detail: `<div>${this.t('mat_category')} ${esc(l.material_category || '–')} · ${this.t('mat_brand')} ${esc(l.material_brand || '–')}</div>`
+          + (vp ? `<div>${this.t('ledger_price')} ${this.fmtMoney(price || 0)} · ${this.t('ledger_amount')} ${this.fmtMoney(amount || 0)}</div>` : '')
+          + (l.remarks ? `<div>${this.t('pu_remarks')}：${esc(l.remarks)}</div>` : ''),
+      };
+    });
+    return this.qAccListHtml(items);
+  },
+
+  // 单据明细（展开态）：与业务模块同一套可排序表头 + 分页
+  qDocLinesTableHtml(source, d, tid) {
+    const esc = this.docEsc.bind(this);
+    const isSt = source === 'stocktake';
+    const vp = this.qDocHasPrice(source, d);
+    const lines = (d && d.lines) || [];
+    const st = this.detailTableState(tid, lines.length);
+    const sorted = this.sortData(lines, st.sortKey, st.sortDir);
+    const pageRows = this.paginate(sorted, st.page, st.pageSize);
+    const cols = [
+      { key: 'code', label: this.t('mat_code'), render: l => esc(l.code) },
+      { key: 'material_category', label: this.t('mat_category'), clip: l => esc(l.material_category || ''), render: l => esc(l.material_category || '') },
+      { key: 'material_name', label: this.t('mat_name'), clip: l => esc(l.material_name || ''), render: l => esc(l.material_name || '') },
+      { key: 'material_spec', label: this.t('mat_spec'), clip: l => esc(l.material_spec || ''), render: l => esc(l.material_spec || '') },
+      { key: 'material_brand', label: this.t('mat_brand'), clip: l => esc(l.material_brand || ''), render: l => esc(l.material_brand || '') },
+    ];
+    if (isSt) {
+      cols.push(
+        { key: 'book_qty', label: this.t('st_book_qty'), align: 'right', render: l => this.qtyWithUnit(Number(l.book_qty) || 0, l.material_unit) },
+        { key: 'count_qty', label: this.t('st_count_qty'), align: 'right', render: l => (l.count_qty == null ? '–' : this.qtyWithUnit(l.count_qty, l.material_unit)) },
+        {
+          key: 'diff_qty', label: this.t('st_diff_qty'), align: 'right', render: l => {
+            if (l.count_qty == null) return '–';
+            const diff = Number(l.diff_qty) || 0;
+            return `<span class="${diff > 0 ? 'num-pos' : (diff < 0 ? 'num-neg' : '')}">${diff > 0 ? '+' : ''}${this.fmtQty(diff)}</span>`;
+          },
+        }
+      );
+    } else {
+      const returnOut = source === 'returns' && d.ledger !== 'inbound';
+      cols.push({ key: 'qty', label: this.docQtyLabel(this.qDocTypeOf(source, d)), align: 'right', render: l => this.qtyWithUnit(this.qtyAbs(l.qty), l.material_unit) });
+      if (vp) cols.push(
+        { key: returnOut ? 'cost_price' : 'price', label: this.t('ledger_price'), align: 'right', render: l => this.fmtMoney((returnOut ? l.cost_price : l.price) || 0) },
+        { key: returnOut ? 'cost_amount' : 'amount', label: this.t('ledger_amount'), align: 'right', render: l => this.fmtMoney((returnOut ? l.cost_amount : l.amount) || 0) }
+      );
+    }
+    const head = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
+    const body = pageRows.map(l => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c.align)}"${c.clip ? ` title="${c.clip(l)}"` : ''}>${c.clip ? `<span class="q-h-clip q-h-w-name">${c.render(l)}</span>` : c.render(l)}</td>`).join('') + '</tr>').join('');
+    const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    return `<div class="table-wrap"><table class="q-flow"><thead><tr>${head}</tr></thead><tbody>${body || this.emptyRow(cols.length, this.t('q_no_data'), { cls: 'text-center' })}</tbody></table></div>${pager}`;
   },
 
   // ========== 库存流水（展开态）：筛选 + 完整明细 + 分页 ==========
@@ -1770,8 +1918,6 @@ Object.assign(App, {
     }
   },
 
-  qDocsClose() { this.qInsClose('docs'); },
-
   // 各模块只读详情接口：单据卡 / 单据查询卡 / 关联单据共用同一入口
   qDocFetch(source, no) {
     if (source === 'stocktake') return this.api('/api/stocktakes/' + encodeURIComponent(no));
@@ -1808,12 +1954,13 @@ Object.assign(App, {
     const st = {
       key: no,
       source: this.qDocSourceOf(no) === 'returns' ? 'returns' : (source || this.qDocSourceOf(no)),
-      tab: 'info',
+      tab: 'lines',
       expanded: false,
       docNo: '', docExpanded: false,
     };
     this._qDocsCardData = null;
     this._qDocsCardRows = [];
+    this.getTableState('qdocs_lines').page = 1;
     if (!this.qInsOpenDom('docs', st)) return;
     this.qDocsCardRender();
     this._qDocsCardSeq = (this._qDocsCardSeq || 0) + 1;
@@ -1832,15 +1979,20 @@ Object.assign(App, {
     if (!box || !st) return;
     const d = this._qDocsCardData;
     const sc = st.source;
+    // 页签与业务模块详情对齐：明细 → 关联单据 → 操作日志（基本信息不再是页签，meta 常驻头部）
+    if (!['lines', 'related', 'logs'].includes(st.tab)) st.tab = 'lines';
     const lines = (d && d.lines) || [];
+    const logs = (d && d.logs) || [];
     const head = this.qInsShell('docs', {
-      title: this.docEsc(st.key),
-      sub: d ? this.qDocTypeLabel(this.qDocTypeOf(sc, d)) : '',
+      kicker: d ? this.docEsc(this.qDocTypeLabel(this.qDocTypeOf(sc, d))) : '',
+      title: this.docEsc(st.key) + ' ' + this.docRevisionBadge(st.key),
       badge: d ? this.qDocStatusBadge(this.qDocStatusOf(sc, d)) : '',
+      meta: d ? this.qDocMetaHtml(sc, d) : '',
+      note: d && this.qDocStatusOf(sc, d) === 'voided' ? this.docVoidBannerHtml(d) : '',
       tabs: [
-        { k: 'info', label: this.t('q_tab_info') },
         { k: 'lines', label: this.t('q_tab_lines'), n: lines.length },
         { k: 'related', label: this.t('q_related_docs') },
+        { k: 'logs', label: this.t('pu_tab_logs'), n: logs.length },
       ],
       active: st.tab,
       expanded: st.expanded,
@@ -1850,103 +2002,52 @@ Object.assign(App, {
       box.innerHTML = '<div class="pu-insp-body">' + head + `<div class="pu-dpanel">${this.emptyState(this.t('q_loading'))}</div></div>`;
       return;
     }
-    // 无论窄卡还是展开态，都只渲染当前页签的内容：展开 = 完整表格（+分页），窄卡 = 摘要 5 条
+    // 窄卡 = 手风琴摘要 5 行 + 查看全部；展开 = 完整可排序表格 + 分页
     let body;
     if (st.tab === 'lines') {
-      const tid = 'qdocs_lines';
-      if (st.expanded) {
-        const ps = this.getTableState(tid);
-        body = this.qDocPanel(sc, d, { section: 'lines', maxLines: 0, rows: this.paginate(lines, ps.page, ps.pageSize) })
-          + (lines.length > ps.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, lines.length)}</div>` : '');
-      } else {
-        body = this.qDocPanel(sc, d, { section: 'lines', maxLines: 5 })
+      body = st.expanded
+        ? this.qDocLinesTableHtml(sc, d, 'qdocs_lines')
+        : this.qDocLinesAccHtml(lines.slice(0, 5), sc, d)
           + (lines.length > 5 ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('docs','lines')">${this.t('q_view_all_count', { n: lines.length })}</button>` : '');
-      }
     } else if (st.tab === 'related') {
-      body = this.qDocPanel(sc, d, { section: 'related' });
+      body = this.qRelatedHtml(d)
+        + (sc === 'stocktake' && d.summary ? `<div class="u-muted-xs-mt-10">${this.t('st_gain')}: ${d.summary.gain_qty} · ${this.t('st_loss')}: ${d.summary.loss_qty}</div>` : '');
     } else {
-      body = this.qDocPanel(sc, d, { section: 'meta', showNo: true });
+      body = this.qDocLogsHtml(sc, d);
     }
     box.innerHTML = '<div class="pu-insp-body">' + head
       + `<div class="pu-dpanel">${body}</div></div>`
-      + `<div class="pu-insp-foot"><button class="btn btn-primary" onclick="App.qOpenModuleDoc('${this.qDocKindOf(sc, d)}','${this.docEsc(st.key)}')">${this.t('q_open_module')}</button></div>`;
+      + `<div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}"><button class="btn btn-primary" onclick="App.qOpenModuleDoc('${this.qDocKindOf(sc, d)}','${this.docEsc(st.key)}')">${this.t('q_open_module')}</button></div>`;
   },
 
-  // 单据只读详情：头摘要 + 明细行 + 关联/来源 + 状态 + 原模块跳转
-  // opts：{closeBtn, headExtra, maxLines, related, foot, footExtra, kind}，供物料卡右侧单据卡复用
-  qDocPanel(source, d, opts) {
-    opts = opts || {};
+  // 单据常驻字段（类型/状态在头部，meta 只放字段，与业务模块详情同口径）
+  qDocMetaRows(source, d) {
     const esc = this.docEsc.bind(this);
     const isSt = source === 'stocktake';
     const isRet = source === 'returns';
-    const no = isSt ? d.stocktake_no : d.doc_no;
-    const type = isSt ? '盘点单' : (isRet ? (d.sub_type || '') : (d.txn_type || ''));
-    const status = isSt ? (d.status === 'confirmed' ? 'posted' : d.status) : d.status;
     const party = isSt ? '' : (isRet ? (d.party || '') : (d.supplier || [d.destination, d.receiver].filter(Boolean).join(' / ')));
-    const lines = d.lines || [];
-    // 单据卡读的是各业务模块详情接口：无价格权限时服务端已删键，
-    // 这里直接按详情本身的字段判断，避免再依赖列表页的 _qPriceOn
-    const vp = isSt
-      ? false
-      : (d.summary && 'total_amount' in d.summary) ||
-        (lines.length > 0 && ('price' in lines[0] || 'cost_price' in lines[0]));
+    const vp = this.qDocHasPrice(source, d);
     const amount = isRet && d.summary && d.summary.total_amount != null ? d.summary.total_amount : this.qDocAmount(d);
-    const meta = [
-      [this.t('ledger_date'), esc(this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '')],
-      [this.t('q_doc_type'), this.qDocTypeBadge(type)],
-      [this.t('q_doc_status'), this.qDocStatusBadge(status)],
+    const rows = [
+      [this.t('ledger_date'), esc(this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '–')],
       [this.t('q_doc_party'), esc(party || '–')],
       [this.t('in_handler'), esc(d.handler || '–')],
-      [this.t('q_doc_lines'), lines.length],
     ];
-    const voidBanner = status === 'voided' ? this.docVoidBannerHtml(d) : '';
-    if (vp && !isSt) meta.push([this.t('ledger_amount'), this.fmtMoney(amount)]);
-    if (d.remarks) meta.push([this.t('in_remarks'), esc(d.remarks)]);
-    if (opts.showNo) meta.unshift([this.t('ledger_doc'), esc(no)]);
+    if (vp && !isSt) rows.push([this.t('ledger_amount'), this.fmtMoney(amount)]);
+    if (d.remarks) rows.push([this.t('in_remarks'), esc(d.remarks)]);
+    return rows;
+  },
 
-    // 明细行物料信息按列铺开：编码 / 类别 / 名称 / 规格型号 / 品牌
-    const matHead = `<th>${this.t('mat_code')}</th><th>${this.t('mat_category')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th><th>${this.t('mat_brand')}</th>`;
-    const matCells = l => `<td>${esc(l.code)}</td>` + ['material_category', 'material_name', 'material_spec', 'material_brand']
-      .map(k => `<td title="${esc(l[k] || '')}"><span class="q-h-clip q-h-w-name">${esc(l[k] || '')}</span></td>`).join('');
-    const header = isSt
-      ? `<tr>${matHead}<th class="text-right">${this.t('st_book_qty')}</th><th class="text-right">${this.t('st_count_qty')}</th><th class="text-right">${this.t('st_diff_qty')}</th></tr>`
-      : `<tr>${matHead}<th class="text-right">${this.docQtyLabel(type)}</th>${vp ? `<th class="text-right">${this.t('ledger_price')}</th><th class="text-right">${this.t('ledger_amount')}</th>` : ''}</tr>`;
-    const shown = opts.rows || (opts.maxLines ? lines.slice(0, opts.maxLines) : lines);
-    const rows = shown.length
-      ? shown.map(l => isSt
-        ? `<tr>${matCells(l)}<td class="text-right">${this.qtyUnitText(l.book_qty, l.material_unit)}</td><td class="text-right">${l.count_qty == null ? '–' : this.qtyUnitText(l.count_qty, l.material_unit)}</td><td class="text-right" style="color:${l.diff_qty > 0 ? 'var(--success)' : (l.diff_qty < 0 ? 'var(--danger)' : 'inherit')}">${l.diff_qty > 0 ? '+' + this.fmtQty(l.diff_qty) : this.fmtQty(l.diff_qty)}</td></tr>`
-        : `<tr>${matCells(l)}<td class="text-right">${this.qtyUnitText(this.qtyAbs(l.qty), l.material_unit)}</td>${vp ? `<td class="text-right">${this.fmtMoney(l.price || l.cost_price || 0)}</td><td class="text-right">${this.fmtMoney(l.amount || l.cost_amount || 0)}</td>` : ''}</tr>`)
-        .join('')
-      : `${this.emptyRow(isSt ? 8 : (vp ? 8 : 6), this.t('q_no_data'), { cls: 'text-center' })}`;
-    const more = opts.maxLines && lines.length > opts.maxLines
-      ? `<div class="u-mt-1_5 u-fs-11 u-muted">${this.t('q_flow_more').replace('{n}', lines.length - opts.maxLines)}</div>` : '';
-    const kind = opts.kind || ((type === '采购退货' || type === '零星退货' || type === '领料退库') ? 'returns' : (isSt ? 'stocktake' : source));
-    // 分段渲染：单据查询 / 领用人详情卡按页签取用，其余调用方不传 section 时保持整卡输出
-    if (opts.section === 'meta') {
-      return `<dl class="pu-insp-meta u-mb-10">${meta.map(x => `<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl>${voidBanner}`;
-    }
-    if (opts.section === 'lines') {
-      return `<div class="u-block-title-sm">${this.t('q_doc_lines')}</div>
-        <div class="table-wrap"><table class="q-flow"><thead>${header}</thead><tbody>${rows}</tbody></table></div>
-        ${more}`;
-    }
-    if (opts.section === 'related') {
-      return this.qRelatedHtml(d)
-        + (isSt && d.summary ? `<div class="u-muted-xs-mt-10">${this.t('st_gain')}: ${d.summary.gain_qty} · ${this.t('st_loss')}: ${d.summary.loss_qty}</div>` : '');
-    }
-    const closeBtn = opts.closeBtn === false ? '' : `<button class="btn btn-outline btn-sm" onclick="App.qDocsClose()">${this.t('close')}</button>`;
-    const foot = opts.foot === false ? '' : `<div class="pu-insp-foot" style="gap:8px">${opts.footExtra || ''}<button class="btn btn-primary" onclick="App.qOpenModuleDoc('${kind}','${esc(no)}')">${this.t('q_open_module')}</button></div>`;
-    return `<div class="pu-insp-head"><div><h2>${esc(no)} ${this.qDocStatusBadge(status)}</h2><small>${this.qDocTypeBadge(type)} · ${esc(this.fmtDocDate(d.date, d.created_at, d.confirmed_at) || '')}</small></div><div class="u-row-gap-1">${closeBtn}${opts.headExtra || ''}</div></div>
-      <div class="pu-dpanel">
-        <dl class="pu-insp-meta u-mb-10">${meta.map(x => `<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl>
-        ${voidBanner}
-        <div class="u-block-title-sm">${this.t('q_doc_lines')}</div>
-        <div class="table-wrap"><table class="q-flow"><thead>${header}</thead><tbody>${rows}</tbody></table></div>
-        ${more}
-        ${opts.related === false ? '' : this.qRelatedHtml(d)}
-        ${isSt && d.summary ? `<div class="u-muted-xs-mt-10">${this.t('st_gain')}: ${d.summary.gain_qty} · ${this.t('st_loss')}: ${d.summary.loss_qty}</div>` : ''}
-      </div>
-      ${foot}`;
+  qDocMetaHtml(source, d) {
+    return this.qDocMetaRows(source, d).map(x => `<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('');
+  },
+
+  // 操作日志：各模块详情接口已返回 logs，按单据来源复用该模块的日志渲染（动作标签口径一致）
+  qDocLogsHtml(source, d) {
+    const logs = (d && d.logs) || [];
+    if (source === 'stocktake') return this.stLogsPanel(logs);
+    if (source === 'outbound' || (source === 'returns' && d.ledger === 'outbound')) return this.obLogsPanel(logs);
+    return this.ibLogsPanel(logs);
   },
 
   // ========== 板块 5：领用人查询 ==========
@@ -2211,13 +2312,13 @@ Object.assign(App, {
     this.qInsRemark('receivers');
   },
 
-  // 领用人：点行开卡（不跳页），页签 = 基本信息 / 领用单据 / 物料构成
+  // 领用人：点行开卡（不跳页），页签 = 领用单据 / 物料构成（基本信息固定在头部 meta）
   async qReceiverDetail(name) {
     if (!name) return;
     const insp = document.getElementById('q_rcv_insp');
     if (!insp) return;
     if (this._qRcvCard && this._qRcvCard.key === name && !insp.hidden) return;
-    const st = { key: name, tab: 'info', expanded: false, docNo: '', docExpanded: false };
+    const st = { key: name, tab: 'docs', expanded: false, docNo: '', docExpanded: false };
     this._qRcvCardData = null;
     if (!this.qInsOpenDom('receivers', st)) return;
     this.qRcvCardRender();
@@ -2237,11 +2338,13 @@ Object.assign(App, {
     const d = this._qRcvCardData;
     const docs = (d && d.rows) || [];
     const mats = (d && d.materials) || [];
+    if (st.tab !== 'docs' && st.tab !== 'mats') st.tab = 'docs';
     const head = this.qInsShell('receivers', {
+      kicker: this.t('out_receiver'),
       title: this.docEsc(st.key),
-      sub: this.t('q_rcv_docs_title'),
+      meta: d ? this.qRcvMetaHtml(d.summary || {}) : '',
+      note: d ? `<div class="u-muted-sm">${this.t('q_rcv_rule')}</div>` : '',
       tabs: [
-        { k: 'info', label: this.t('q_tab_info') },
         { k: 'docs', label: this.t('q_rcv_docs_title'), n: docs.length },
         { k: 'mats', label: this.t('q_tab_materials'), n: mats.length },
       ],
@@ -2254,19 +2357,17 @@ Object.assign(App, {
     }
     // 同上：展开态保留页签，只把当前页签切成完整表格（+分页），不纵向堆叠
     const limit = st.expanded ? 0 : 5;
-    const body = st.tab === 'docs' ? this.qRcvDocsHtml(docs, limit)
-      : (st.tab === 'mats' ? this.qRcvMatsHtml(mats, limit) : this.qRcvInfoHtml(d.summary || {}));
+    const body = st.tab === 'mats' ? this.qRcvMatsHtml(mats, limit) : this.qRcvDocsHtml(docs, limit);
     box.innerHTML = '<div class="pu-insp-body">' + head + `<div class="pu-dpanel">${body}</div></div>`;
   },
 
-  qRcvInfoHtml(s) {
+  qRcvMetaHtml(s) {
     // 无价格权限时 summary 里没有 amount
     const vp = 'amount' in s;
     const st = this._qRcvCard || {};
     const row = (this._qRcvData || []).find(x => x.receiver === st.key) || {};
     const esc = this.docEsc.bind(this);
     const meta = [
-      [this.t('out_receiver'), esc(st.key)],
       [this.t('q_rcv_docs'), s.doc_count || 0],
       [this.t('q_rcv_kinds'), row.material_kinds == null ? '–' : row.material_kinds],
       [this.t('q_rcv_out_qty'), s.qty || 0],
@@ -2275,8 +2376,7 @@ Object.assign(App, {
       [this.t('q_rcv_returned'), s.returned_qty || 0],
       [this.t('q_rcv_net'), `<strong>${s.net_qty || 0}</strong>`],
     ];
-    return `<dl class="pu-insp-meta u-mb-10">${meta.map(x => `<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl>
-      <div class="u-muted-sm">${this.t('q_rcv_rule')}</div>`;
+    return meta.map(x => `<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('');
   },
 
   qRcvDocsHtml(rows, limit) {
@@ -2284,53 +2384,68 @@ Object.assign(App, {
     const vp = 'amount' in (((this._qRcvCardData || {}).summary) || {});
     const esc = this.docEsc.bind(this);
     const tid = 'qrcv_docs';
-    let shown = rows;
-    let pager = '';
-    if (limit) shown = rows.slice(0, limit);
-    else {
-      const ps = this.getTableState(tid);
-      shown = this.paginate(rows, ps.page, ps.pageSize);
-      if (rows.length > ps.pageSize) pager = `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, rows.length)}</div>`;
-    }
-    const body = shown.length ? shown.map(x => `<tr${x.status === 'voided' ? ' class="is-voided"' : ''}>
-        <td><button class="pu-lk${x.status === 'voided' ? ' is-voided' : ''}" onclick="App.qCardDocOpen('${esc(x.doc_no)}',{source:'outbound'})">${esc(x.doc_no)}</button></td>
-        <td class="text-center">${x.kind === 'return' ? `<span class="badge badge-warning">${this.t('out_return')}</span>` : `<span class="badge badge-muted">${this.t('out_normal')}</span>`}</td>
-        <td>${esc(this.fmtDocDate(x.date, x.created_at, x.confirmed_at))}</td>
-        <td class="text-right">${x.qty}</td>
-        ${vp ? `<td class="text-right">${this.fmtMoney(x.amount || 0)}</td>` : ''}
-        <td class="text-center">${this.qDocStatusBadge(x.status)}</td>
-      </tr>`).join('') : `${this.emptyRow(vp ? 6 : 5, this.t('q_no_data'), { cls: 'text-center' })}`;
     const more = limit && rows.length > limit
       ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('receivers','docs')">${this.t('q_view_all_count', { n: rows.length })}</button>` : '';
-    return `<div class="u-block-title-sm">${this.t('q_rcv_docs_title')}</div>
-      <div class="table-wrap"><table class="q-flow"><thead><tr><th>${this.t('ledger_doc')}</th><th class="text-center">${this.t('q_col_biz')}</th><th>${this.t('ledger_date')}</th><th class="text-right">${this.t('q_qty')}</th>${vp ? `<th class="text-right">${this.t('ledger_amount')}</th>` : ''}<th class="text-center">${this.t('ledger_status')}</th></tr></thead><tbody>${body}</tbody></table></div>${more}${pager}`;
+    // 收起态：手风琴行（单号 + 日期 + 数量），点开看业务类型/金额/状态
+    if (limit) {
+      const items = rows.slice(0, limit).map(x => ({
+        title: `<strong>${esc(x.doc_no)}</strong> <span class="pu-mu">${esc(this.fmtDocDate(x.date, x.created_at, x.confirmed_at) || '')}</span>`,
+        qty: `${x.qty}`,
+        detail: `<div>${this.t('q_col_biz')} ${x.kind === 'return' ? this.t('out_return') : this.t('out_normal')}</div>`
+          + (vp ? `<div>${this.t('ledger_amount')} ${this.fmtMoney(x.amount || 0)}</div>` : '')
+          + `<div>${this.t('ledger_status')} ${this.qDocStatusBadge(x.status)}</div>`,
+      }));
+      return (items.length ? this.qAccListHtml(items) : `<div class="pu-empty">${this.t('q_no_data')}</div>`) + more;
+    }
+    const ps = this.detailTableState(tid, rows.length);
+    const sorted = this.sortData(rows, ps.sortKey, ps.sortDir);
+    const shown = this.paginate(sorted, ps.page, ps.pageSize);
+    const cols = [
+      { key: 'doc_no', label: this.t('ledger_doc'), render: x => `<button class="pu-lk${x.status === 'voided' ? ' is-voided' : ''}" onclick="App.qCardDocOpen('${esc(x.doc_no)}',{source:'outbound'})">${esc(x.doc_no)}</button>` },
+      { key: 'kind', label: this.t('q_col_biz'), align: 'center', render: x => (x.kind === 'return' ? `<span class="badge badge-warning">${this.t('out_return')}</span>` : `<span class="badge badge-muted">${this.t('out_normal')}</span>`) },
+      { key: 'date', label: this.t('ledger_date'), render: x => esc(this.fmtDocDate(x.date, x.created_at, x.confirmed_at)) },
+      { key: 'qty', label: this.t('q_qty'), align: 'right', render: x => x.qty },
+    ];
+    if (vp) cols.push({ key: 'amount', label: this.t('ledger_amount'), align: 'right', render: x => this.fmtMoney(x.amount || 0) });
+    cols.push({ key: 'status', label: this.t('ledger_status'), align: 'center', render: x => this.qDocStatusBadge(x.status) });
+    const head = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
+    const body = shown.map(x => `<tr${x.status === 'voided' ? ' class="is-voided"' : ''}>` + cols.map(c => `<td class="${this.colAlignClass(c.align)}">${c.render(x)}</td>`).join('') + '</tr>').join('');
+    const pager = sorted.length > ps.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    return `<div class="table-wrap"><table class="q-flow"><thead><tr>${head}</tr></thead><tbody>${body || this.emptyRow(cols.length, this.t('q_no_data'), { cls: 'text-center' })}</tbody></table></div>${pager}`;
   },
 
   qRcvMatsHtml(mats, limit) {
     const vp = 'amount' in (((this._qRcvCardData || {}).summary) || {});
     const esc = this.docEsc.bind(this);
     const tid = 'qrcv_mats';
-    let shown = mats;
-    let pager = '';
-    if (limit) shown = mats.slice(0, limit);
-    else {
-      const ps = this.getTableState(tid);
-      shown = this.paginate(mats, ps.page, ps.pageSize);
-      if (mats.length > ps.pageSize) pager = `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, mats.length)}</div>`;
-    }
-    const body = shown.length ? shown.map(m => `<tr>
-        <td>${esc(m.code)}</td>
-        <td title="${esc(m.category || '')}"><span class="q-h-clip q-h-w-name">${esc(m.category || '')}</span></td>
-        <td title="${esc(m.name)}"><span class="q-h-clip q-h-w-name">${esc(m.name)}</span></td>
-        <td title="${esc(m.spec || '')}"><span class="q-h-clip q-h-w-name">${esc(m.spec || '')}</span></td>
-        <td title="${esc(m.brand || '')}"><span class="q-h-clip q-h-w-name">${esc(m.brand || '')}</span></td>
-        <td class="text-right">${m.qty}</td>
-        ${vp ? `<td class="text-right">${this.fmtMoney(m.amount || 0)}</td>` : ''}
-      </tr>`).join('') : `${this.emptyRow(vp ? 7 : 6, this.t('q_no_data'), { cls: 'text-center' })}`;
     const more = limit && mats.length > limit
       ? `<button type="button" class="btn btn-outline btn-sm pu-more" onclick="App.qInsViewAll('receivers','mats')">${this.t('q_view_all_count', { n: mats.length })}</button>` : '';
-    return `<div class="u-block-title-sm">${this.t('q_tab_materials')}</div>
-      <div class="table-wrap"><table class="q-flow"><thead><tr><th>${this.t('mat_code')}</th><th>${this.t('mat_category')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th><th>${this.t('mat_brand')}</th><th class="text-right">${this.t('q_qty')}</th>${vp ? `<th class="text-right">${this.t('ledger_amount')}</th>` : ''}</tr></thead><tbody>${body}</tbody></table></div>${more}${pager}`;
+    // 收起态：与单据明细同一手风琴形态（编码 + 名称 + 规格 / 数量）
+    if (limit) {
+      const items = mats.slice(0, limit).map(m => ({
+        title: `<strong>${esc(m.code)}</strong> ${esc(m.name || '')} <span class="pu-mu">${esc(m.spec || '')}</span>`,
+        qty: `${m.qty}`,
+        detail: `<div>${this.t('mat_category')} ${esc(m.category || '–')} · ${this.t('mat_brand')} ${esc(m.brand || '–')}</div>`
+          + (vp ? `<div>${this.t('ledger_amount')} ${this.fmtMoney(m.amount || 0)}</div>` : ''),
+      }));
+      return (items.length ? this.qAccListHtml(items) : `<div class="pu-empty">${this.t('q_no_data')}</div>`) + more;
+    }
+    const ps = this.detailTableState(tid, mats.length);
+    const sorted = this.sortData(mats, ps.sortKey, ps.sortDir);
+    const shown = this.paginate(sorted, ps.page, ps.pageSize);
+    const cols = [
+      { key: 'code', label: this.t('mat_code'), render: m => esc(m.code) },
+      { key: 'category', label: this.t('mat_category'), clip: m => esc(m.category || ''), render: m => esc(m.category || '') },
+      { key: 'name', label: this.t('mat_name'), clip: m => esc(m.name), render: m => esc(m.name) },
+      { key: 'spec', label: this.t('mat_spec'), clip: m => esc(m.spec || ''), render: m => esc(m.spec || '') },
+      { key: 'brand', label: this.t('mat_brand'), clip: m => esc(m.brand || ''), render: m => esc(m.brand || '') },
+      { key: 'qty', label: this.t('q_qty'), align: 'right', render: m => m.qty },
+    ];
+    if (vp) cols.push({ key: 'amount', label: this.t('ledger_amount'), align: 'right', render: m => this.fmtMoney(m.amount || 0) });
+    const head = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
+    const body = shown.map(m => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c.align)}"${c.clip ? ` title="${c.clip(m)}"` : ''}>${c.clip ? `<span class="q-h-clip q-h-w-name">${c.render(m)}</span>` : c.render(m)}</td>`).join('') + '</tr>').join('');
+    const pager = sorted.length > ps.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    return `<div class="table-wrap"><table class="q-flow"><thead><tr>${head}</tr></thead><tbody>${body || this.emptyRow(cols.length, this.t('q_no_data'), { cls: 'text-center' })}</tbody></table></div>${pager}`;
   },
 
   // ========== 板块 6：库存分析 ==========

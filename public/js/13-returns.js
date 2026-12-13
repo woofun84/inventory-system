@@ -938,7 +938,7 @@ Object.assign(App, {
       <div class="pu-dtabs" role="tablist">${tabs.map(([k, label, n]) => `<button type="button" class="pu-dtab" role="tab" aria-selected="${s.dt === k}" onclick="App.retSetDt('${k}')">${label} ${n}</button>`).join('')}</div>
       <div class="pu-dpanel" id="ret-dpanel"></div>
       </div>
-      <div class="pu-insp-foot">${foot}</div>`;
+      <div class="pu-insp-foot" role="toolbar" aria-label="${this.t('doc_actions_bar')}">${foot}</div>`;
     this.retRenderDetailPanel();
     this.pinPager('ret-pager');
   },
@@ -1005,22 +1005,31 @@ Object.assign(App, {
     this.docLinesBind('returns', () => { const s = this.retState(); s.dt = 'lines'; s.wide = true; this.retRenderInspector(); });
     const vp = lines.length > 0 && this.hasField(lines[0], d.ledger === 'inbound' ? 'price' : 'cost_price');
     if (s.wide) {
+      const tid = 'returns_detail_lines';
+      this._tableRenderers = this._tableRenderers || {};
+      this._tableRenderers[tid] = () => this.retRenderLinesBody();
+      const returnOut = d.ledger !== 'inbound';
       const cols = [
-        [this.t('mat_code'), l => this.docEsc(l.code)],
-        [this.t('mat_category'), l => this.docEsc(l.material_category || '')],
-        [this.t('mat_name'), l => this.docEsc(l.material_name || '')],
-        [this.t('mat_spec'), l => this.docEsc(l.material_spec || '')],
-        [this.t('mat_brand'), l => this.docEsc(l.material_brand || '')],
-        [this.retQtyLabel(d), l => this.qtyWithUnit(Math.abs(Number(l.qty || 0)), l.material_unit), 'right'],
+        { key: 'code', label: this.t('mat_code'), render: l => this.docEsc(l.code) },
+        { key: 'material_category', label: this.t('mat_category'), render: l => this.docEsc(l.material_category || '') },
+        { key: 'material_name', label: this.t('mat_name'), render: l => this.docEsc(l.material_name || '') },
+        { key: 'material_spec', label: this.t('mat_spec'), render: l => this.docEsc(l.material_spec || '') },
+        { key: 'material_brand', label: this.t('mat_brand'), render: l => this.docEsc(l.material_brand || '') },
+        { key: 'qty', label: this.retQtyLabel(d), align: 'right', render: l => this.qtyWithUnit(Math.abs(Number(l.qty || 0)), l.material_unit) },
       ];
-      if (vp) {
-        cols.push([this.t('ledger_price'), l => this.fmtMoney(d.ledger === 'inbound' ? l.price : l.cost_price), 'right']);
-        cols.push([this.t('ledger_amount'), l => this.fmtMoney(d.ledger === 'inbound' ? l.amount : l.cost_amount), 'right']);
-      }
-      cols.push([this.t('ibd_remarks'), l => this.docEsc(l.remarks || '')]);
-      box.innerHTML = `<div class="table-wrap"><table><thead><tr>${cols.map(c => `<th${c[2] ? ' class="text-right"' : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${
-        lines.map(l => '<tr>' + cols.map(c => `<td${c[2] ? ' class="text-right"' : ''}>${c[1](l)}</td>`).join('') + '</tr>').join('')
-      }</tbody></table></div>`;
+      if (vp) cols.push(
+        { key: returnOut ? 'cost_price' : 'price', label: this.t('ledger_price'), align: 'right', render: l => this.fmtMoney(returnOut ? l.cost_price : l.price) },
+        { key: returnOut ? 'cost_amount' : 'amount', label: this.t('ledger_amount'), align: 'right', render: l => this.fmtMoney(returnOut ? l.cost_amount : l.amount) }
+      );
+      cols.push({ key: 'remarks', label: this.t('ibd_remarks'), render: l => this.docEsc(l.remarks || '') });
+      // 与入库/出库/采购/盘点一致：展开态明细表可排序、超一页出分页条
+      const st = this.detailTableState(tid, lines.length);
+      const sorted = this.sortData(lines, st.sortKey, st.sortDir);
+      const pageRows = this.paginate(sorted, st.page, st.pageSize);
+      const th = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
+      const body = pageRows.map(l => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c.align)}">${c.render(l)}</td>`).join('') + '</tr>').join('');
+      const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+      box.innerHTML = `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(cols.length, this.t('pu_no_lines'), { pad: 24 })}</tbody></table></div>${pager}`;
       return;
     }
     const f = lines.filter(l => {
