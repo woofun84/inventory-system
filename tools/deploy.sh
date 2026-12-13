@@ -13,6 +13,7 @@
 #   DEPLOY_PASS=服务器密码 bash tools/deploy.sh
 #   DEPLOY_PASS=密码 DRY_RUN=1 bash tools/deploy.sh        # 只列出会删哪些文件，不执行
 #   DEPLOY_PASS=密码 NO_RESTART=1 bash tools/deploy.sh     # 仅同步文件，不重启服务
+#   （构建模式）服务器上存在 ~/.use-build 时，部署会自动本地构建并补传 public/dist
 #
 # 可用环境变量覆盖：
 #   DEPLOY_HOST   默认 woo@192.168.100.10
@@ -39,7 +40,7 @@ command -v ssh >/dev/null || die "未找到 ssh"
 ASKPASS=$(mktemp)
 printf '#!/bin/sh\nprintf "%%s\\n" %s\n' "$(printf '%q' "$DEPLOY_PASS")" > "$ASKPASS"
 chmod +x "$ASKPASS"
-trap 'command rm -f "$ASKPASS" "${PKG:-}" 2>/dev/null || true' EXIT
+trap 'command rm -f "$ASKPASS" "${PKG:-}" "${DISTPKG:-}" 2>/dev/null || true' EXIT
 export SSH_ASKPASS="$ASKPASS" SSH_ASKPASS_REQUIRE=force DISPLAY="${DISPLAY:-:0}"
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
 
@@ -98,6 +99,23 @@ cp /tmp/new-list.txt "$MANIFEST"
 rm -f /tmp/deploy.tar.gz /tmp/new-list.txt
 echo "  已删除 $DELETED 个过期文件，同步 $NEW_COUNT 个文件"
 REMOTE
+
+# ---------- 3.5 构建模式：源码同步后重建产物 ----------
+# 服务器上存在 ~/.use-build 标记时，服务以 USE_BUILD=1 读取 public/dist。
+# dist 不进 git、也不在部署清单里（所以不会被上面的清理删掉），必须在本地构建后补传，
+# 否则源码更新了、dist 还是旧的，页面会停留在上一次构建的版本。
+if [ "$DRY_RUN" != "1" ] && \
+   [ "$(ssh "${SSH_OPTS[@]}" "$HOST" 'test -f /home/woo/.use-build && echo 1 || echo 0')" = "1" ]; then
+  echo "▶ 构建模式：本地构建并上传 public/dist"
+  npm run build >/dev/null || die "本地构建失败，已中止部署（服务未重启）"
+  echo "  $(node -p "require('./public/dist/manifest.json')['app.js']")"
+  DISTPKG=$(mktemp -t dist-XXXXXX.tgz)
+  tar -czf "$DISTPKG" -C public dist
+  cat "$DISTPKG" | ssh "${SSH_OPTS[@]}" "$HOST" "cat > /tmp/dist.tgz"
+  ssh "${SSH_OPTS[@]}" "$HOST" \
+    "cd $(printf '%q' "$APP_DIR") && rm -rf public/dist && tar -xzf /tmp/dist.tgz -C public && rm -f /tmp/dist.tgz"
+  command rm -f "$DISTPKG"
+fi
 
 # ---------- 4. 重启（密码走 stdin，不出现在进程列表） ----------
 if [ "$NO_RESTART" != "1" ] && [ "$DRY_RUN" != "1" ]; then
