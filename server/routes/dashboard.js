@@ -143,6 +143,9 @@ router.get('/api/dashboard', requirePerm('dashboard', 'view'), (req, res) => {
 
   // 逾期采购订单：到货数量/金额统一走采购明细行级口径（services/stock.js RECEIVED_BY_LINE），
   // 与采购模块的「已到货 / 未到货」判断保持一致（退货按有符号数量净扣）。
+  // 逾期判断统一用「服务器本地日历日」：date('now') 是 UTC，
+  // 与业务日期（本地日历日）混用会导致本地 00:00-08:00 漏报并少算天数
+  const todayLocal = time.todayLocal();
   const overdueOrders = db.prepare(`
     SELECT po.po_no, po.supplier, po.expected_date, po.project,
            (SELECT COUNT(*) FROM order_lines ol WHERE ol.po_no = po.po_no) as line_count,
@@ -151,9 +154,9 @@ router.get('/api/dashboard', requirePerm('dashboard', 'view'), (req, res) => {
            (SELECT COALESCE(SUM(${RECEIVED_BY_LINE}),0) FROM order_lines ol WHERE ol.po_no = po.po_no) as received_qty
     FROM purchase_orders po
     WHERE po.manual_status NOT IN ('已关闭','已取消')
-      AND po.expected_date != '' AND po.expected_date < date('now')
+      AND po.expected_date != '' AND po.expected_date < ?
     ORDER BY po.expected_date ASC
-  `).all().map(po => {
+  `).all(todayLocal).map(po => {
     const received = Number(po.received_qty || 0);
     const ordered = Number(po.order_qty || 0);
     let deliveryStatus;
@@ -161,7 +164,8 @@ router.get('/api/dashboard', requirePerm('dashboard', 'view'), (req, res) => {
     else if (received <= 0) deliveryStatus = '未到货';
     else if (received + 0.0001 < ordered) deliveryStatus = '部分到货';
     else deliveryStatus = '已到货';
-    const overdueDays = Math.floor((Date.now() - new Date(po.expected_date).getTime()) / 86400000);
+    // 两个业务日期都按本地零点解析，避免用 UTC 零点相减少算一天
+    const overdueDays = Math.round((new Date(`${todayLocal}T00:00:00`) - new Date(`${po.expected_date}T00:00:00`)) / 86400000);
     return { ...po, delivery_status: deliveryStatus, overdue_days: overdueDays };
   }).filter(po => po.delivery_status === '未到货' || po.delivery_status === '部分到货');
 

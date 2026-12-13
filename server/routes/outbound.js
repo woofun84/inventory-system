@@ -278,6 +278,9 @@ router.post('/api/outbound-docs', requireTypeAction('manage'), (req, res) => {
   const txnType = body.txn_type || '正常出库';
   // 单号在事务内生成，避免多实例并发建单时撞号
   let docNo = body.doc_no ? String(body.doc_no).trim() : '';
+  if (docNo && !docno.isValidCustomDocNo(docNo)) {
+    return res.status(400).json({ error: '单号包含非法字符', code: 'INVALID_DOC_NO' });
+  }
   // 2C：只有领料退库允许关联原出库单；其他类型忽略该字段
   const originDocNo = txnType === '领料退库' ? String(body.origin_doc_no || '').trim() : '';
   let originDoc = null;
@@ -432,6 +435,18 @@ router.get('/api/outbound-docs/:docNo/returnable', requireDocAction('view'), (re
   }
 });
 
+// 事务内二次确认单据仍为草稿：状态判断原本在事务外，并发确认后
+// 不能在无守卫的情况下把已过账明细删掉重插成草稿（否则流水会指向已删除的行）
+function assertDraftInTx(docNo) {
+  const cur = db.prepare("SELECT status FROM outbound_docs WHERE doc_no=?").get(docNo);
+  if (!cur || cur.status !== 'draft') {
+    const e = new Error('已过账/作废的单据不能修改明细');
+    e.code = 'DOC_NOT_DRAFT';
+    e.status = 409;
+    throw e;
+  }
+}
+
 // 保存出库单据明细行（草稿态可操作）—— 整体替换
 router.put('/api/outbound-docs/:docNo/lines', requireDocEditOrCorrect, (req, res) => {
   const docNo = req.params.docNo;
@@ -466,7 +481,8 @@ router.put('/api/outbound-docs/:docNo/lines', requireDocEditOrCorrect, (req, res
         }
       });
       const tx = db.transaction(() => {
-        db.prepare("DELETE FROM outbound WHERE doc_no=?").run(docNo);
+        assertDraftInTx(docNo);
+        db.prepare("DELETE FROM outbound WHERE doc_no=? AND status='draft'").run(docNo);
         const stmt = db.prepare(`INSERT INTO outbound (date, gin_no, doc_no, code, qty, destination, receiver, handler, remarks, cost_price, txn_type, status, origin_line_id)
           VALUES (@date, @gin_no, @doc_no, @code, @qty, @destination, @receiver, @handler, @remarks, @cost_price, @txn_type, 'draft', @origin_line_id)`);
         targets.forEach((l, i) => {
@@ -497,7 +513,7 @@ router.put('/api/outbound-docs/:docNo/lines', requireDocEditOrCorrect, (req, res
             ? { key: 'audit_detail_ob_clear' }
             : { key: 'audit_detail_ob_save_targets', params: { n: targets.length } });
       });
-      tx();
+      tx.immediate();
       res.json({ success: true, target_count: targets.length });
     } catch (e) {
       res.status(e.status || 400).json({ error: e.message, code: e.code || 'CORRECTION_LINES_SAVE_FAILED' });
@@ -538,8 +554,9 @@ router.put('/api/outbound-docs/:docNo/lines', requireDocEditOrCorrect, (req, res
       validateReturnAgainstOrigin(preparedLines, originDocNo, docNo);
     }
     const tx = db.transaction(() => {
-      // 先删旧行
-      db.prepare("DELETE FROM outbound WHERE doc_no=?").run(docNo);
+      // 先删旧行（状态守卫在事务内重读，避免并发确认后覆盖已过账行）
+      assertDraftInTx(docNo);
+      db.prepare("DELETE FROM outbound WHERE doc_no=? AND status='draft'").run(docNo);
       // 再插新行
       const stmt = db.prepare(`INSERT INTO outbound (date, gin_no, doc_no, code, qty, destination, receiver, handler, remarks, cost_price, txn_type, status, origin_line_id)
         VALUES (@date, @gin_no, @doc_no, @code, @qty, @destination, @receiver, @handler, @remarks, 0, @txn_type, 'draft', @origin_line_id)`);
@@ -571,7 +588,7 @@ router.put('/api/outbound-docs/:docNo/lines', requireDocEditOrCorrect, (req, res
           ? { key: 'audit_detail_ob_save_return', params: { n: preparedLines.length, doc: originDocNo } }
           : { key: 'audit_detail_ob_save', params: { n: preparedLines.length } });
     });
-    tx();
+    tx.immediate();
     res.json({ success: true });
   } catch (e) {
     res.status(400).json({ error: e.message, code: e.code });
@@ -692,12 +709,21 @@ router.post('/api/outbound-docs/:docNo/correction', requireCorrectionStart, (req
   const existing = db.prepare("SELECT doc_no FROM outbound_docs WHERE corrects_doc_no=? AND status='draft'").get(orig.doc_no);
   if (existing) return res.json({ success: true, doc_no: existing.doc_no, reused: true });
 
-  const docNo = docno.genRevisionDocNo(orig.doc_no);
+  let docNo = '';
+  let reused = false;
   const operator = req.user?.name || req.user?.username || '';
   const prefill = correctionLines(orig);
 
   try {
     const tx = db.transaction(() => {
+      // 存在性检查与单号生成都放进写事务：并发请求在锁内串行，避免生成两张更正草稿
+      const dup = db.prepare("SELECT doc_no FROM outbound_docs WHERE corrects_doc_no=? AND status='draft'").get(orig.doc_no);
+      if (dup) {
+        docNo = dup.doc_no;
+        reused = true;
+        return;
+      }
+      docNo = docno.genRevisionDocNo(orig.doc_no);
       db.prepare(`INSERT INTO outbound_docs (doc_no, date, txn_type, destination, receiver, handler, status, remarks,
           created_by, origin_doc_no, corrects_doc_no, return_reason)
         VALUES (@doc_no, @date, @txn_type, @destination, @receiver, @handler, 'draft', @remarks,
@@ -724,8 +750,8 @@ router.post('/api/outbound-docs/:docNo/correction', requireCorrectionStart, (req
       logOutboundDoc(docNo, 'create', operator, { key: 'audit_detail_ob_corr_draft', params: { doc: orig.doc_no } });
       logOutboundDoc(orig.doc_no, 'correction-draft', operator, { key: 'audit_detail_ob_corr_created', params: { doc: docNo } });
     });
-    tx();
-    res.json({ success: true, doc_no: docNo, reused: false });
+    tx.immediate();
+    res.json({ success: true, doc_no: docNo, reused });
   } catch (e) {
     res.status(e.status || 400).json({ error: e.message, code: e.code || 'CORRECTION_CREATE_FAILED' });
   }

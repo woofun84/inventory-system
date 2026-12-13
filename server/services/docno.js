@@ -165,6 +165,14 @@ function genRevisionDocNo(origDocNo) {
   return candidate;
 }
 
+// 用户自定义单号校验：单号会被前端渲染进页面与事件参数，
+// 这里只做字符白名单（黑名单式排除 HTML/JS 元字符与控制符），保留中文等正常业务字符。
+const DOC_NO_FORBIDDEN_RE = /[<>"'`&\\\u0000-\u001f]/;
+function isValidCustomDocNo(value) {
+  const s = String(value == null ? '' : value);
+  return s.length > 0 && s.length <= 64 && !DOC_NO_FORBIDDEN_RE.test(s);
+}
+
 // 单号比较：主单号相同时按修订号数字比较，保证 -R2 排在 -R10 之前
 function compareDocNo(a, b) {
   const pa = splitDocNo(a);
@@ -208,6 +216,7 @@ module.exports = {
   setRules,
   genDocNo,
   genRevisionDocNo,
+  isValidCustomDocNo,
   previewDocNo,
   compareDocNo,
 };

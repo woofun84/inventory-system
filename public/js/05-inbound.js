@@ -1697,11 +1697,11 @@ Object.assign(App, {
     const backNo = isCorr ? detail.corrects_doc_no : docNo;
     if (!alive()) return;
 
-    this.setMain(this.pageWrap(this.icon('edit', 'icon--title') + ' ' + (isCorr ? detail.corrects_doc_no : detail.doc_no),
+    this.setMain(this.pageWrap(this.icon('edit', 'icon--title') + ' ' + this.docEsc(isCorr ? detail.corrects_doc_no : detail.doc_no),
       `${this.t(isCorr ? 'ibd_corr_title' : (isReturn ? 'ibd_edit_title_return' : 'ibd_edit_title'))} · ${typeLabel}`, '',
       `<div id="ib-edit-root" class="data-page">
         <div class="pu-edit-bar">
-          <span class="action-link" onclick="App.backToInboundDetail('${backNo}')">← ${this.t('ibd_back_detail')}</span>
+          <span class="action-link" data-doc="${this.docEsc(backNo)}" onclick="App.backToInboundDetail(this.dataset.doc)">← ${this.t('ibd_back_detail')}</span>
           ${this.ibdStatusBadge(detail.status)}
         </div>
         <div class="pu-card">
@@ -2045,8 +2045,8 @@ Object.assign(App, {
             <td>${this.ibLineLabel(l)}</td>
             <td${qty < 0 ? ' class="num-neg"' : ''}>${this.fmtQty(qty)}${l.material_unit ? ' ' + this.docEsc(l.material_unit) : ''}</td>
             ${vp ? `<td>${this.fmtMoney(l.price)}</td><td class="pu-edit-amt">${this.fmtMoney(r.amt)}</td>` : ''}
-            <td class="u-fs-xs">${r.contract}</td>
-            <td>${l.remarks || ''}</td>
+            <td class="u-fs-xs">${this.docEsc(r.contract)}</td>
+            <td>${this.docEsc(l.remarks || '')}</td>
             ${r.corrUnrecCell}
             <td class="pu-edit-amt${r.availCls ? ' ' + r.availCls : ''}"${corrRefTip ? ` title="${this.docEsc(this.t('ibd_corr_current_qty_title'))}"` : ''}>${r.availText}</td>
             <td></td>
@@ -2076,7 +2076,7 @@ Object.assign(App, {
           <td class="u-min-w-110"><div class="pu-qty-wrap"><input type="number" class="ib-edit-qty" data-idx="${i}" step="0.01" min="${qtyMin}"${qtyMax} value="${l.qty === null || l.qty === undefined ? '' : l.qty}" oninput="App.ibEditQtyInput(${i}, this)" onpaste="App.qtyPaste(event)">${l.material_unit ? `<span class="pu-qty-unit">${this.docEsc(l.material_unit)}</span>` : ''}</div></td>
           ${vp ? `${priceCell}
           <td class="pu-edit-amt" data-line-amount="${i}">${this.fmtMoney(r.amt)}</td>` : ''}
-          <td style="min-width:120px" class="u-fs-xs">${r.contract}</td>
+          <td style="min-width:120px" class="u-fs-xs">${this.docEsc(r.contract)}</td>
           <td class="u-min-w-140"><input value="${this.docEsc(l.remarks || '')}" oninput="App.ibEditSet(${i},'remarks',this.value)"></td>
           ${r.corrUnrecCell}
           <td class="pu-edit-amt u-fs-xs${r.availCls ? ' ' + r.availCls : ''}"${(r.availTitle || corrRefTip) ? ` title="${this.docEsc(corrRefTip ? this.t('ibd_corr_current_qty_title') : r.availTitle)}"` : ''}>${r.availText}</td>

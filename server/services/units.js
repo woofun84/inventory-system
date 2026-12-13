@@ -41,6 +41,9 @@ function toScaled(value, decimals) {
     const n = Number(value);
     if (!Number.isFinite(n)) throw fail(`无效数字：${value}`);
     s = n.toFixed(Math.min(decimals + 2, 12));
+    // toFixed 对 >=1e21 仍返回指数形式（1e+21），BigInt 无法解析，
+    // 这里必须重新校验，否则会抛未捕获的 SyntaxError 变成 500
+    if (!/^[+-]?\d*(\.\d+)?$/.test(s)) throw fail(`无效数字：${value}`);
   }
   const neg = s.startsWith('-');
   const body = s.replace(/^[+-]/, '');

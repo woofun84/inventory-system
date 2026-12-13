@@ -12,6 +12,7 @@ const { clientIp } = require('../utils/client-ip');
 const {
   genStocktakeNo,
   getAvailableStock,
+  getAvailableStockMap,
 } = require('../services/stock');
 const time = require('../services/time');
 const audit = require('../services/audit');
@@ -273,12 +274,18 @@ router.post('/api/stocktakes', requirePerm('stocktake', 'manage'), (req, res) =>
   }
 
   const categoryFilter = scope === 'category' ? categories.join(',') : '';
-  const no = genStocktakeNo(date);
+  // 单号在写事务内生成：与入库/出库一致，避免多实例并发建单时撞号
+  let no = '';
 
   const insLine = db.prepare(`INSERT INTO stocktake_lines
     (stocktake_no, code, book_qty, count_qty, diff_qty, status, remarks)
     VALUES (@stocktake_no, @code, @book_qty, NULL, NULL, 'pending', '')`);
+  try {
   const tx = db.transaction(() => {
+    no = genStocktakeNo(date);
+    if (db.prepare('SELECT 1 AS ok FROM stocktakes WHERE stocktake_no=?').get(no)) {
+      throw businessError('ST_NO_CONFLICT', `盘点单号 ${no} 已被其他请求占用，请重试`, undefined, 409);
+    }
     db.prepare(`INSERT INTO stocktakes
       (stocktake_no, date, status, category_filter, load_scope, handler, remarks, created_by)
       VALUES (@stocktake_no, @date, 'draft', @category_filter, @load_scope, @handler, @remarks, @created_by)`)
@@ -288,14 +295,23 @@ router.post('/api/stocktakes', requirePerm('stocktake', 'manage'), (req, res) =>
       });
     candidates.forEach(r => insLine.run({ stocktake_no: no, code: r.code, book_qty: r.book_qty }));
   });
-  tx();
+  tx.immediate();
 
-  logStocktake(no, 'create', operatorOf(req),
-    { key: 'audit_detail_st_create', params: { n: candidates.length } });
-  res.json({
-    success: true, stocktake_no: no, status: 'draft',
-    loaded_count: candidates.length, scope, load_scope: scope, category_filter: categoryFilter,
-  });
+    // 单据已提交：日志失败不影响创建结果
+    try {
+      logStocktake(no, 'create', operatorOf(req),
+        { key: 'audit_detail_st_create', params: { n: candidates.length } });
+    } catch (logErr) {
+      console.error('[stocktake] 记录创建日志失败:', logErr.message);
+    }
+    res.json({
+      success: true, stocktake_no: no, status: 'draft',
+      loaded_count: candidates.length, scope, load_scope: scope, category_filter: categoryFilter,
+    });
+  } catch (e) {
+    if (isBusy(e)) return res.status(409).json(busyBody());
+    res.status(e.status || 400).json({ error: e.message, code: e.code });
+  }
 });
 
 // 删除盘点单（仅草稿可删；已确认的单据不可删，需新建盘点单纠正）
@@ -486,7 +502,10 @@ router.put('/api/stocktakes/:no/lines', requirePerm('stocktake', 'manage'), (req
       { key: 'audit_detail_st_save', params: { n: updated } });
     res.json({ success: true, updated });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    // 业务异常带 status；驱动异常不回显 SQLite 原文
+    if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    console.error('[stocktake] 保存实盘失败:', e.message);
+    res.status(500).json({ error: '保存实盘数据失败', code: 'ST_SAVE_FAILED' });
   }
 });
 
@@ -674,9 +693,10 @@ router.post('/api/stocktakes/:no/confirm', requirePerm('stocktake', 'post'), (re
     return res.status(403).json({ error: '需 stocktake:no_basis 授权方可按 0 成本入账', code: 'NO_BASIS_FORBIDDEN' });
   }
 
-  // 盘点期间库存变动检测（建单快照 vs 确认时账面）
+  // 盘点期间库存变动检测（建单快照 vs 确认时账面）：一次性批量取账面，避免逐行查询
+  const availBefore = getAvailableStockMap(counted.map(l => l.code));
   const changed = counted
-    .map(l => ({ l, confirmBook: getAvailableStock(l.code) }))
+    .map(l => ({ l, confirmBook: availBefore.get(l.code) || 0 }))
     .filter(x => Math.round((x.l.book_qty - x.confirmBook) * 1000000) / 1000000 !== 0);
   if (changed.length > 0 && body.force !== true) {
     return res.status(400).json({
@@ -716,9 +736,14 @@ router.post('/api/stocktakes/:no/confirm', requirePerm('stocktake', 'post'), (re
       const txCounted = txLines.filter(l => l.count_qty !== null && l.count_qty !== undefined);
       if (txCounted.length === 0) throw businessError('NO_COUNT', '尚未录入任何实盘数据，无法确认');
       adjustedCount = 0;
+      // 批量取确认时账面与已有版本号：全盘确认时避免逐行查询（N+1）长时间持有写锁
+      const txAvail = getAvailableStockMap(txCounted.map(l => l.code));
+      const revRows = db.prepare(`SELECT code, COALESCE(MAX(revision),0) AS m
+        FROM stock_adjustment_versions WHERE stocktake_no=? GROUP BY code`).all(st.stocktake_no);
+      const revMap = new Map(revRows.map(r => [r.code, Number(r.m)]));
       txCounted.forEach(l => {
         const snapshotBook = l.book_qty;                 // 建单时刻的账面快照
-        const confirmBook = getAvailableStock(l.code);   // 确认时刻的最新账面（重新校验）
+        const confirmBook = txAvail.get(l.code) || 0;    // 确认时刻的最新账面（重新校验）
         const diff = Math.round((l.count_qty - confirmBook) * 1000000) / 1000000;
         const status = diff === 0 ? 'matched' : 'adjusted';
         let adjustmentId = 0;
@@ -737,9 +762,11 @@ router.post('/api/stocktakes/:no/confirm', requirePerm('stocktake', 'post'), (re
           }, { acceptNoBasis, triggerDoc: st.stocktake_no });
           adjustmentId = posted.adjustmentId;
           // 版本记录第 1 条：确认落账（旧实盘 / 旧差异为空）
+          const rev = (revMap.get(l.code) || 0) + 1;
+          revMap.set(l.code, rev);
           logAdjVersion({
             adjustment_id: adjustmentId, stocktake_no: st.stocktake_no, code: l.code,
-            revision: nextRevision(st.stocktake_no, l.code),
+            revision: rev,
             qty_before: null, qty_after: l.count_qty,
             diff_before: null, diff_after: diff,
             reason: '盘点确认', operator: operatorOf(req),

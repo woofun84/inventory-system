@@ -188,6 +188,9 @@ router.get('/api/ledger/:code', requirePerm('query', 'view'), (req, res) => {
   if (pageSize > 0) {
     sql += ' LIMIT ? OFFSET ?';
     listParams.push(pageSize, (page - 1) * pageSize);
+  } else {
+    // 不传 pageSize 的兼容分支设硬上限，避免单个物料的全历史流水一次性返回
+    sql += ' LIMIT 2000';
   }
 
   const ledgers = db.prepare(sql).all(...listParams);

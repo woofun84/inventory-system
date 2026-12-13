@@ -17,6 +17,14 @@ function allowSupplierView(req, res, next) {
 }
 
 // --- 供应商 ---
+// 写库失败统一出口：唯一约束转 409，其余驱动异常只记录日志，不回显 SQLite 原文
+function writeDbFail(res, e, fallback) {
+  if (/UNIQUE constraint failed/i.test(String((e && e.message) || ''))) {
+    return res.status(409).json({ error: '供应商名称已存在', code: 'SUPPLIER_DUPLICATE' });
+  }
+  console.error('[suppliers] 数据库写入失败:', e && e.message);
+  return res.status(500).json({ error: fallback, code: 'SUPPLIER_SAVE_FAILED' });
+}
 router.get('/api/suppliers', requirePerm('suppliers', 'view'), (req, res) => {
   res.json(db.prepare("SELECT * FROM suppliers ORDER BY status = 'disabled', name").all());
 });
@@ -59,7 +67,7 @@ router.post('/api/suppliers', requirePerm('suppliers', 'create'), (req, res) => 
       .run({ name, contact: b.contact || '', phone: b.phone || '', remarks: b.remarks || '' });
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeDbFail(res, e, '保存供应商失败');
   }
 });
 
@@ -68,7 +76,7 @@ router.put('/api/suppliers/:id', requirePerm('suppliers', 'edit'), (req, res) =>
     db.prepare("UPDATE suppliers SET name=@name,contact=@contact,phone=@phone,remarks=@remarks WHERE id=@id").run({ ...req.body, id: req.params.id });
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeDbFail(res, e, '保存供应商失败');
   }
 });
 
@@ -78,7 +86,7 @@ router.delete('/api/suppliers/:id', requirePerm('suppliers', 'delete'), (req, re
     db.prepare("UPDATE suppliers SET status='disabled' WHERE id=?").run(req.params.id);
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeDbFail(res, e, '停用供应商失败');
   }
 });
 
@@ -87,7 +95,7 @@ router.post('/api/suppliers/:id/enable', requirePerm('suppliers', 'edit'), (req,
     db.prepare("UPDATE suppliers SET status='active' WHERE id=?").run(req.params.id);
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    return writeDbFail(res, e, '启用供应商失败');
   }
 });
 

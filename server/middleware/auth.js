@@ -43,6 +43,20 @@ function requireAuth(req, res, next) {
     }
     req.user = u;
     req.sessionSid = payload.sid;
+    // 首次登录强制改密必须由服务端拦截：只放行读取自身信息、改密与登出，
+    // 否则直接调接口即可绕过前端弹窗使用全部管理能力
+    if (u.must_change_pwd) {
+      const p = String(req.originalUrl || req.url || '').split('?')[0];
+      const allowed = p === '/api/auth/me' || p === '/api/auth/session'
+        || p === '/api/auth/logout' || p === '/api/auth/change-password';
+      if (!allowed) {
+        return res.status(403).json({
+          code: 'PASSWORD_CHANGE_REQUIRED',
+          error: '首次登录需先修改密码',
+          error_en: 'You must change your password before continuing.',
+        });
+      }
+    }
     // 权限按用户解析（角色默认值 + 管理员调整），后续接口统一读 req.grants
     req.grants = grantsForUser(u);
     // 价格权限按用户授权解析一次：view=看价格，edit=写价格，后续接口统一复用，不再各自判断

@@ -510,6 +510,9 @@ router.post('/api/purchase/orders', requirePerm('purchase', 'manage'), requirePr
   // 单号缺省时按编号规则自动生成（草稿流：先建单，再补明细）
   const poNo = String(b.po_no || '').trim() || (date ? docno.genDocNo('po', date) : '');
   if (!poNo) return res.status(400).json({ error: '采购单号不能为空' });
+  if (b.po_no && !docno.isValidCustomDocNo(poNo)) {
+    return res.status(400).json({ error: '采购单号包含非法字符', code: 'INVALID_DOC_NO' });
+  }
   try {
     const exist = db.prepare("SELECT po_no FROM purchase_orders WHERE po_no = ?").get(poNo);
     if (exist) return res.status(400).json({ error: `采购单号已存在：${poNo}` });
@@ -660,7 +663,9 @@ function insertLines(tx, poNo, items, supplier) {
   items.forEach(r => {
     if (!r.code) return;
     stmt.run({
-      po_no: r.po_no || poNo, code: r.code,
+      // 目标单号只取调用方传入的 poNo：明细自带 po_no 曾可覆盖它，
+      // 从而在没有 modify 权限时把行写进已确认的采购单
+      po_no: poNo, code: r.code,
       order_qty: Number(r.order_qty || 0), order_price: Number(r.order_price || 0),
       remarks: r.remarks || '', contract_no: r.contract_no || '',
     });
@@ -692,6 +697,14 @@ function syncLines(poNo, items, supplier) {
     if (id && byId.has(id)) {
       const old = byId.get(id);
       const received = receivedQtyOfLine(id);
+      // 已到货行禁止改物料：回退匹配按「采购单+物料」统计，
+      // 先改码再改量会让已到货量归零，从而绕过下面的数量下限校验
+      if (received > 0 && String(r.code) !== String(old.code)) {
+        const err = new Error(`物料 ${old.code} 已有到货记录（${received}），不能变更物料`);
+        err.code = 'PO_LINE_CODE_LOCKED';
+        err.details = [{ line_id: id, code: old.code, received_qty: received }];
+        throw err;
+      }
       if (received > 0 && qty + 1e-6 < received) {
         // 带上行标识，前端按 line_id 定位到具体行做行内提示（不只弹整屏 toast）
         const err = new Error(`物料 ${old.code} 的订购数量不能小于已到货数量 ${received}`);
@@ -947,6 +960,21 @@ router.put('/api/purchase/lines/:id', requirePriceEdit, (req, res) => {
     if (String(targetPo) !== String(exist.po_no) && !requireOrderEdit(req, res, exist.po_no)) return;
     const qty = l.order_qty !== undefined ? Number(l.order_qty) : Number(exist.order_qty || 0);
     const received = receivedQtyOfLine(exist.id);
+    // 已到货行不能改物料或挪单：否则「采购单+物料」回退匹配失效，已到货量会被算成 0
+    if (received > 0 && l.code !== undefined && String(l.code) !== String(exist.code)) {
+      return res.status(400).json({
+        error: `物料 ${exist.code} 已有到货记录（${received}），不能变更物料`,
+        code: 'PO_LINE_CODE_LOCKED',
+        details: [{ line_id: Number(exist.id), code: exist.code, received_qty: received }],
+      });
+    }
+    if (received > 0 && String(targetPo) !== String(exist.po_no)) {
+      return res.status(400).json({
+        error: `物料 ${exist.code} 已有到货记录（${received}），不能移动到其它采购单`,
+        code: 'PO_LINE_PO_LOCKED',
+        details: [{ line_id: Number(exist.id), code: exist.code, received_qty: received }],
+      });
+    }
     if (received > 0 && qty + 1e-6 < received) {
       return res.status(400).json({
         error: `物料 ${exist.code} 的订购数量不能小于已到货数量 ${received}`,
@@ -1154,7 +1182,8 @@ router.get('/api/purchase/lines/by-contract/:contractNo', requirePerm('purchase'
 router.get('/api/purchase/inbound-sources', requirePerm('purchase', 'view'), (req, res) => {
   const orders = db.prepare("SELECT po_no, date, supplier, manual_status FROM purchase_orders ORDER BY date DESC").all();
   const contracts = db.prepare("SELECT contract_no, supplier, status FROM contracts ORDER BY contract_no").all();
-  const allLines = db.prepare(`${LINE_SEL}`).all().map(enrichLine);
+  // 先在 SQL 侧滤掉已到齐的行，避免把全部采购行（含相关子查询）读进内存
+  const allLines = db.prepare(`${LINE_SEL} WHERE ol.order_qty > (${RECEIVED_BY_LINE})`).all().map(enrichLine);
   const byPo = new Map();
   const byContract = new Map();
   allLines.forEach(l => {

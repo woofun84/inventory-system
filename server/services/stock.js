@@ -4,6 +4,7 @@
 const db = require('../db');
 const docno = require('./docno');
 const sign = require('./sign');
+const units = require('./units');
 
 // ==================== 库存计算统一口径 ====================
 // 库存数量一律取 stock_balance（由 stock_ledger 推导），
@@ -63,28 +64,30 @@ function getAvailableStockMap(codes, excludeOutboundId, excludeInboundId) {
 // 超量时抛出带 stockError 标记的错误，由调用方转成 400 响应。
 // 口径：可用量不足即拒绝，不提供强制放行（历史负库存也只能先补账再出库）。
 function validateOutboundStock(items, excludeOutboundId) {
-  // 累计本批次每个物料的出库量
+  // 累计本批次每个物料的出库量（按 1e6 定点累加，避免 0.1+0.1+0.1>0.3 的浮点误判）
   const demand = new Map();
   items.forEach(r => {
     if (!r.code || !r.qty) return;
     // 领料退库（qty 为负）是入库性质，不占用库存
     const qty = Number(r.qty);
     if (qty <= 0) return;
-    demand.set(r.code, (demand.get(r.code) || 0) + qty);
+    demand.set(r.code, (demand.get(r.code) || 0n) + units.toQtyInt(qty));
   });
 
   const errors = [];
   // 可用量一次批量取回（编辑场景同样排除本条记录自身的扣减）
   const availMap = getAvailableStockMap([...demand.keys()], excludeOutboundId);
-  demand.forEach((needQty, code) => {
-    const available = availMap.get(code) || 0;
+  demand.forEach((needInt, code) => {
+    const availableInt = units.toQtyInt(availMap.get(code) || 0);
     // 负库存硬拦：可用量不足即拒绝，不提供强制放行
-    if (needQty > available) {
+    if (needInt > availableInt) {
+      const needQty = units.fromQtyInt(needInt);
+      const available = units.fromQtyInt(availableInt);
       errors.push({
         code,
         requested: needQty,
-        available: Math.round(available * 1000000) / 1000000,
-        shortfall: Math.round((needQty - available) * 1000000) / 1000000
+        available,
+        shortfall: units.fromQtyInt(needInt - availableInt)
       });
     }
   });

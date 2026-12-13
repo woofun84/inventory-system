@@ -16,6 +16,7 @@
  */
 const express = require('express');
 const db = require('../db');
+const units = require('../services/units');
 const { kwClause, kwClauseExpr } = require('../utils/search');
 const { requirePerm } = require('../middleware/auth');
 
@@ -702,31 +703,21 @@ router.get('/api/analysis/turnover', requirePerm('query', 'view'), (req, res) =>
     WHERE COALESCE(m.status,'') <> '停用'
   `).all();
 
-  // 逐日结存金额：按业务日期回放有效流水的金额增减（不依赖存储快照，回溯改单后仍然自洽）
-  const deltaMap = new Map();
-  db.prepare(`
-    SELECT code, business_date, COALESCE(amount_in,0) AS amount_in, COALESCE(amount_out,0) AS amount_out
-    FROM stock_ledger
-    WHERE status='active' AND business_date <= ?
-    ORDER BY code, business_date, posting_sequence, id
-  `).all(range.endDate).forEach(r => {
-    if (!deltaMap.has(r.code)) deltaMap.set(r.code, []);
-    deltaMap.get(r.code).push([r.business_date, (Number(r.amount_in) || 0) - (Number(r.amount_out) || 0)]);
-  });
-
+  // 区间内逐日结存金额的均值直接在 SQL 聚合：每个流水行按「该日到区间末」的天数加权，
+  // 等价于逐日回放，但不需要把全历史流水读进内存再按物料逐日循环
   const avgMap = new Map();
-  for (const [code, list] of deltaMap) {
-    let cur = 0, idx = 0, sum = 0;
-    let d = parseDay(range.startDate);
-    const end = parseDay(range.endDate);
-    while (d != null && d <= end) {
-      const day = new Date(d).toISOString().slice(0, 10);
-      while (idx < list.length && list[idx][0] <= day) { cur += list[idx][1]; idx += 1; }
-      sum += cur;
-      d += 86400000;
-    }
-    avgMap.set(code, sum / range.days);
-  }
+  db.prepare(`
+    SELECT code,
+           SUM((COALESCE(amount_in,0) - COALESCE(amount_out,0)) *
+               CASE WHEN business_date <= @start THEN @days
+                    ELSE julianday(@end) - julianday(business_date) + 1 END) / @days AS avg_amount
+    FROM stock_ledger
+    WHERE status='active' AND business_date <= @end
+    GROUP BY code
+  `).all({ start: range.startDate, end: range.endDate, days: range.days }).forEach(r => {
+    // 聚合别名不在 scaled-db 的金额列登记表里，拿到的是「分」定点值，这里显式还原成元
+    avgMap.set(r.code, units.fromAmountInt(BigInt(Math.round(Number(r.avg_amount) || 0))));
+  });
 
   const catMap = new Map();
   let outCost = 0, avgStock = 0;

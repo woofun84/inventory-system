@@ -244,9 +244,8 @@ function list(q = {}, opts = {}) {
   const ord = orderBy(q, AUDIT_SORT_MAP, 'FROM audit_logs', w, args, 'id DESC', 'id DESC');
   const baseSql = `SELECT * FROM audit_logs${w} ORDER BY ${ord.sql}`;
   const masked = rows => rows.map(r => maskRowDetail(r, !!opts.canViewPrice));
-  // 不传 pageSize 的兼容分支（当前只有内部调用可能用到）仍走全量；
-  // 列表/导出必须下推 LIMIT/OFFSET，不能先 SELECT 全表再在内存里切片。
-  if (!pg.paged) return masked(db.prepare(baseSql).all(args));
+  // 不传 pageSize 的兼容分支也必须设硬上限，避免一次请求把整张审计表读进内存
+  if (!pg.paged) return masked(db.prepare(`${baseSql} LIMIT 2000`).all(args));
   const rows = masked(db.prepare(`${baseSql} LIMIT ${pg.size} OFFSET ${pg.offset}`).all(args));
   // 审计没有金额合计 / KPI 分段，显式给 null 保持与其它分页接口响应字段一致。
   return listResponse(rows, total, pg.page, pg.size, null, null);

@@ -693,6 +693,9 @@ router.post('/api/inbound-docs', requireTypeAction('manage'), requirePriceEditFo
   }
   // 单号在事务内生成，避免多实例并发建单时撞号
   let docNo = body.doc_no ? String(body.doc_no).trim() : '';
+  if (docNo && !docno.isValidCustomDocNo(docNo)) {
+    return res.status(400).json({ error: '单号包含非法字符', code: 'INVALID_DOC_NO' });
+  }
   try {
     // 空草稿兜底：无任何有效明细，且单头无关键字段（供应商/来源/备注/原单）时拒绝建单
     const validLineCount = Array.isArray(body.lines) ? body.lines.filter(l => l && l.code).length : 0;
@@ -757,7 +760,12 @@ router.post('/api/inbound-docs', requireTypeAction('manage'), requirePriceEditFo
     });
     createdTx.immediate();
 
-    logInboundDoc(docNo, 'create', req.user?.name || req.user?.username, { key: 'audit_detail_ib_create' });
+    // 单据已提交：日志写入失败只记录，不能返回 400 让用户以为创建失败而重复建单
+    try {
+      logInboundDoc(docNo, 'create', req.user?.name || req.user?.username, { key: 'audit_detail_ib_create' });
+    } catch (e) {
+      console.error('[inbound] 记录创建日志失败:', e.message);
+    }
     res.json({ success: true, doc_no: docNo });
   } catch (e) {
     if (isBusy(e)) return res.status(409).json(busyBody());
@@ -832,6 +840,18 @@ router.get('/api/inbound-docs/:docNo', requireDocAction('view'), (req, res) => {
 
 // 保存入库单据明细行（草稿态可操作）
 // 整体替换：前端传完整明细行数组，后端先删旧行再插新行
+// 事务内二次确认单据仍为草稿：状态判断原本在事务外，并发确认后
+// 不能在无守卫的情况下把已过账明细删掉重插成草稿（否则流水会指向已删除的行）
+function assertDraftInTx(table, docNo) {
+  const cur = db.prepare(`SELECT status FROM ${table} WHERE doc_no=?`).get(docNo);
+  if (!cur || cur.status !== 'draft') {
+    const e = new Error('已过账/作废的单据不能修改明细');
+    e.code = 'DOC_NOT_DRAFT';
+    e.status = 409;
+    throw e;
+  }
+}
+
 router.put('/api/inbound-docs/:docNo/lines', requireDocEditOrCorrect, requirePriceEditForDoc, (req, res) => {
   const docNo = req.params.docNo;
   const doc = db.prepare("SELECT * FROM inbound_docs WHERE doc_no=?").get(docNo);
@@ -854,7 +874,8 @@ router.put('/api/inbound-docs/:docNo/lines', requireDocEditOrCorrect, requirePri
       const isReturn = isInboundReturnDoc(doc);
       const returnTier = isReturn ? normalizeReturnTier(doc.return_tier) : '';
       const tx = db.transaction(() => {
-        db.prepare("DELETE FROM inbound WHERE doc_no=?").run(docNo);
+        assertDraftInTx('inbound_docs', docNo);
+        db.prepare("DELETE FROM inbound WHERE doc_no=? AND status='draft'").run(docNo);
         const stmt = db.prepare(`INSERT INTO inbound (date, grn_no, doc_no, code, qty, price, supplier, handler, remarks,
             po_no, contract_no, txn_type, status, order_line_id, origin_line_id)
           VALUES (@date, @grn_no, @doc_no, @code, @qty, @price, @supplier, @handler, @remarks,
@@ -889,7 +910,7 @@ router.put('/api/inbound-docs/:docNo/lines', requireDocEditOrCorrect, requirePri
             { key: 'audit_detail_ib_save_over', params: { list: overReceiptLineParams(overReceipt) } });
         }
       });
-      tx();
+      tx.immediate();
       return res.json({ success: true, target_count: targets.length, over_receipt: overReceipt });
     } catch (e) {
       return res.status(e.status || 400).json({
@@ -926,8 +947,9 @@ router.put('/api/inbound-docs/:docNo/lines', requireDocEditOrCorrect, requirePri
     const pricePool = req.canViewPrice ? null : hiddenPricePool(docNo);
 
     const tx = db.transaction(() => {
-      // 先删旧行
-      db.prepare("DELETE FROM inbound WHERE doc_no=?").run(docNo);
+      // 先删旧行（状态守卫在事务内重读，避免并发确认后覆盖已过账行）
+      assertDraftInTx('inbound_docs', docNo);
+      db.prepare("DELETE FROM inbound WHERE doc_no=? AND status='draft'").run(docNo);
       // 再插新行
       const stmt = db.prepare(`INSERT INTO inbound (date, grn_no, doc_no, code, qty, price, supplier, handler, remarks, po_no, contract_no, txn_type, status, order_line_id, origin_line_id)
         VALUES (@date, @grn_no, @doc_no, @code, @qty, @price, @supplier, @handler, @remarks, @po_no, @contract_no, @txn_type, 'draft', @order_line_id, @origin_line_id)`);
@@ -977,10 +999,14 @@ router.put('/api/inbound-docs/:docNo/lines', requireDocEditOrCorrect, requirePri
       logInboundDoc(docNo, 'edit', req.user?.name || req.user?.username,
         { key: 'audit_detail_ib_save', params: { n: validLines.length } });
     });
-    tx();
+    tx.immediate();
     if (overReceipt.length) {
-      logInboundDoc(docNo, 'over-receipt', req.user?.name || req.user?.username,
-        { key: 'audit_detail_ib_save_over', params: { list: overReceiptLineParams(overReceipt) } });
+      try {
+        logInboundDoc(docNo, 'over-receipt', req.user?.name || req.user?.username,
+          { key: 'audit_detail_ib_save_over', params: { list: overReceiptLineParams(overReceipt) } });
+      } catch (e) {
+        console.error('[inbound] 记录超收日志失败:', e.message);
+      }
     }
     res.json({ success: true, over_receipt: overReceipt });
   } catch (e) {
@@ -1062,8 +1088,12 @@ router.post('/api/inbound-docs/:docNo/confirm', requireDocAction('post'), (req, 
     });
     tx.immediate();
     if (overReceipt.length) {
-      logInboundDoc(docNo, 'over-receipt', operator,
-        { key: 'audit_detail_ib_confirm_over', params: { list: overReceiptLineParams(overReceipt) } });
+      try {
+        logInboundDoc(docNo, 'over-receipt', operator,
+          { key: 'audit_detail_ib_confirm_over', params: { list: overReceiptLineParams(overReceipt) } });
+      } catch (e) {
+        console.error('[inbound] 记录超收日志失败:', e.message);
+      }
     }
     res.json({ success: true, line_count: lineCount, over_receipt: overReceipt });
   } catch (e) {
@@ -1143,6 +1173,14 @@ router.post('/api/inbound-docs/:docNo/correction', requireCorrectionStart, requi
 
   try {
     const tx = db.transaction(() => {
+      // 存在性检查放进写事务：并发请求会在锁内串行，第二笔能看到第一笔已插入的草稿
+      const dup = db.prepare("SELECT doc_no FROM inbound_docs WHERE corrects_doc_no=? AND status='draft'").get(orig.doc_no);
+      if (dup) {
+        const e = new Error(`该单已有未确认更正草稿 ${dup.doc_no}，请先确认或删除`);
+        e.code = 'CORRECTION_DRAFT_EXISTS';
+        e.status = 409;
+        throw e;
+      }
       docNo = docno.genRevisionDocNo(orig.doc_no);
       db.prepare(`INSERT INTO inbound_docs (doc_no, date, txn_type, supplier, handler, po_no, contract_no, status,
           remarks, created_by, corrects_doc_no, return_tier, origin_doc_no, return_ref_no, return_reason)

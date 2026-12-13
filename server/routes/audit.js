@@ -43,8 +43,16 @@ router.get('/api/audit-logs', requirePerm('audit', 'view'), (req, res) => {
 // 前端运行异常采样上报（无需登录；只收错误类型+消息，不收请求体/令牌）
 // 限流：同一 IP 每分钟最多 20 条，避免噪音与滥用。
 const clientErrorHits = new Map();
+const CLIENT_ERROR_HITS_MAX = 2000;
 function allowClientError(ip) {
   const now = Date.now();
+  // 键数量设上限：反代下 XFF 可控，每个请求换 IP 会无限撑大这个 Map
+  if (!clientErrorHits.has(ip) && clientErrorHits.size >= CLIENT_ERROR_HITS_MAX) {
+    for (const [k, v] of clientErrorHits) {
+      if (now - v.t > 60000) clientErrorHits.delete(k);
+    }
+    if (clientErrorHits.size >= CLIENT_ERROR_HITS_MAX) return false;
+  }
   const hit = clientErrorHits.get(ip);
   if (!hit || now - hit.t > 60000) { clientErrorHits.set(ip, { t: now, n: 1 }); return true; }
   if (hit.n >= 20) return false;

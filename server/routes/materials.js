@@ -681,7 +681,9 @@ router.put('/api/materials/:code', requirePerm('materials', 'edit'), requirePric
     }
     const conflict = sqliteConflictPayload(e, { ...m, code: newCode }, newCode);
     if (conflict) return res.status(conflict.status).json(conflict.body);
-    res.status(500).json({ code: 'MATERIAL_UPDATE_FAILED', error: `保存物料失败：${msg}`, error_en: `Failed to save material: ${msg}` });
+    // 驱动异常不回显原文（含表名/列名），只写服务端日志
+    console.error('[materials] 保存物料失败:', e.message);
+    res.status(500).json({ code: 'MATERIAL_UPDATE_FAILED', error: '保存物料失败', error_en: 'Failed to save material' });
   }
 });
 

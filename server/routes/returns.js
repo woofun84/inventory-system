@@ -155,7 +155,9 @@ router.get('/api/returns/docs', requirePerm('returns', 'view'), (req, res) => {
   const where = returnsWhere(req.query, subType);
   const base = `${RET_FROM}${where.filter.sql}`;
   if (!pg.paged) {
-    const rows = db.prepare(`SELECT * ${base} ORDER BY t.date DESC, t.created_at DESC`).all(...where.filter.params);
+    // 兼容旧调用点的全量分支设硬上限：该 SQL 内含两次全表 UNION 与相关子查询
+    const rows = db.prepare(`SELECT * ${base} ORDER BY t.date DESC, t.created_at DESC LIMIT 2000`)
+      .all(...where.filter.params);
     return res.json(rows.map(r => withDerived(req, r)));
   }
 

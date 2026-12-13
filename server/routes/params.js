@@ -66,7 +66,12 @@ router.post('/api/params/:type', requirePerm('settings', 'create'), (req, res) =
     req.auditTarget = '参数：' + PARAM_LABELS[type] + (String(name || '').trim() ? '-' + String(name).trim() : '');
     res.json({ success: true });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    // 唯一约束转成可读的 409，其余驱动异常不回显原文（含表名/列名）
+    if (/UNIQUE constraint failed/i.test(String(e.message || ''))) {
+      return res.status(409).json({ error: '该名称已存在', code: 'PARAM_DUPLICATE' });
+    }
+    console.error('[params] 新增参数失败:', e.message);
+    res.status(500).json({ error: '保存参数失败', code: 'PARAM_SAVE_FAILED' });
   }
 });
 

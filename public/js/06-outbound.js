@@ -1302,9 +1302,9 @@ Object.assign(App, {
     const backNo = isCorr ? this._obCorrection.original_doc_no : docNo;
     this.obEditShell({
       icon: 'edit',
-      title: isCorr ? this._obCorrection.original_doc_no : detail.doc_no,
+      title: this.docEsc(isCorr ? this._obCorrection.original_doc_no : detail.doc_no),
       desc: `${this.t(isCorr ? 'ibd_corr_title' : (this._obIsReturn ? 'obd_edit_title_return' : 'obd_edit_title'))} · ${this.obTypeLabel(detail.txn_type)}`,
-      backHtml: `<span class="action-link" onclick="App.backToOutboundDetail('${backNo}')">← ${this.t('obd_back_detail')}</span>`,
+      backHtml: `<span class="action-link" data-doc="${this.docEsc(backNo)}" onclick="App.backToOutboundDetail(this.dataset.doc)">← ${this.t('obd_back_detail')}</span>`,
       badge: this.obdStatusBadge(detail.status),
       showLines: true,
       linesTitleKey: isCorr ? 'ibd_corr_section_lines' : (this._obIsReturn ? 'obd_section_lines_return' : 'obd_tab_lines')
@@ -1513,7 +1513,7 @@ Object.assign(App, {
           // 更正草稿允许填 0（= 作废该行）；普通单据仍要求大于 0
           const minAttr = corrReturn ? 'min="0"' : 'min="0.01"';
           const qtyInput = `<div class="pu-qty-wrap"><input type="number" step="0.01" ${minAttr}${maxAttr} class="ob-edit-qty" data-idx="${i}" value="${l.qty || ''}" oninput="App.onOutEditQtyInput(${i}, this)" onpaste="App.qtyPaste(event)">${l.material_unit ? `<span class="pu-qty-unit">${this.docEsc(l.material_unit)}</span>` : ''}</div>`;
-          const remarksInput = `<input data-idx="${i}" value="${l.remarks || ''}" oninput="App._obEditLines[${i}].remarks=this.value">`;
+          const remarksInput = `<input data-idx="${i}" value="${this.docEsc(l.remarks || '')}" oninput="App._obEditLines[${i}].remarks=this.value">`;
           const delBtn = `<button type="button" class="pu-edit-del" onclick="App.removeOutboundEditRow(${i})">${this.t('in_remove_row')}</button>`;
           return `<tr>
             <td class="u-min-w-220">${codeCell}</td>
@@ -1531,7 +1531,7 @@ Object.assign(App, {
             <td class="text-right${qtyCls ? ' ' + qtyCls : ''}">${this.fmtQty(qty)}${l.material_unit ? ' ' + this.docEsc(l.material_unit) : ''}</td>
             <td class="pu-edit-amt${availCls ? ' ' + availCls : ''} u-fs-xs">${availText}</td>
             ${vp ? `<td class="pu-edit-amt">${refText}</td><td class="pu-edit-amt">${refAmountText}</td>` : ''}
-            <td>${l.remarks || ''}</td>
+            <td>${this.docEsc(l.remarks || '')}</td>
             <td></td>
           </tr>`;
         }
