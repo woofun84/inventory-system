@@ -11,8 +11,9 @@
  * 而不是指向一个巨大的合并文件。
  *
  * 用法：
- *   npm run build          # 生成 public/dist/
- *   USE_BUILD=1 npm start  # 服务端改用构建产物
+ *   npm run build                # 生成 public/dist/（默认不带 sourcemap）
+ *   BUILD_SOURCEMAP=1 npm run build  # 需要排查生产堆栈时再连 .map 一起产出
+ *   USE_BUILD=1 npm start        # 服务端改用构建产物
  */
 const fs = require('fs');
 const path = require('path');
@@ -27,6 +28,9 @@ const DIST = path.join(PUBLIC, 'dist');
 const INDEX = path.join(PUBLIC, 'index.html');
 
 const LAZY_I18N = '/js/00-i18n-en.js';
+// sourcemap 默认关闭：产物不含 *.map 与 sourceMappingURL，避免把 69 份源码结构暴露到浏览器。
+// 需要定位生产堆栈时用 BUILD_SOURCEMAP=1 重新构建（.map 只补传不参与线上引用）。
+const SOURCEMAP = process.env.BUILD_SOURCEMAP === '1';
 
 function hashOf(text) {
   return crypto.createHash('sha1').update(text).digest('hex').slice(0, 10);
@@ -41,7 +45,7 @@ function read(rel) {
   return fs.readFileSync(path.join(PUBLIC, rel), 'utf8');
 }
 
-// 单个文件压缩，同时拿到只指向该文件的 sourcemap
+// 单个文件压缩，同时拿到只指向该文件的 sourcemap（仅在 BUILD_SOURCEMAP=1 时生成）
 function compile(rel, loader) {
   const out = esbuild.transformSync(read(rel), {
     loader,
@@ -49,7 +53,7 @@ function compile(rel, loader) {
     target: 'es2019',
     legalComments: 'none',
     charset: 'utf8',
-    sourcemap: true,
+    sourcemap: SOURCEMAP,
     sourcefile: rel,
   });
   if (out.warnings && out.warnings.length) out.warnings.forEach(w => console.warn('[build] 警告：' + w.text));
@@ -124,7 +128,7 @@ function compileSource(rel, source, loader) {
     target: 'es2019',
     legalComments: 'none',
     charset: 'utf8',
-    sourcemap: true,
+    sourcemap: SOURCEMAP,
     sourcefile: rel,
   });
   if (out.warnings && out.warnings.length) out.warnings.forEach(w => console.warn('[build] 警告：' + w.text));
@@ -134,6 +138,10 @@ function compileSource(rel, source, loader) {
 function emit(kind, code, parts, ext) {
   const base = `${kind}.${hashOf(code)}`;
   const file = `${base}.${ext}`;
+  if (!SOURCEMAP) {
+    fs.writeFileSync(path.join(DIST, file), code);
+    return 'dist/' + file;
+  }
   const comment = ext === 'css'
     ? `\n/*# sourceMappingURL=${file}.map */\n`
     : `\n//# sourceMappingURL=${file}.map\n`;
@@ -188,7 +196,7 @@ function main() {
     ['i18n-en.js', enOne.code, read('js/00-i18n-en.js'), 1],
     ['icons.js', iconOne.code, read('js/00-icons.js'), 1],
   ];
-  console.log('[build] 产出（含 .map）：');
+  console.log(SOURCEMAP ? '[build] 产出（含 .map）：' : '[build] 产出（不含 sourcemap）：');
   for (const [name, code, src, count] of rows) {
     console.log(`  ${name.padEnd(12)} ${kb(Buffer.byteLength(src)).padStart(10)} → ${kb(Buffer.byteLength(code)).padStart(10)}` +
       `（gzip ${kb(gzipSize(code))}，合并 ${count} 个源文件）`);
