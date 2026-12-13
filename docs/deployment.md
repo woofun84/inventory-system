@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `9eb5119` | 修复宽屏（≥1600px）列表滚动时详情卡仍移出视口：`.pu-split:not(.q-ins-split)` 由 `flex:1 1 0` 改为 `flex:1 0 auto`，使分栏高度随内容增长，右侧 sticky 详情卡有可粘附高度；查询中心（`.q-ins-split`）布局不受影响。1025–1599px 的 fixed 抽屉规则保持不变 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.d1298093d4.css`、`/api/health` 200；线上 CSS 含 `pu-split:not(.q-ins-split){flex:1 0 auto}` 与抽屉 fixed 规则；实测 1536/1600/1920 下入库/出库/采购/退货/盘点滚动后卡片 top 均保持可见（60–178），查询中心 1600 布局不变；`npm run check`、`E2E 18/18` 通过 |
+| `358c438` | 退货退库列表点分页后右侧详情卡被误收起：退货分页条改用 `ns:'ret'`（按钮带 `data-ret="pg"`，走统一委托并在 `retBatchAction` 增加 `pg` 分支调用 `retPage`）；五个业务模块的「点卡外收起」判定白名单统一补 `.pu-pager`，顺带修复点每页条数、跳页输入框也会收起卡片的同类问题 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.56588b67ac.js`、`/api/health` 200，线上包内含 `pu-pager` 白名单；1920×1000 实测退货：打开详情→点页码按钮保持打开、点每页条数保持打开、点卡外正常收起；`npm run check` 通过、`E2E 18/18` 通过 |
