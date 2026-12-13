@@ -66,6 +66,8 @@ DEPLOY_PASS=服务器密码 bash tools/deploy.sh
 | `NO_RESTART=1` | 仅同步文件，不重启服务（纯文档 / 静态资源改动） |
 | `DEPLOY_HOST` / `DEPLOY_DIR` / `DEPLOY_HEALTH` | 覆盖默认主机、部署目录、健康检查地址 |
 
+线上环境、两种运行模式（源码直出 / 构建产物）、源码保护、回滚步骤与历次部署记录见 [部署与运维](docs/deployment.md)。
+
 ### 环境变量
 
 配置读取逻辑见 `server/config.js`，进程环境变量优先于 `.env` 文件。
@@ -209,6 +211,7 @@ warehouse_cn/
 - [业务说明](docs/business.md)：权限模型、各模块流程、单据状态机、作废与更正重开、查询中心
 - [成本核算规则](docs/costing.md)：定点数值、移动加权平均、成本依据、负库存、成本差异与重算
 - [安全设计](docs/security.md)：权限模型、价格脱敏、会话与登录保护、审计哈希链
+- [部署与运维](docs/deployment.md)：线上环境、源码/构建两种运行模式、源码保护、回滚步骤、部署记录
 
 ## 已知限制
 
