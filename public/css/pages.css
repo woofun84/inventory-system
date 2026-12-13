@@ -1325,6 +1325,10 @@ button.pu-kpi { cursor: pointer; }
 .comp-total-row td { font-weight: 700; border-top: 2px solid var(--border); }
 /* 编辑页底部操作条：与弹窗「取消在左、确认在右」同向，统一靠右；
    吸底常驻，长表单滚动时主按钮不会离开视口（列表页 pager 同款思路） */
+/* 吸底操作条：.page-body 自身有 16px 下内边距，sticky bottom:0 只能贴到内边距的上沿，
+   于是操作条与视口底边之间留出 16px 的缝，正在滚动的明细行会从缝里露出来（明细越多越明显）。
+   编辑 / 新建页把页面下内边距归零，底部呼吸空间交给操作条自身的 padding。 */
+.page-body:has(.pu-edit-actions) { padding-bottom: 0; }
 .pu-edit-actions {
   display: flex;
   gap: var(--space-2);
