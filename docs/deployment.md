@@ -141,14 +141,10 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 ## 7. 部署记录
 
+> 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
+
 ### 2026-12-13
 
-| # | 提交 | 内容 | 验证 |
-| --- | --- | --- | --- |
-| 1 | `349872e` | 移动端详情卡形态统一：首行「返回列表 + 翻页/放大/关闭」独占一行，标题（类型/单号/状态）独占第二行；查询中心四张卡补返回按钮；手机端展开态 meta 回两列；领用人卡补导出/打印底栏；单据明细补「搜索 + 已显示 x/共 y 条」 | 390×844 实测标题统一从 y=57 起、meta 2 列；12 行单据收起 5/12、搜索 1/1、展开 10 行 + 分页；`npm run check` 通过、E2E 18/18 |
-| 2 | `f058439` | `deploy.sh` 支持构建模式：识别 `~/.use-build` 后本地构建并补传 `public/dist` | 线上切 `USE_BUILD=1`，`index` 引用 `dist/app.8ac3614496.js`（736,815 B）200，`/api/health` 200，服务 `active`；随后跑一次部署验证补传链路 |
-| 3 | `a78814b` | 生产构建默认不产出 sourcemap（`BUILD_SOURCEMAP=1` 可临时开启） | dist 由 9 个文件 3.2 MB 降到 5 个文件 908 KB；服务器 `*.map` 数量 0，产物末尾无 `sourceMappingURL` |
-| 4 | `5809314` | 构建模式部署排除 `public/js`、`public/css`；nginx 对 `/js/`、`/css/` 返回 404 | 部署删除了 22 个源文件、同步 81 个；`/js/07-stock.js`、`/css/pages.css`、`/js/00-i18n.js`、`/css/base.css` 全部 404；`dist/*`、`/vendor/*`、`/`、`/login.html`、`/api/health` 均 200；真浏览器加载登录页 1 js + 1 css、控制台 0 报错 |
-| 5 | `968008a` | 修复编辑页吸底操作条下方漏出明细行：`.page-body` 的 16px 下内边距让 `sticky bottom:0` 停在它的上沿，滚动的明细行从缝里露出；含 `.pu-edit-actions` 的页面把下内边距归零 | 1013×549 实测操作条 bottom 由 560 变 549（= 视口高），距底 2/6/12px 处 `elementFromPoint` 均命中操作条；新 css 哈希 `app.2976c74b39.css` 已上线；check 通过、E2E 18/18 |
-| 6 | `42d203f` | 创建/保存单据校验失败改为定位到字段：新增 `failField`（标红 + 行内文案 + 滚动 + 聚焦闪烁 + toast）与 `flagBlock`（明细/勾选区闪烁定位）；`setFieldError` 自动补 `.form-error`；输入即清错 | 实测出库新建空表点创建：`ob_f_destination` 红框 + 行内「未填写内容，草稿未保存」+ 聚焦、y=180 在视口内；入库落 `ib_f_supplier`；盘点按类别未选时 `st-new-cat-list` 闪烁；输入后红框与文案自动清除；check 通过、E2E 18/18；新 js 哈希 `app.4822b256fd.js` |
-| 7 | `5f66366` | 代码审查整改：出入库明细与单号渲染转义、自定义单号字符集校验、首次登录改密服务端拦截、采购明细越权/改码绕过修复、明细保存与更正草稿事务守卫、可用量定点累加、逾期本地日期、边界数值返回 400、审计/台账/退货/采购来源/周转率查询加限 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.d2ae04054d.js`，`/api/health` 200；`/js/05-inbound.js`、`/css/pages.css` 均 404；`npm run check`、`smoke 13/13`、`E2E 18/18` 通过 |
+| 提交 | 内容 | 验证 |
+| --- | --- | --- |
+| `157bf49` | 统一被挤下线提示：`router`/`render` 统一渲染会话失效页，共享列表渲染器在 kicked 状态只显示统一文案（新增中英 `kicked_msg`），入/出库/采购/盘点列表失败分支改用 `listErrText`，刷新页面同样显示统一提示 | 部署 82 个文件、服务 `active`；`index` 引用 `dist/app.5750e339d7.js`、`/api/health` 200、`/js/05-inbound.js` 404，产物含 `kicked_msg`；实测采购列表、切模块、刷新三种场景文案一致；`npm run check`、`E2E 18/18` 通过 |
