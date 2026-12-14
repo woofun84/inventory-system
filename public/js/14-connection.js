@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 连接状态监视 & 登录会话保活
  *
  * 只解决两件「前端如何感知」的问题，不参与任何业务判断、不改权限矩阵：
@@ -180,8 +180,7 @@ Object.assign(App, {
     const lines = this.kickedDraftLines();
     const draftHtml = lines.length
       ? `<p class="kicked-note">${this.t('kicked_form_note')}</p>
-         <textarea class="kicked-draft" readonly rows="${Math.min(10, lines.length + 1)}"
-           onfocus="this.select()">${this.docEsc(lines.join('\n'))}</textarea>`
+         <textarea class="kicked-draft" readonly rows="${Math.min(10, lines.length + 1)}">${this.docEsc(lines.join('\n'))}</textarea>`
       : '';
     const el = document.createElement('div');
     el.className = 'modal-overlay kicked-overlay';
@@ -227,4 +226,9 @@ Object.assign(App, {
     location.href = '/login.html?reason=' + encodeURIComponent(reason)
       + (hash ? '&next=' + encodeURIComponent(hash) : '');
   },
+});
+
+// ========== P3-1: 被踢下线草稿 textarea 聚焦全选 — focusin 委托 ==========
+document.addEventListener('focusin', e => {
+  if (e.target && e.target.classList && e.target.classList.contains('kicked-draft')) e.target.select();
 });

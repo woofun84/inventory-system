@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 应用主体 —— 状态、生命周期、主题语言、路由、API 封装、权限判定
  * 说明：App 是全局单例，各业务模块通过 Object.assign(App, {...}) 挂载方法，
  *      因此本文件必须最先加载。
@@ -788,17 +788,17 @@ const App = {
     const body = `<div class="form-grid" style="max-width:400px;margin:0 auto">
       <div class="form-group u-full">
         <label>${this.t('old_password')} *</label>
-        <input id="cp_old" type="password" oninput="App.clearFieldError('cp_old')">
+        <input id="cp_old" type="password">
         <div class="form-error" id="cp_old_error"></div>
       </div>
       <div class="form-group u-full">
         <label>${this.t('new_password')} * <span class="u-muted-xxs">(${this.t('pwd_min_len')})</span></label>
-        <input id="cp_new" type="password" oninput="App.clearFieldError('cp_new')">
+        <input id="cp_new" type="password">
         <div class="form-error" id="cp_new_error"></div>
       </div>
       <div class="form-group u-full">
         <label>${this.t('confirm_password')} *</label>
-        <input id="cp_confirm" type="password" oninput="App.clearFieldError('cp_confirm')">
+        <input id="cp_confirm" type="password">
         <div class="form-error" id="cp_confirm_error"></div>
       </div>
     </div>`;
@@ -1599,3 +1599,9 @@ const App = {
 // （顶层 const 本身就在全局词法环境可见，onclick="App.xxx()" 无需此行）
 window.App = App;
 
+
+// ========== P3-1: 修改密码表单内联事件迁移 — 全局委托 ==========
+document.addEventListener('input', e => {
+  const id = e.target.id;
+  if (id === 'cp_old' || id === 'cp_new' || id === 'cp_confirm') { App.clearFieldError(id); }
+});
