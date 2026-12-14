@@ -105,10 +105,19 @@ Object.assign(App, {
   // ===== query-center 事件委托（单入口：#q-root 下所有 handler 走 data-q-act 分发） =====
   // 为什么：07-stock.js 曾有 67 处 inline onclick/onchange/...，重复绑定 CSP 风险 + 每行渲染都要拼字符串
   // 统一换成 data-q-act="methodName" + 静态参数 data-q-p1/p2/p3；delegate 再根据 handler 签名补齐 checked/value/dataset/event/element
+  //
+  // ⚠️ SPA 页面切换时 #q-root 会被销毁重建——闭包缓存 root 引用 + _qDelegBound 守卫
+  //    会导致新 root 节点没有监听器。守卫改为检查 root 是否是"同一个 DOM 节点"，
+  //    每次 showQueryCenter 重建 root 后自动重新绑定。
   qDelegInit() {
     const root = document.getElementById('q-root');
-    if (!root || this._qDelegBound) return;
+    if (!root) return;
+    // 同一个 root 节点已绑过就跳；DOM 被销毁重建后 root !== _qDelegRoot，重新绑
+    if (this._qDelegBound && this._qDelegRoot === root) return;
+    // 同一页面内（root 未变）重复调用时不要累积绑定：先清旧绑（_qDelegBound 但 root 相同已在上一行 return）
+    // 切页后旧 root 被销毁会自动解绑，新 root 直接绑即可
     this._qDelegBound = true;
+    this._qDelegRoot = root;
     const bind = (kind) => root.addEventListener(kind, (ev) => this._qDelegDispatch(kind, ev), false);
     bind('click'); bind('change'); bind('input'); bind('keydown'); bind('focus'); bind('blur');
   },
