@@ -14,10 +14,10 @@ Object.assign(App, {
     // 筛选栏与查询中心同一套结构与口径（类别 / 状态 / 库存状态）
     const toolbar = `<div class="pu-toolbar">
       <div class="pu-filter-inner" id="materials-filters">
-        <div class="pu-search">${this.icon('search')}<input id="mat_filter" value="${this.matEsc(f.keyword)}" placeholder="${this.t('quick_filter_ph')}" oninput="App.onMaterialsFilter()"></div>
-        <div class="pu-daterange"><label>${this.t('mat_category')}</label><select id="mat_category_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option>${catOpts}</select></div>
-        <div class="pu-daterange"><label>${this.t('mat_status')}</label><select id="mat_status_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="active"${f.status === 'active' ? ' selected' : ''}>${this.t('mat_in_use')}</option><option value="停用"${f.status === '停用' ? ' selected' : ''}>${this.t('mat_stopped')}</option></select></div>
-        <div class="pu-daterange"><label>${this.t('stock_status')}</label><select id="mat_stock_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="正常"${f.stock === '正常' ? ' selected' : ''}>${this.t('st_normal')}</option><option value="补货"${f.stock === '补货' ? ' selected' : ''}>${this.t('st_restock')}</option><option value="缺货"${f.stock === '缺货' ? ' selected' : ''}>${this.t('st_out')}</option></select></div>
+        <div class="pu-search">${this.icon('search')}<input id="mat_filter" value="${this.matEsc(f.keyword)}" placeholder="${this.t('quick_filter_ph')}"></div>
+        <div class="pu-daterange"><label>${this.t('mat_category')}</label><select id="mat_category_filter"><option value="">${this.t('stock_all')}</option>${catOpts}</select></div>
+        <div class="pu-daterange"><label>${this.t('mat_status')}</label><select id="mat_status_filter"><option value="">${this.t('stock_all')}</option><option value="active"${f.status === 'active' ? ' selected' : ''}>${this.t('mat_in_use')}</option><option value="停用"${f.status === '停用' ? ' selected' : ''}>${this.t('mat_stopped')}</option></select></div>
+        <div class="pu-daterange"><label>${this.t('stock_status')}</label><select id="mat_stock_filter"><option value="">${this.t('stock_all')}</option><option value="正常"${f.stock === '正常' ? ' selected' : ''}>${this.t('st_normal')}</option><option value="补货"${f.stock === '补货' ? ' selected' : ''}>${this.t('st_restock')}</option><option value="缺货"${f.stock === '缺货' ? ' selected' : ''}>${this.t('st_out')}</option></select></div>
         <span class="pu-filter-actions">
           <button type="button" class="btn btn-outline btn-sm" data-act="clearMaterialsFilter" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
         </span>
@@ -159,11 +159,11 @@ Object.assign(App, {
       previewUrl: '',
     };
     this.showModal(`<h3>${code ? this.t('mat_edit') : this.t('mat_add')}</h3>`, `<div class="form-grid">
-      <div class="form-group"><label>${this.t('mat_code')} ${code ? '' : '(' + this.t('mat_code_auto') + ')'}</label><input id="m_code" value="${this.docEsc(m.code)}" ${code ? '' : 'readonly placeholder="' + this.t('mat_code_hint') + '"'} oninput="App.onMaterialCodeInput(this.value)"><div class="form-error" id="m_code_error"></div></div>
-      <div class="form-group"><label>${this.t('mat_name')} *</label><input id="m_name" value="${this.docEsc(m.name)}" oninput="App.clearFieldError('m_name')"><div class="form-error" id="m_name_error"></div></div>
+      <div class="form-group"><label>${this.t('mat_code')} ${code ? '' : '(' + this.t('mat_code_auto') + ')'}</label><input id="m_code" value="${this.docEsc(m.code)}" ${code ? '' : 'readonly placeholder="' + this.t('mat_code_hint') + '"'}><div class="form-error" id="m_code_error"></div></div>
+      <div class="form-group"><label>${this.t('mat_name')} *</label><input id="m_name" value="${this.docEsc(m.name)}"><div class="form-error" id="m_name_error"></div></div>
       <div class="form-group"><label>${this.t('mat_spec')}</label><input id="m_spec" value="${this.docEsc(m.spec || '')}"></div>
-      <div class="form-group"><label>${this.t('mat_category')} *</label><select id="m_category" onchange="App.onMaterialCategoryChange()"><option value="">${this.t('please_select')}</option>${sel(cats, m.category)}</select><div class="form-error" id="m_category_error"></div></div>
-      <div class="form-group"><label>${this.t('mat_unit')} *</label><select id="m_unit" onchange="App.clearFieldError('m_unit')"><option value="">${this.t('please_select')}</option>${sel(units, m.unit)}</select><div class="form-error" id="m_unit_error"></div></div>
+      <div class="form-group"><label>${this.t('mat_category')} *</label><select id="m_category"><option value="">${this.t('please_select')}</option>${sel(cats, m.category)}</select><div class="form-error" id="m_category_error"></div></div>
+      <div class="form-group"><label>${this.t('mat_unit')} *</label><select id="m_unit"><option value="">${this.t('please_select')}</option>${sel(units, m.unit)}</select><div class="form-error" id="m_unit_error"></div></div>
       <div class="form-group"><label>${this.t('mat_opening_qty')}</label><input id="m_opening_qty" type="number" step="0.01" value="${this.docEsc(m.opening_qty)}" ${openingLocked ? 'disabled' : ''}></div>
       ${showPrice ? `<div class="form-group"><label>${this.t('mat_opening_price')}</label><input id="m_opening_price" type="number" step="0.01" value="${this.docEsc(m.opening_price)}" ${openingLocked ? 'disabled' : ''}></div>` : ''}
       ${openingTip}
@@ -388,15 +388,15 @@ Object.assign(App, {
       <th>${this.t('mat_opening_qty')}</th>${ep ? `<th>${this.t('mat_opening_price')}</th>` : ''}
       <th>${this.t('mat_min_stock')}</th><th></th><th></th></tr>`;
     const rows = st.rows.map((r, i) => `<tr id="mat-batch-row-${i}">
-      <td class="u-min-w-90"><input data-field="code" value="${this.matEsc(r.code)}" placeholder="${this.t('mat_code_auto')}" oninput="App.matBatchSet(${i},'code',this.value,this)"></td>
+      <td class="u-min-w-90"><input data-mat-batch data-idx="${i}" data-field="code" value="${this.matEsc(r.code)}" placeholder="${this.t('mat_code_auto')}"></td>
       <td class="u-min-w-110">${this.matComboHtml(i, 'category', r.category, cats)}</td>
-      <td class="u-min-w-140"><input data-field="name" value="${this.matEsc(r.name)}" oninput="App.matBatchSet(${i},'name',this.value,this)"></td>
-      <td class="u-min-w-110"><input data-field="spec" value="${this.matEsc(r.spec)}" oninput="App.matBatchSet(${i},'spec',this.value,this)"></td>
-      <td class="u-min-w-90"><input data-field="brand" value="${this.matEsc(r.brand)}" oninput="App.matBatchSet(${i},'brand',this.value,this)"></td>
+      <td class="u-min-w-140"><input data-mat-batch data-idx="${i}" data-field="name" value="${this.matEsc(r.name)}"></td>
+      <td class="u-min-w-110"><input data-mat-batch data-idx="${i}" data-field="spec" value="${this.matEsc(r.spec)}"></td>
+      <td class="u-min-w-90"><input data-mat-batch data-idx="${i}" data-field="brand" value="${this.matEsc(r.brand)}"></td>
       <td class="u-min-w-90">${this.matComboHtml(i, 'unit', r.unit, unitList)}</td>
-      <td class="u-min-w-90"><input data-field="opening_qty" type="${numType(r.opening_qty)}" step="0.01" value="${this.matEsc(r.opening_qty)}" oninput="App.matBatchSet(${i},'opening_qty',this.value,this)"></td>
-      ${ep ? `<td class="u-min-w-90"><input data-field="opening_price" type="${numType(r.opening_price)}" step="0.01" value="${this.matEsc(r.opening_price)}" oninput="App.matBatchSet(${i},'opening_price',this.value,this)"></td>` : ''}
-      <td class="u-min-w-90"><input data-field="min_stock" type="${numType(r.min_stock)}" step="0.01" value="${this.matEsc(r.min_stock)}" oninput="App.matBatchSet(${i},'min_stock',this.value,this)"></td>
+      <td class="u-min-w-90"><input data-mat-batch data-idx="${i}" data-field="opening_qty" type="${numType(r.opening_qty)}" step="0.01" value="${this.matEsc(r.opening_qty)}"></td>
+      ${ep ? `<td class="u-min-w-90"><input data-mat-batch data-idx="${i}" data-field="opening_price" type="${numType(r.opening_price)}" step="0.01" value="${this.matEsc(r.opening_price)}"></td>` : ''}
+      <td class="u-min-w-90"><input data-mat-batch data-idx="${i}" data-field="min_stock" type="${numType(r.min_stock)}" step="0.01" value="${this.matEsc(r.min_stock)}"></td>
       <td class="text-center"><button type="button" class="pu-edit-del" data-act="matBatchRemoveRow" data-row="${i}">${this.t('in_remove_row')}</button></td>
       <td id="mat-batch-err-${i}" class="u-danger-xs" style="min-width:150px;max-width:260px"></td>
     </tr>`).join('');
@@ -1180,3 +1180,33 @@ document.addEventListener('scroll', e => {
   if (e.target.closest && e.target.closest('#mat-combo-menu')) return;
   App.matComboClose();
 }, true);
+
+// ========== P3-1: 物料模块内联事件迁移 — 全局委托 ==========
+// 筛选层 / 表单层 / 批量导入的 oninput/onchange 已从模板移除，统一委托到此。
+// file input、matCombo（自动补全组件交互链）因特殊性保留内联，见注释说明。
+document.addEventListener('input', e => {
+  const t = e.target;
+  // 批量导入表格
+  if (t.matches && t.matches('[data-mat-batch]')) {
+    const idx = Number(t.dataset.idx);
+    const field = t.dataset.field;
+    if (!isNaN(idx) && field) App.matBatchSet(idx, field, t.value, t);
+    return;
+  }
+  // 筛选层（防抖由 onMaterialsFilter 内部处理）
+  if (t.id === 'mat_filter') { App.onMaterialsFilter(); return; }
+  // 物料编辑表单 modal
+  if (t.id === 'm_code') { App.onMaterialCodeInput(t.value); return; }
+  if (t.id === 'm_name') { App.clearFieldError('m_name'); return; }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  // 筛选层下拉
+  if (t.id === 'mat_category_filter' || t.id === 'mat_status_filter' || t.id === 'mat_stock_filter') {
+    App.onMaterialsFilter(); return;
+  }
+  // 物料编辑表单 modal
+  if (t.id === 'm_category') { App.onMaterialCategoryChange(); return; }
+  if (t.id === 'm_unit') { App.clearFieldError('m_unit'); return; }
+});
