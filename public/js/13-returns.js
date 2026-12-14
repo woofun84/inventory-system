@@ -1099,7 +1099,7 @@ Object.assign(App, {
     </div>`;
     if (!lines.length) {
       html += d && d.status === 'draft'
-        ? `<div class="ib-empty-draft"><b>${this.t('ret_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('ret_empty_draft_desc')}</div>${this.can('returns', 'manage') ? `<button class="btn btn-primary btn-sm" data-ret="${d.ledger === 'inbound' ? 'edit-in' : 'edit-out'}" data-id="${this.docEsc(d.doc_no)}">${this.t('ret_empty_draft_add')}</button>` : ''}</div>`
+        ? `<div class="ib-empty-draft"><b>${this.t('ret_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('ret_empty_draft_desc')}</div>${this.can('returns', 'manage') ? `<button class="btn btn-primary btn-sm" data-ret="${d.ledger === 'inbound' ? 'edit-in' : 'edit-out'}" data-id="${this.docEsc(d.doc_no)}">${this.t('ret_empty_draft_add')}</button>` : ''}</div>`
         : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       box.innerHTML = html; return;
     }

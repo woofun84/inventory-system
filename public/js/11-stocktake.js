@@ -514,7 +514,7 @@ Object.assign(App, {
     </div>`;
     if (!lines.length) {
       html += d && d.status === 'draft'
-        ? `<div class="ib-empty-draft"><b>${this.t('st_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('st_empty_draft_desc')}</div>${this.can('stocktake', 'manage') ? `<button class="btn btn-primary btn-sm" data-st="e-doc">${this.t('st_empty_draft_add')}</button>` : ''}</div>`
+        ? `<div class="ib-empty-draft"><b>${this.t('st_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('st_empty_draft_desc')}</div>${this.can('stocktake', 'manage') ? `<button class="btn btn-primary btn-sm" data-st="e-doc">${this.t('st_empty_draft_add')}</button>` : ''}</div>`
         : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       box.innerHTML = html; return;
     }

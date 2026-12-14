@@ -1519,7 +1519,7 @@ Object.assign(App, {
         ${this.t('pu_no_lines')}
         ${this._obCorrection ? `<div class="u-warning-mt-2">${this.t('ibd_corr_void_only_hint')}</div>` : ''}
         <div class="u-mt-10">${isDraft ? `<button class="btn btn-primary btn-sm" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>` : ''}</div>
-      `, { pad: 26 });
+      `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) => {
         const isLinked = !!(this._obIsReturn && l.origin_line_id);

@@ -20,6 +20,10 @@
         --bp-toolbar   1100px    工具栏按钮折行；components.css 两处 pu-chips 栅格
         1599px / 1600px band     详情卡三档中的中/大分界（见下方 doc-split）
 
+      登录页专用（游离档，只在 login.html 内联样式使用）
+        --bp-login     900px     登录页「左品牌 / 右表单」分栏 → 单卡的分界
+                                 （min-width:901px 收窄卡片标题；max-width:900px 隐藏品牌栏）
+
    3) 详情卡三档 split（铁律 4 的实现，pages.css 942–1007）
         ≤1024px      全屏抽屉   width:min(92vw,480px) + 遮罩
         1025–1599px  覆盖抽屉   --elev-3 阴影 + 点击外部收起
@@ -50,4 +54,7 @@
   --bp-board-band-a: 1200px;         /* 看板 grid 折行（max-width） */
   --bp-board-band-b-min: 1201px;     /* 看板 band 下限（min-width） */
   --bp-board-band-b-max: 1440px;     /* 看板 band 上限（max-width） */
+
+  /* —— 登录页专用游离档（login.html 内联 <style>） —— */
+  --bp-login: 900px;                 /* 登录页分栏 → 单卡分界 */
 }

@@ -702,7 +702,7 @@ Object.assign(App, {
     </div>`;
     if (!lines.length) {
       html += d && d.status === 'draft'
-        ? `<div class="ib-empty-draft"><b>${this.t('pu_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('pu_empty_draft_desc')}</div>${this.can('purchase', 'manage') ? `<button class="btn btn-primary btn-sm" data-pu="e-entity">${this.t('pu_empty_draft_add')}</button>` : ''}</div>`
+        ? `<div class="ib-empty-draft"><b>${this.t('pu_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('pu_empty_draft_desc')}</div>${this.can('purchase', 'manage') ? `<button class="btn btn-primary btn-sm" data-pu="e-entity">${this.t('pu_empty_draft_add')}</button>` : ''}</div>`
         : `<div class="pu-empty">${isPo ? this.t('pu_add_first_line') : this.t('pu_no_lines')}</div>`;
       body.innerHTML = html; return;
     }
@@ -1119,7 +1119,7 @@ Object.assign(App, {
     // 履历单价：有履历看首行是否带 price，无履历看行本身是否带 order_price
     const vp = (d.history || []).length > 0 ? this.hasField(d.history[0], 'price') : this.hasField(d.line || {}, 'order_price');
     const l = d.line || {}, sm = d.summary || {};
-    const head = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px">
+    const head = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px">
       <div class="pu-kpi"><small>${this.t('pu_order_qty')}</small><strong>${this.fmtQty(sm.order_qty)}</strong></div>
       <div class="pu-kpi"><small>${this.t('pu_received_qty')}</small><strong>${this.fmtQty(sm.received_qty)}</strong></div>
       <div class="pu-kpi"><small>${this.t('pu_unreceived_qty')}</small><strong>${this.fmtQty(sm.unreceived_qty)}</strong></div>
@@ -1355,7 +1355,7 @@ Object.assign(App, {
       tbody = this.emptyRow(colCount, `
         ${this.t('pu_no_lines')}
         ${canEdit ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
-      `, { pad: 26 });
+      `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) => {
         const recv = Number(l.received_qty || 0);

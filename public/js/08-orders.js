@@ -582,8 +582,10 @@ Object.assign(App, {
       if (isReset) body.password = password;
       const data = await this.api('/api/settings/data/' + (isReset ? 'reset' : 'clear-business'), 'POST', body);
       if (isReset) {
-        // 当前登录用户已不存在：登录页展示默认账号后强制登出
-        localStorage.setItem('login_notice', JSON.stringify({ username: data.username, password: data.password }));
+        // 当前登录用户已不存在：登录页展示默认账号后强制登出。
+        // 存 sessionStorage 而非 localStorage：提示只对当前会话的登录页有意义，
+        // 避免明文密码在用户迟迟不回登录页时长期滞留浏览器存储
+        sessionStorage.setItem('login_notice', JSON.stringify({ username: data.username, password: data.password }));
         this.showModal(`<h3>${this.t('set_reset_done_title')}</h3>`,
           `<p class="set-note">${this.t('set_reset_done_msg', { username: this.docEsc(data.username), password: this.docEsc(data.password) })}</p>
            <p class="set-note u-m-0">${this.t('set_backup_file', { name: this.docEsc(data.backupFile || '') })}</p>`,

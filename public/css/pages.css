@@ -1207,6 +1207,8 @@ button.pu-kpi { cursor: pointer; }
 .pu-insp-body > .ui-note { margin: 0 var(--space-4) var(--space-2_5); }
 .ib-empty-draft,
 .info-banner { padding: var(--space-6); text-align: center; background: var(--info-bg); border: 1px dashed var(--border); border-radius: 9px; margin: var(--space-3) 0; }
+/* 空草稿大卡片内的描述文案：四个单据模块共用，替代原先重复 4 处的内联 margin */
+.ib-empty-draft-desc { margin: var(--space-1_5) 0 var(--space-3); }
 .ib-over-hint-tip { margin-top: 4px; color: var(--warning-fg); font-weight: 600; }
 /* 入库超量：与校验错误统一为「黄底 + 橙描边」。
    原先用红色 !important，但旁边的 .ib-over-hint-tip 文案是 --warning-fg（橙），

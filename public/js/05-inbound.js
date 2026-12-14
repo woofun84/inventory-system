@@ -1331,7 +1331,7 @@ Object.assign(App, {
     </div>`;
     if (!lines.length) {
       html += d && d.status === 'draft'
-        ? `<div class="ib-empty-draft"><b>${this.t('ibd_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('ibd_empty_draft_desc')}</div>${this.can('inbound', 'manage') ? `<button class="btn btn-primary btn-sm" data-ib="e-doc">${this.t('ibd_empty_draft_add')}</button>` : ''}</div>`
+        ? `<div class="ib-empty-draft"><b>${this.t('ibd_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('ibd_empty_draft_desc')}</div>${this.can('inbound', 'manage') ? `<button class="btn btn-primary btn-sm" data-ib="e-doc">${this.t('ibd_empty_draft_add')}</button>` : ''}</div>`
         : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       box.innerHTML = html; return;
     }
@@ -2146,7 +2146,7 @@ Object.assign(App, {
         ${this.t('pu_no_lines')}
         ${isCorr ? `<div class="u-warning-mt-2">${this.t('ibd_corr_void_only_hint')}</div>` : ''}
         ${isDraft && !linked ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button></div>` : ''}
-      `, { pad: 26 });
+      `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) =>
         this.ibEditRowHtml(l, i, ctx, this.ibEditRowRefs(l, ctx))).join('');

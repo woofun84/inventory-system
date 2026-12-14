@@ -1136,7 +1136,7 @@ Object.assign(App, {
         const rows = e.details.blockers.map(b =>
           `<li>${this.matEsc(en ? (b.label_en || b.label) : b.label)}：${b.count}${b.samples && b.samples.length ? `（${b.samples.map(s => this.matEsc(s)).join('、')}）` : ''}</li>`).join('');
         this.showModal(`<h3>${this.t('mat_delete_blocked_title')}</h3>`,
-          `<div class="u-lh-base"><p>${this.matEsc(e.message)}</p><ul style="margin:8px 0 0 18px">${rows}</ul></div>`,
+          `<div class="u-lh-base"><p>${this.matEsc(e.message)}</p><ul style="margin:8px 0 0 16px">${rows}</ul></div>`,
           this.t('confirm'), () => this.closeModal());
       }
     });

@@ -12,6 +12,8 @@
   /* 桌面：左品牌 / 右表单分栏；窄屏回落单卡（品牌栏信息在卡片内已有重复项，直接隐藏） */
   body { margin: 0; background: var(--bg); min-height: 100vh; overflow: auto; }
   .login-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 520px); min-height: 100vh; }
+  /* check-tokens-off 独立品牌视觉区：恒深色装饰面板，不参与亮/暗主题反转，
+     按 docPrintCss 先例登记为例外（字号/间距/颜色不走应用令牌档位） */
   .login-brand {
     position: relative; overflow: hidden;
     display: flex; flex-direction: column; justify-content: center;
@@ -35,14 +37,15 @@
   .login-points li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: #c8d6e5; line-height: 1.55; }
   .login-points b { display: block; color: #fff; font-weight: 600; margin-bottom: 2px; }
   .login-points .dot { flex: 0 0 auto; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: #4da3ff; }
-  .login-main { display: flex; align-items: center; justify-content: center; padding: 32px 24px; }
-  .login-wrap { width: 380px; max-width: 100%; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 40px rgba(15,23,42,.08); padding: 40px 32px; margin: 0; position: relative; }
+  /* check-tokens-on */
+  .login-main { display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
+  .login-wrap { width: 380px; max-width: 100%; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--elev-3); padding: var(--space-6); margin: 0; position: relative; }
   /* 登录页偏好按钮：与主应用右上角工具栏同款，定义已迁入 components.css（login.html 已加载） */
   .login-tools { position: absolute; top: 12px; right: 12px; }
   .login-logo { text-align: center; margin-bottom: 10px; }
   .login-logo svg { width: 44px; height: 44px; color: var(--primary); stroke-width: 1.8; }
   .login-title { text-align: center; font-size: 20px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
-  .login-sub { text-align: center; font-size: 12px; color: var(--text-muted); letter-spacing: .08em; margin-bottom: 28px; }
+  .login-sub { text-align: center; font-size: 12px; color: var(--text-muted); letter-spacing: .08em; margin-bottom: var(--space-6); }
   .login-form .form-group { margin-bottom: 16px; }
   .login-form label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
   .login-form input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; background: var(--card-bg); color: var(--text); box-sizing: border-box; }
@@ -50,7 +53,8 @@
   .login-form input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
   /* 密码显隐：按钮压在输入框内右侧，不改变输入框高度 */
   .login-pass { position: relative; }
-  .login-pass input { padding-right: 42px; }
+  /* 右内边距 = 显隐按钮宽 32px + 与文字的间距，功能性净空，非节奏间距 */
+  .login-pass input { padding-right: calc(32px + var(--space-2)); }
   .login-pass-toggle {
     position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
     display: inline-flex; align-items: center; justify-content: center;
@@ -59,13 +63,13 @@
   }
   .login-pass-toggle:hover { background: var(--bg-muted); color: var(--text); }
   .login-pass-toggle .icon { width: 17px; height: 17px; }
-  .login-btn { width: 100%; padding: 11px; font-size: 15px; margin-top: 8px; }
+  .login-btn { width: 100%; padding: var(--space-3); font-size: var(--fs-lg); margin-top: 8px; }
   .login-error { color: var(--danger); font-size: 13px; text-align: center; min-height: 18px; margin-top: 12px; }
   .login-hint { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
-  .login-notice { display: none; margin-bottom: 16px; padding: 10px 12px; border-radius: 8px; background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); font-size: 13px; line-height: 1.6; text-align: center; }
+  .login-notice { display: none; margin-bottom: 16px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); font-size: 13px; line-height: 1.6; text-align: center; }
   @media (min-width: 901px) {
     /* 分栏形态下品牌区已承担品名与副标题，卡片内收敛为表单标题，避免两处大字互相竞争 */
-    .login-title { font-size: 18px; }
+    .login-title { font-size: var(--fs-lg); }
     .login-sub { display: none; }
   }
   @media (max-width: 900px) {
@@ -76,7 +80,7 @@
     .login-main { padding: 16px; }
     .login-wrap { width: auto; padding: 24px 20px; }
     .login-logo svg { width: 36px; height: 36px; }
-    .login-title { font-size: 18px; }
+    .login-title { font-size: var(--fs-lg); }
   }
 </style>
 </head>
@@ -140,11 +144,11 @@
   var reason = qs.get('reason') || '';
   var next = qs.get('next') || '';
   if (!/^#[a-z]+(\?[^#\s]*)?$/.test(next)) next = ''; // 只接受站内页面 hash（可带查询参数），杜绝开放跳转
-  var noticeRaw = localStorage.getItem('login_notice');
+  var noticeRaw = sessionStorage.getItem('login_notice');
   var loginNotice = null;
   if (noticeRaw && reason !== 'kicked') {
     try { loginNotice = JSON.parse(noticeRaw); } catch (e) { /* 提示数据损坏时忽略 */ }
-    localStorage.removeItem('login_notice');
+    sessionStorage.removeItem('login_notice');
   }
 
   function renderNotices() {

@@ -386,6 +386,14 @@ tbody tr:last-child td { border-bottom: none; }
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--space-3);
 }
+/* 用户权限矩阵（09-admin.js renderPermMatrix）：密集多选清单。
+   样式统一收敛在这里，模板内不再写内联 style */
+.perm-matrix { border: 1px solid var(--border); border-radius: var(--radius-sm); max-height: 250px; overflow: auto; }
+.perm-row { display: flex; align-items: flex-start; gap: var(--space-1_5); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
+.perm-row-name { min-width: 84px; font-size: var(--fs-xs); color: var(--text-muted); padding-top: 2px; }
+.perm-acts { flex: 1; display: flex; flex-wrap: wrap; row-gap: var(--space-1); }
+.perm-act { margin-right: var(--space-3); font-size: var(--fs-xs); }
+.perm-hint { color: var(--text-muted); }
 .form-group { display: flex; flex-direction: column; gap: var(--space-1); }
 .form-group label {
   font-size: var(--fs-xs);
