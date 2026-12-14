@@ -319,7 +319,8 @@
         `<dt>${escHtml(this.auditFieldLabel(k))}</dt><dd>${this.auditValueHtml(obj[k])}</dd>`).join('')}</dl>`;
     },
 
-    showAuditDetail(id) {
+    showAuditDetail(idOrEl) {
+      const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
       const rows = (this._auditData && this._auditData.rows) || [];
       const r = rows.find(x => String(x.id) === String(id));
       if (!r) return;

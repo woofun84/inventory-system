@@ -45,7 +45,7 @@ Object.assign(App, {
         : `<span class="u-muted">${this.t('user_normal')}</span>`;
       const unlock = (u.lock_remain > 0 && this.can('users', 'edit'))
         ? `<span class="action-link" data-act="unlockUser" data-id="${u.id}">${this.t('user_unlock')}</span>` : '';
-      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td>${this.roleLabel(u.role)}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', `App.editUser(${u.id})`, `App.deleteUser(${u.id})`)}</td></tr>`;
+      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td>${this.roleLabel(u.role)}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', 'editUser', 'id', u.id, 'deleteUser', 'id', u.id)}</td></tr>`;
     }).join(''); }
     document.getElementById('users-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('users-pager').innerHTML = this.renderPager(tid, sorted.length);
@@ -57,7 +57,8 @@ Object.assign(App, {
     this.renderUsersTable();
   },
 
-  async editUser(id) {
+  async editUser(idOrEl) {
+    const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
     if (!this.can('users', 'edit')) { this.toast(this.t('no_perm_msg'), 'error'); return; }
     let u = { username: '', name: '', role: 'operator', status: 'active', grants: null };
     if (id) { u = this._usersData.find(d => d.id === id) || u; }
@@ -167,7 +168,8 @@ Object.assign(App, {
     });
   },
 
-  deleteUser(id) {
+  deleteUser(idOrEl) {
+    const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
     if (!this.can('users', 'delete')) { this.toast(this.t('no_perm_msg'), 'error'); return; }
     if (Number(id) === Number(this.user.id)) { this.toast(this.t('user_self_delete_blocked'), 'error'); return; }
     this.confirmDialog(this.t('cf_delete_user'), this.t('cf_delete_user_msg'), async () => {

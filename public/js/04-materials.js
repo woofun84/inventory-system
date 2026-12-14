@@ -104,12 +104,7 @@ Object.assign(App, {
     }
     else {
       tbody = pageData.map(m => {
-        // 单据编码作为 JS 参数嵌进 data-edit-cmd / data-del-cmd
-        // ⚠️ 关键：属性值用双引号包裹 (data-edit-cmd="...")，所以里面必须用单引号包参数
-        // JSON.stringify 会生成双引号 "BG0001"，改成 replace 成双引号 → 单引号
-        // 如果编码里本身有单引号，用 \\' 转义
         const code = String(m.code == null ? '' : m.code);
-        const codeArg = "'" + code.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
         const st2 = this.matStockStatus(m);
         const onHandCls = st2 === '缺货' ? ' is-out' : (st2 === '补货' ? ' is-warn' : '');
         const tds = shown.map(c => {
@@ -119,7 +114,7 @@ Object.assign(App, {
           if (c[0] === 'brand') attrs = ` title="${this.docEsc(m.brand || '')}"`;
           return `<td class="${cls}"${attrs}>${c[2](m)}</td>`;
         }).join('');
-        return `<tr>${tds}<td class="text-center no-clip">${m.status === '停用' ? this.statusBadge('停用') : `<span class="badge badge-success">${this.t('mat_in_use')}</span>`}</td><td class="text-center no-clip">${this.rowActions('materials', `App.editMaterial(${codeArg})`, `App.deleteMaterial(${codeArg})`)}</td></tr>`;
+        return `<tr>${tds}<td class="text-center no-clip">${m.status === '停用' ? this.statusBadge('停用') : `<span class="badge badge-success">${this.t('mat_in_use')}</span>`}</td><td class="text-center no-clip">${this.rowActions('materials', 'editMaterial', 'code', code, 'deleteMaterial', 'code', code)}</td></tr>`;
       }).join('');
     }
     document.getElementById('materials-scroll').innerHTML = `<div class="table-wrap"><table class="clip-table" style="table-layout:fixed;min-width:${minW}px">${colgroup}<thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
@@ -143,7 +138,9 @@ Object.assign(App, {
     ];
   },
 
-  async editMaterial(code) {
+  async editMaterial(codeOrEl) {
+    // 兼容两种调用方式：直接传 code 字符串，或由全局 data-act default 传 actEl 元素（CSP 不走 eval）
+    const code = codeOrEl instanceof Element ? codeOrEl.dataset.code : codeOrEl;
     let m = { code: '', name: '', spec: '', category: '', unit: '', opening_qty: 0, opening_price: 0, min_stock: 0, brand: '', status: '' };
     if (code) { const data = await this.api('/api/materials'); m = data.find(d => d.code === code) || m; }
     this._editingCode = code || '';
@@ -1122,7 +1119,8 @@ Object.assign(App, {
     }
   },
 
-  async deleteMaterial(code) {
+  async deleteMaterial(codeOrEl) {
+    const code = codeOrEl instanceof Element ? codeOrEl.dataset.code : codeOrEl;
     this.confirmDialog(this.t('cf_delete_material') + ' ' + this.docEsc(code), this.t('cf_delete_material_msg'), async () => {
       try {
         await this.api('/api/materials/' + encodeURIComponent(code), 'DELETE');

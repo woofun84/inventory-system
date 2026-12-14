@@ -360,7 +360,7 @@ const App = {
         return;
       }
 
-      // 7) rowActions 行编辑/删除：data-edit-cmd / data-del-cmd（执行原始调用串）
+      // 7) rowActions 行编辑/删除：data-edit-cmd / data-del-cmd（eval 命令串，CSP 环境已废弃保留仅作空态兜底）
       const editCmd = t.closest('[data-edit-cmd]');
       if (editCmd) { try { (0, eval)(editCmd.dataset.editCmd); } catch (_) {} return; }
       const delCmd = t.closest('[data-del-cmd]');
