@@ -363,6 +363,39 @@ Object.assign(App, {
     return this.badgeHtml(cls, kind === 'pu_order' ? this.t('pu_status_posted') : this.docEsc(status));
   },
 
+  // ========== 明细行单元格渲染 helper（避免 5 份手写结构漂移） ==========
+  // 各模块 xxxEditRowHtml 允许业务差异（列形不同、锁料逻辑不同），
+  // 但「数量单位合列、备注输入、移除按钮、行内错误提示、单价输入」这些通用单元格模式收敛于此。
+
+  // 数量 input + 单位合列（pu-qty-wrap > input + pu-qty-unit）
+  // opts: { idx, cls, value, step, min, max, onInput, onPaste, unit }
+  qtyInputCell(opts) {
+    const o = opts || {};
+    const val = (o.value == null || o.value === '') ? '' : String(o.value);
+    return `<div class="pu-qty-wrap"><input type="number"${o.cls ? ` class="${o.cls}"` : ''} data-idx="${o.idx}"${o.step != null ? ` step="${o.step}"` : ''}${o.min != null ? ` min="${o.min}"` : ''}${o.max != null ? ` max="${o.max}"` : ''} value="${val}"${o.onInput ? ` oninput="${o.onInput}"` : ''}${o.onPaste ? ` onpaste="${o.onPaste}"` : ''}>${o.unit ? `<span class="pu-qty-unit">${this.docEsc(o.unit)}</span>` : ''}</div>`;
+  },
+
+  // 行内错误提示占位（放在单元格末尾，绝对定位显示）
+  lineErrorTip(group, idx) {
+    return `<div class="line-error-tip" data-${group}-tip="${idx}"></div>`;
+  },
+
+  // 备注 input（data-idx 走事件委托定位行）
+  remarksInputCell(idx, value, onInput) {
+    return `<input data-idx="${idx}" value="${this.docEsc(value || '')}"${onInput ? ` oninput="${onInput}"` : ''}>`;
+  },
+
+  // 单价 input
+  priceInputCell(opts) {
+    const o = opts || {};
+    return `<input type="number"${o.cls ? ` class="${o.cls}"` : ''}${o.step != null ? ` step="${o.step}"` : ' step="0.01"'}${o.min != null ? ` min="${o.min}"` : ''} value="${o.value != null ? o.value : ''}"${o.onInput ? ` oninput="${o.onInput}"` : ''}>`;
+  },
+
+  // 移除行按钮（走 data-act 委托）
+  removeRowBtn(act, idx, label) {
+    return `<button type="button" class="pu-edit-del" data-act="${act}" data-row="${idx}">${label || this.t('in_remove_row')}</button>`;
+  },
+
   // ========== 列显隐（偏好存浏览器本地，按「表 ID + 页签」隔离） ==========
   // 存储结构：localStorage.wms_column_pref = { 'inbound': ['remarks'], 'purchase:orders': [...] }
   // 只记「被隐藏的 key」：以后新增列默认显示；权限不允许的列（c[4]===false）永不出现在菜单里。

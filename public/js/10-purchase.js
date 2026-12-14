@@ -1359,14 +1359,14 @@ Object.assign(App, {
         const recv = Number(l.received_qty || 0);
         const amt = (Number(l.order_qty) || 0) * (Number(l.order_price) || 0);
         return `<tr>
-          <td class="u-min-w-220"><select class="pu-line-mat" data-idx="${i}" onchange="App.puEditSet(${i},'code',this.value)">${matOpts(l.code)}</select><div class="line-error-tip" data-pu-tip="${i}"></div></td>
-          <td class="u-min-w-110"><div class="pu-qty-wrap"><input type="number" class="pu-line-qty" data-idx="${i}" step="0.0001" min="${recv}" value="${l.order_qty || ''}" oninput="App.puEditSet(${i},'order_qty',this.value)">${l.material_unit ? `<span class="pu-qty-unit">${this.docEsc(l.material_unit)}</span>` : ''}</div></td>
+          <td class="u-min-w-220"><select class="pu-line-mat" data-idx="${i}" onchange="App.puEditSet(${i},'code',this.value)">${matOpts(l.code)}</select>${this.lineErrorTip('pu', i)}</td>
+          <td class="u-min-w-110">${this.qtyInputCell({ idx: i, cls: 'pu-line-qty', step: '0.0001', min: recv, value: l.order_qty || '', onInput: `App.puEditSet(${i},'order_qty',this.value)`, unit: l.material_unit })}</td>
           ${vp ? `<td class="u-min-w-110">${this.canEditPrice()
-            ? `<input type="number" step="0.01" min="0" value="${this.fmtPrice2(l.order_price)}" oninput="App.puEditSet(${i},'order_price',this.value)">`
+            ? this.priceInputCell({ cls: 'pu-line-price', step: '0.01', min: '0', value: this.fmtPrice2(l.order_price), onInput: `App.puEditSet(${i},'order_price',this.value)` })
             : this.fmtMoney(l.order_price)}</td>
           <td class="pu-edit-amt" data-amt="${i}">${this.fmtMoney(amt)}</td>` : ''}
           <td class="u-min-w-140"><input list="pu_e_clist" value="${this.docEsc(l.contract_no || '')}" oninput="App.puEditSet(${i},'contract_no',this.value)"></td>
-          <td class="u-min-w-140"><input value="${this.docEsc(l.remarks || '')}" oninput="App.puEditSet(${i},'remarks',this.value)"></td>
+          <td class="u-min-w-140">${this.remarksInputCell(i, l.remarks, `App.puEditSet(${i},'remarks',this.value)`)}</td>
           <td class="pu-edit-amt">${recv > 0 ? this.fmtQty(recv) : '—'}</td>
           <td class="text-center">${canEdit && recv <= 0 && (status === 'draft' || lines.length > 1)
             ? `<button type="button" class="pu-edit-del" data-act="puEditRemoveRow" data-row="${i}">${this.t('in_remove_row')}</button>` : ''}</td>

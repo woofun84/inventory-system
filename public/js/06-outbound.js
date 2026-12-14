@@ -1546,15 +1546,15 @@ Object.assign(App, {
           const codeCell = (isLinked || locked)
             ? `<span class="ib-doc-no">${this.ibLineLabel(l)}</span>`
             : `<select class="ob-line-mat" data-idx="${i}" onchange="App.obPickMaterial(${i}, this.value)">${this.obMatOpts(l.code)}</select>`;
-          const maxAttr = isLinked && remain !== undefined ? ` max="${remain}"` : '';
+          const maxVal = isLinked && remain !== undefined ? remain : null;
           // 更正草稿允许填 0（= 作废该行）；普通单据仍要求大于 0
-          const minAttr = corrReturn ? 'min="0"' : 'min="0.01"';
-          const qtyInput = `<div class="pu-qty-wrap"><input type="number" step="0.01" ${minAttr}${maxAttr} class="ob-edit-qty" data-idx="${i}" value="${l.qty || ''}" oninput="App.onOutEditQtyInput(${i}, this)" onpaste="App.qtyPaste(event)">${l.material_unit ? `<span class="pu-qty-unit">${this.docEsc(l.material_unit)}</span>` : ''}</div>`;
-          const remarksInput = `<input data-idx="${i}" value="${this.docEsc(l.remarks || '')}" oninput="App._obEditLines[${i}].remarks=this.value">`;
-          const delBtn = `<button type="button" class="pu-edit-del" data-act="removeOutboundEditRow" data-row="${i}">${this.t('in_remove_row')}</button>`;
+          const minVal = corrReturn ? 0 : 0.01;
+          const qtyInput = this.qtyInputCell({ idx: i, cls: 'ob-edit-qty', step: '0.01', min: minVal, max: maxVal, value: l.qty || '', onInput: `App.onOutEditQtyInput(${i}, this)`, onPaste: 'App.qtyPaste(event)', unit: l.material_unit });
+          const remarksInput = this.remarksInputCell(i, l.remarks, `App._obEditLines[${i}].remarks=this.value`);
+          const delBtn = this.removeRowBtn('removeOutboundEditRow', i);
           return `<tr>
             <td class="u-min-w-220">${codeCell}</td>
-            <td class="u-min-w-110">${qtyInput}<div class="line-error-tip" data-ob-qty-tip="${i}"></div></td>
+            <td class="u-min-w-110">${qtyInput}${this.lineErrorTip('ob-qty', i)}</td>
             <td class="pu-edit-amt${availCls ? ' ' + availCls : ''} u-fs-xs">${availText}</td>
             ${vp ? `<td class="pu-edit-amt u-muted" title="${this.t('obd_ref_hint')}">${refText}</td><td class="pu-edit-amt u-muted" data-line-amount="${i}">${refAmountText}</td>` : ''}
             <td class="u-min-w-140">${remarksInput}</td>

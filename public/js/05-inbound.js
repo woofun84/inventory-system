@@ -2082,19 +2082,20 @@ Object.assign(App, {
     const lockPrice = !this.canEditPrice() || linked || (isCorr && !corrPriceEditable);
     const priceCell = lockPrice
       ? `<td>${this.fmtMoney(l.price)}</td>`
-      : `<td class="u-min-w-110"><input type="number" step="0.01" min="0" value="${this.fmtPrice2(l.price)}" oninput="App.ibEditSet(${i},'price',this.value)"></td>`;
-    const qtyMax = linked ? ` max="${r.linkedMax}"` : '';
-    const qtyMin = isCorr ? '0' : '0.01';
+      : `<td class="u-min-w-110">${this.priceInputCell({ cls: 'ib-edit-price', step: '0.01', min: '0', value: this.fmtPrice2(l.price), onInput: `App.ibEditSet(${i},'price',this.value)` })}</td>`;
+    const qtyMaxVal = linked ? r.linkedMax : null;
+    const qtyMin = isCorr ? 0 : 0.01;
+    const qtyVal = l.qty === null || l.qty === undefined ? '' : l.qty;
     return `<tr>
-          <td class="u-min-w-220">${matCell}<div class="line-error-tip" data-ib-tip="${i}"></div></td>
-          <td class="u-min-w-110"><div class="pu-qty-wrap"><input type="number" class="ib-edit-qty" data-idx="${i}" step="0.01" min="${qtyMin}"${qtyMax} value="${l.qty === null || l.qty === undefined ? '' : l.qty}" oninput="App.ibEditQtyInput(${i}, this)" onpaste="App.qtyPaste(event)">${l.material_unit ? `<span class="pu-qty-unit">${this.docEsc(l.material_unit)}</span>` : ''}</div></td>
+          <td class="u-min-w-220">${matCell}${this.lineErrorTip('ib', i)}</td>
+          <td class="u-min-w-110">${this.qtyInputCell({ idx: i, cls: 'ib-edit-qty', step: '0.01', min: qtyMin, max: qtyMaxVal, value: qtyVal, onInput: `App.ibEditQtyInput(${i}, this)`, onPaste: 'App.qtyPaste(event)', unit: l.material_unit })}</td>
           ${vp ? `${priceCell}
           <td class="pu-edit-amt" data-line-amount="${i}">${this.fmtMoney(r.amt)}</td>` : ''}
           <td style="min-width:120px" class="u-fs-xs">${this.docEsc(r.contract)}</td>
-          <td class="u-min-w-140"><input value="${this.docEsc(l.remarks || '')}" oninput="App.ibEditSet(${i},'remarks',this.value)"></td>
+          <td class="u-min-w-140">${this.remarksInputCell(i, l.remarks, `App.ibEditSet(${i},'remarks',this.value)`)}</td>
           ${r.corrUnrecCell}
           <td class="pu-edit-amt u-fs-xs${r.availCls ? ' ' + r.availCls : ''}"${(r.availTitle || corrRefTip) ? ` title="${this.docEsc(corrRefTip ? this.t('ibd_corr_current_qty_title') : r.availTitle)}"` : ''}>${r.availText}</td>
-          <td class="text-center"><button type="button" class="pu-edit-del" data-act="removeInboundEditRow" data-row="${i}">${this.t('in_remove_row')}</button></td>
+          <td class="text-center">${this.removeRowBtn('removeInboundEditRow', i)}</td>
         </tr>`;
   },
 
