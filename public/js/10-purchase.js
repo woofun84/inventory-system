@@ -676,8 +676,9 @@ Object.assign(App, {
     if (!body || !rec || !rec.d) return;
     if (s.dt !== 'lines') return;
     this.docLinesBind('purchase', () => { const s = this.puState(); s.dt = 'lines'; s.wide = true; this.puRenderInspector(); });
+    const d = rec.d;
     const isPo = s.sel.t === 'orders';
-    const lines = rec.d.lines || [];
+    const lines = d.lines || [];
     // 详情内改明细：草稿 manage / 已确认 modify；到货行与最后一行不给移除入口
     const canEditDoc = isPo
       ? (rec.d.status === 'draft' ? this.can('purchase', 'manage') : this.can('purchase', 'modify'))
@@ -700,7 +701,9 @@ Object.assign(App, {
         .map(([k, label, n]) => `<button type="button" class="pu-chip" aria-pressed="${s.lf === k}" data-pu="lf" data-id="${k}">${label} ${n}</button>`).join('')}</div>
     </div>`;
     if (!lines.length) {
-      html += `<div class="pu-empty">${isPo ? this.t('pu_add_first_line') : this.t('pu_no_lines')}</div>`;
+      html += d && d.status === 'draft'
+        ? `<div class="ib-empty-draft"><b>${this.t('pu_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('pu_empty_draft_desc')}</div>${this.can('purchase', 'manage') ? `<button class="btn btn-primary btn-sm" data-pu="e-entity">${this.t('pu_empty_draft_add')}</button>` : ''}</div>`
+        : `<div class="pu-empty">${isPo ? this.t('pu_add_first_line') : this.t('pu_no_lines')}</div>`;
       body.innerHTML = html; return;
     }
     html += `<p class="pu-cnt">${this.t('pu_shown_count', { shown, total: f.length })}</p>`;

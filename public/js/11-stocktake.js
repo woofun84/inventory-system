@@ -513,7 +513,9 @@ Object.assign(App, {
       <input id="st_lqi" type="search" value="${this.docEsc(s.lq)}" placeholder="${this.t('pu_inline_search_ph')}" aria-label="${this.t('pu_inline_search_ph')}">
     </div>`;
     if (!lines.length) {
-      html += `<div class="pu-empty">${this.t('st_empty_lines')}</div>`;
+      html += d && d.status === 'draft'
+        ? `<div class="ib-empty-draft"><b>${this.t('st_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('st_empty_draft_desc')}</div>${this.can('stocktake', 'manage') ? `<button class="btn btn-primary btn-sm" data-st="e-doc">${this.t('st_empty_draft_add')}</button>` : ''}</div>`
+        : `<div class="pu-empty">${this.t('st_empty_lines')}</div>`;
       box.innerHTML = html; return;
     }
     html += `<p class="pu-cnt">${this.t('pu_shown_count', { shown, total: f.length })}</p>`;
