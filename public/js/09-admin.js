@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 管理页 —— 供应商档案、参数设置、用户管理
  */
 Object.assign(App, {
@@ -68,11 +68,11 @@ Object.assign(App, {
     const roleOpts = ['admin','manager','operator','viewer'].map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${this.roleLabel(r)}</option>`).join('');
     const statusOpts = [['active', this.t('status_active')], ['disabled', this.t('status_disabled')]].map(s => `<option value="${s[0]}" ${s[0] === u.status ? 'selected' : ''}>${s[1]}</option>`).join('');
     this.showModal(`<h3>${id ? this.t('user_edit') : this.t('user_add')}</h3>`, `<div class="form-grid" style="max-width:560px">
-      <div class="form-group"><label>${this.t('user_username')} *</label><input id="u_username" value="${this.docEsc(u.username)}" ${id ? 'readonly' : ''} autocapitalize="none" autocorrect="off" spellcheck="false" oninput="App.clearFieldError('u_username')"><div class="form-error" id="u_username_error"></div></div>
+      <div class="form-group"><label>${this.t('user_username')} *</label><input id="u_username" value="${this.docEsc(u.username)}" ${id ? 'readonly' : ''} autocapitalize="none" autocorrect="off" spellcheck="false"><div class="form-error" id="u_username_error"></div></div>
       <div class="form-group"><label>${this.t('user_name')}</label><input id="u_name" value="${this.docEsc(u.name || '')}"></div>
-      <div class="form-group"><label>${this.t('user_role')} *</label><select id="u_role" onchange="App.onUserRoleChange(this.value)">${roleOpts}</select></div>
+      <div class="form-group"><label>${this.t('user_role')} *</label><select id="u_role">${roleOpts}</select></div>
       <div class="form-group"><label>${this.t('user_status')}</label><select id="u_status">${statusOpts}</select></div>
-      <div class="form-group u-full"><label>${this.t('user_password')} ${id ? `<span class="u-muted-xxs">(${this.t('user_password_hint')})</span>` : '*'}</label><input id="u_password" type="password" ${id ? 'placeholder="' + this.t('user_password_hint') + '"' : ''} oninput="App.clearFieldError('u_password')"><div class="form-error" id="u_password_error"></div></div>
+      <div class="form-group u-full"><label>${this.t('user_password')} ${id ? `<span class="u-muted-xxs">(${this.t('user_password_hint')})</span>` : '*'}</label><input id="u_password" type="password" ${id ? 'placeholder="' + this.t('user_password_hint') + '"' : ''}><div class="form-error" id="u_password_error"></div></div>
       ${this.renderPermMatrix(catalog, grants, u.role === 'admin')}
     </div>`, this.t('save'), async () => {
       const body = {
@@ -178,4 +178,14 @@ Object.assign(App, {
     });
   },
 
+});
+
+// ========== P3-1: 管理员模块内联事件迁移 — 全局委托 ==========
+document.addEventListener('input', e => {
+  const id = e.target.id;
+  if (id === 'u_username' || id === 'u_password') { App.clearFieldError(id); }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'u_role') { App.onUserRoleChange(e.target.value); }
 });
