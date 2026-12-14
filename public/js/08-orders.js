@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 基础资料 —— 供应商档案、参数设置
  * 说明：原「采购订单 / 订单明细」已整合为「采购管理」模块（见 10-purchase.js），
  *       本文件仅保留供应商档案与参数设置两块基础资料功能。
@@ -63,7 +63,7 @@ Object.assign(App, {
   async editSupplier(id) {
     let s = { name: '', contact: '', phone: '', remarks: '' };
     if (id) { const data = await this.api('/api/suppliers'); s = data.find(d => d.id === id) || s; }
-    this.showModal(`<h3>${id ? this.t('sup_edit') : this.t('sup_add')}</h3>`, `<div class="form-grid"><div class="form-group u-span-2"><label>${this.t('sup_name')} *</label><input id="s_name" value="${this.docEsc(s.name)}" oninput="App.clearFieldError('s_name')"><div class="form-error" id="s_name_error"></div></div><div class="form-group"><label>${this.t('sup_contact')}</label><input id="s_contact" value="${this.docEsc(s.contact || '')}"></div><div class="form-group"><label>${this.t('sup_phone')}</label><input id="s_phone" value="${this.docEsc(s.phone || '')}"></div><div class="form-group u-span-2"><label>${this.t('sup_remarks')}</label><input id="s_remarks" value="${this.docEsc(s.remarks || '')}"></div></div>`, id ? this.t('save') : this.t('add'), async () => {
+    this.showModal(`<h3>${id ? this.t('sup_edit') : this.t('sup_add')}</h3>`, `<div class="form-grid"><div class="form-group u-span-2"><label>${this.t('sup_name')} *</label><input id="s_name" value="${this.docEsc(s.name)}"><div class="form-error" id="s_name_error"></div></div><div class="form-group"><label>${this.t('sup_contact')}</label><input id="s_contact" value="${this.docEsc(s.contact || '')}"></div><div class="form-group"><label>${this.t('sup_phone')}</label><input id="s_phone" value="${this.docEsc(s.phone || '')}"></div><div class="form-group u-span-2"><label>${this.t('sup_remarks')}</label><input id="s_remarks" value="${this.docEsc(s.remarks || '')}"></div></div>`, id ? this.t('save') : this.t('add'), async () => {
       if (!this.validateForm({ s_name: [{rule:'required'}] })) return;
       const body = { name: document.getElementById('s_name').value.trim(), contact: document.getElementById('s_contact').value.trim(), phone: document.getElementById('s_phone').value.trim(), remarks: document.getElementById('s_remarks').value.trim() };
       try { await this.api('/api/suppliers' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', body); this.closeModal(); this.toast(id ? this.t('updated') : this.t('added')); this.renderSuppliers(); } catch (e) { this.toast(e.message, 'error'); }
@@ -218,7 +218,7 @@ Object.assign(App, {
         <div class="set-op-main"><b>${this.t('set_auto_freq')}</b><p>${this.t('set_auto_note')}</p></div>
         <div class="set-op-actions">
           <div class="form-group u-min-w-140"><label>${this.t('set_auto_freq')}</label>
-            <select id="set_auto_mode" onchange="App.onAutoBackupModeChange()">${modeOpts}</select></div>
+            <select id="set_auto_mode">${modeOpts}</select></div>
           <div class="form-group" id="set_auto_time_wrap" style="min-width:120px;${timeStyle}"><label>${this.t('set_auto_time')}</label>
             <input id="set_auto_time" type="time" value="${pad2(s.hour)}:${pad2(s.minute)}"></div>
           <div class="form-group" id="set_auto_wd_wrap" style="min-width:120px;${wdStyle}"><label>${this.t('set_auto_weekday')}</label>
@@ -340,7 +340,7 @@ Object.assign(App, {
     const inputs = this.docNoTypeKeys().map(k => {
       const v = (rules.prefixes && rules.prefixes[k]) || '';
       return `<div class="form-group u-min-w-140"><label>${labels[k] || k}</label>` +
-        `<input id="docno_${k}" value="${this.docEsc(v)}" maxlength="8" ${dis} oninput="App.previewDocNo()"></div>`;
+        `<input id="docno_${k}" value="${this.docEsc(v)}" maxlength="8" ${dis}></div>`;
     }).join('');
     const actions = canEdit
       ? `<button class="btn btn-primary btn-sm" data-act="saveDocNoRules">${this.t('set_docno_save')}</button>`
@@ -351,9 +351,9 @@ Object.assign(App, {
       <p class="u-muted u-mb-10">${this.t('set_docno_desc')}</p>
       <div class="u-flex-wrap-end" style="gap:12px">${inputs}
         <div class="form-group u-min-w-110"><label>${this.t('set_docno_pad')}</label>
-          <input id="docno_pad" type="number" min="1" max="8" value="${rules.pad}" ${dis} oninput="App.previewDocNo()"></div>
+          <input id="docno_pad" type="number" min="1" max="8" value="${rules.pad}" ${dis}></div>
         <div class="form-group u-min-w-140"><label>${this.t('set_docno_date_style')}</label>
-          <select id="docno_date_style" ${dis} onchange="App.previewDocNo()">${styleOptions}</select></div>
+          <select id="docno_date_style" ${dis}>${styleOptions}</select></div>
       </div>
       <p class="u-muted" style="margin:10px 0 6px">${this.t('set_docno_hint')}</p>
       <div class="u-muted u-mb-1_5">${this.t('set_docno_preview')}</div>
@@ -379,7 +379,7 @@ Object.assign(App, {
       <p class="u-muted u-mb-10">${this.t('set_lock_hint')}</p>
       <div class="u-flex-wrap-end" style="gap:12px">
         <div class="form-group u-min-w-140"><label>${this.t('set_lock_threshold')}</label>
-          <input id="lock_threshold" type="number" min="1" max="10" value="${p.threshold}" ${dis} oninput="App.syncLockStepLabels()"></div>
+          <input id="lock_threshold" type="number" min="1" max="10" value="${p.threshold}" ${dis}></div>
         <div class="form-group u-min-w-140"><label>${this.t('set_lock_reset')}</label>
           <input id="lock_reset" type="number" min="1" max="720" value="${p.resetHours}" ${dis}></div>
       </div>
@@ -508,12 +508,12 @@ Object.assign(App, {
   phraseConfirm(opts) {
     const pwdField = opts.password
       ? `<div class="form-group"><label>${this.t('set_pwd_confirm_label')}</label>
-           <input id="set_pwd_confirm" type="password" autocomplete="current-password" oninput="App.clearFieldError('set_pwd_confirm')">
+           <input id="set_pwd_confirm" type="password" autocomplete="current-password">
            <div class="form-error" id="set_pwd_confirm_error"></div></div>`
       : '';
     const body = `<p class="set-note">${opts.msg}</p>
       <div class="form-group"><label>${this.t('set_phrase_hint', { phrase: opts.phrase })}</label>
-        <input id="set_phrase_input" autocomplete="off" oninput="App.clearFieldError('set_phrase_input')">
+        <input id="set_phrase_input" autocomplete="off">
         <div class="form-error" id="set_phrase_input_error"></div>
       </div>${pwdField}`;
     this.showModal(`<h3>${opts.title}</h3>`, body, opts.btn, () => {
@@ -672,4 +672,20 @@ Object.assign(App, {
     });
   },
 
+});
+
+// ========== P3-1: 基础资料/设置内联事件迁移 — 全局委托 ==========
+// supplier modal / settings 各卡片的 oninput/onchange 已从模板移除，统一委托到此。
+document.addEventListener('input', e => {
+  const t = e.target;
+  const id = t.id;
+  if (id === 'lock_threshold') { App.syncLockStepLabels(); return; }
+  if (id === 'docno_pad' || (id && id.startsWith('docno_'))) { App.previewDocNo(); return; }
+  if (id === 's_name' || id === 'set_pwd_confirm' || id === 'set_phrase_input') { App.clearFieldError(id); return; }
+});
+
+document.addEventListener('change', e => {
+  const id = e.target.id;
+  if (id === 'set_auto_mode') { App.onAutoBackupModeChange(); return; }
+  if (id === 'docno_date_style') { App.previewDocNo(); return; }
 });
