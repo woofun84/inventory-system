@@ -143,8 +143,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-14
+### 2026-12-15
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `3e70409` | P1 令牌闸门补盲与违规修复：check-tokens 扩展覆盖 HTML 内联 `<style>` 与声明值颜色字面量，JS 内联 style 增加字号/间距检查，新增成对 `check-tokens-off/on` 例外区标记；login.html 品牌区登记为独立视觉例外、表单区字号/间距/阴影回归令牌、900px 断点登记；权限矩阵内联样式提为 `.perm-*` 类、空草稿描述内联 margin 提为 `.ib-empty-draft-desc`、emptyRow pad 26→24；`login_notice` 改存 sessionStorage 避免明文密码滞留 | `npm run check` 全绿（新闸门首次全量扫描零违规，548 类零死类、i18n 1599 键成对）；e2e 源码 + 构建双模式各 18/18（临时端口 4399 + `.e2e` 库副本）；构建模式部署同步 78 个文件并重建上传 dist，服务 active，index 200、`/api/health` 200 |
+| `93ab967` | P2 前端一致性收敛：微交互动效时长统一走 --dur-fast/--dur-motion（消除 0.18s 非档位值）；ui-kit 新增 msInputAttrs 收敛 6 处物料即时搜索接线、删除冗余内联 composition 事件；新增 matCategoryOptions/matFilterBar 收敛采购/入库/出库三处物料过滤条；11 处手写放大镜 SVG 统一为 this.icon('search') | `npm run check` 全绿（语法 70、tokens 零违规、i18n 1599 成对、CSS 747 类零死类）；e2e 源码 + 构建双模式各 18/18；构建模式部署，服务 active，index 200、/api/health 200 |
