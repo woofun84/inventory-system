@@ -473,7 +473,7 @@
           this.doClearAuditLogs();
         },
         undefined, 'danger',
-        { onOpened: () => {
+        { bodyHtml, onOpened: () => {
           const input = document.getElementById('cf-audit-clear-phrase');
           if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('cf-ok').click(); }; }
         }}
@@ -486,10 +486,8 @@
       const phrase = this.t('audit_prune_phrase');
       const d = new Date(Date.now() - 180 * 86400000);
       const def = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const bodyHtml = `<label class="confirm-input-row">${escHtml(this.t('audit_prune_date_label'))}</label>
-        <input id="cf-audit-prune-date" class="confirm-input" type="date" value="${def}">
-        <div class="confirm-input-row">${escHtml(this.t('audit_prune_phrase_hint', { phrase }))}</div>
-        <input id="cf-audit-prune-phrase" class="confirm-input" type="text" autocomplete="off">`;
+      const bodyHtml = `<div class="confirm-input-row">${escHtml(this.t('audit_prune_date_label'))}<input id="cf-audit-prune-date" class="confirm-input" type="date" value="${def}"></div>
+        <div class="confirm-input-row">${escHtml(this.t('audit_prune_phrase_hint', { phrase }))}<input id="cf-audit-prune-phrase" class="confirm-input" type="text" autocomplete="off"></div>`;
       this.confirmDialog(
         escHtml(this.t('audit_prune_confirm_title')),
         escHtml(this.t('audit_prune_confirm_msg')),
@@ -501,7 +499,7 @@
           this.doPruneAuditLogs(before);
         },
         undefined, 'danger',
-        { onOpened: () => {
+        { bodyHtml, onOpened: () => {
           const input = document.getElementById('cf-audit-prune-phrase');
           if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('cf-ok').click(); }; }
         }}
