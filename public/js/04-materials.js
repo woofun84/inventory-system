@@ -531,10 +531,11 @@ Object.assign(App, {
     this._matComboCtx = { i: i, field: field, input: input };
   },
 
-  matComboPick(itemEl) {
+  matComboPick(itemOrVal) {
     const ctx = this._matComboCtx;
-    if (!ctx || !itemEl) return;
-    const v = itemEl.getAttribute('data-val') || '';
+    if (!ctx || !itemOrVal) return;
+    // 兼容两种调用方式：① 直接 addEventListener 传 DOM element（历史）② 全局委托 dataset.val 传字符串
+    const v = typeof itemOrVal === 'string' ? itemOrVal : itemOrVal.getAttribute('data-val') || '';
     ctx.input.value = v;
     this.matBatchSet(ctx.i, ctx.field, v, ctx.input);
     this.matComboClose();

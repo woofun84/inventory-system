@@ -402,17 +402,27 @@ const App = {
             App.openImageLightbox(img ? img.src : '');
             return;
           }
-          // —— 其余所有 data-act：跳过业务模块按钮 ——
-          // 所有业务模块按钮（物料/入库/出库/采购/盘点/审计/看板/设置/用户等）
-          // 都有自己的 click 委托处理（要么绑在模块 root 容器，要么绑在 document 上带 currentPage 守卫）。
-          // 全局兜底 default 分支里遇到的 data-act 如果在 .page-body 内或 modal overlay 内
-          // （modal append 到 document.body 不在 .page-body 内）→ 直接 return 交给模块委托。
-          // 这样避免和绑在 document 上的模块委托双重触发——11-stocktake 的 switchStNewScope
-          // 就是典型：全局兜底传 DOM element 覆盖了模块委托传的正确 scope 值。
+          // —— 其余所有 data-act：按 dataset 分发参数 ——
+          // 历史：这里曾直接传 actEl(DOM 元素) 给 App[act](act)，
+          // 导致业务模块的 removeStocktakeLine(Number) / switchStNewScope(String) 等
+          // 收到 DOM element 而非正确 id/scope，拼进 URL 或覆盖 scope 变量。
+          // 改法：按 dataset.id/doc/row/scope/days 取正确类型值传参，
+          // 无参数的调用 App[fn]()（deleteMaterial/editUser/confirmClearAuditLogs 等）。
+          // 这样即使与模块委托双重触发（stopPropagation 对同 target 已注册监听器无效），
+          // 两次调用的参数也完全一致，不会互相覆盖。
           default: {
-            const inBusiness = actEl.closest('.page-body, .modal-overlay, .confirm-overlay');
-            if (inBusiness) return;
-            if (typeof App[act] === 'function') App[act](actEl);
+            if (typeof App[act] !== 'function') return;
+            const ds = actEl.dataset;
+            if ('id' in ds) App[act](Number(ds.id));
+            else if ('doc' in ds) App[act](ds.doc);
+            else if ('row' in ds) App[act](Number(ds.row));
+            else if ('scope' in ds) App[act](ds.scope);
+            else if ('days' in ds) App[act](Number(ds.days));
+            else if ('module' in ds) App[act](ds.module);
+            else if ('keyword' in ds) App[act](ds.keyword);
+            else if ('extra' in ds) App[act](ds.extra);
+            else if ('val' in ds) App[act](ds.val);  // matComboPick 物料自动补全
+            else App[act]();
             return;
           }
         }
