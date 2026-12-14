@@ -370,70 +370,42 @@ const App = {
       const emptyAction = t.closest('[data-empty-action]');
       if (emptyAction) { try { (0, eval)(emptyAction.dataset.emptyAction); } catch (_) {} return; }
 
-      // 9) 通用 data-act：App[act](args)，参数从 data-xxx 读
+      // 9) 通用 data-act：只管全局顶栏/侧栏/底部浮层里的按钮（不在任何模块 root 容器内）。
+      //    入库/出库/采购/盘点/物料/审计/看板/设置/用户等业务按钮 → 交给各模块 root 容器自己的 click 委托处理。
+      //    这样 click 冒泡到 document 时全局委托 return，避免和模块 root 委托双重触发。
       const actEl = t.closest('[data-act]');
       if (actEl) {
         const act = actEl.dataset.act;
         if (typeof App[act] !== 'function') return;
         const ds = actEl.dataset;
         switch (act) {
+          // —— 全局顶栏/侧栏/底部浮层（document 根元素，没有模块 root 委托覆盖）——
           case 'toggleLang':
           case 'toggleTheme':
           case 'openSidebar':
           case 'closeSidebar':
           case 'logout':
           case 'crossLinkBack':
-          case 'showCostVariance':
-            App[act](); break;
+            App[act](); return;
           case 'gotoLogin':
-            App.gotoLogin(ds.gotoLoginReason || ''); break;
+            App.gotoLogin(ds.gotoLoginReason || ''); return;
           case 'gotoPage':
-            App.gotoPage(ds.gotoPage || ''); break;
+            App.gotoPage(ds.gotoPage || ''); return;
           case 'showChangePwdModal':
-            App.showChangePwdModal(ds.pwdForce === 'true'); break;
+            App.showChangePwdModal(ds.pwdForce === 'true'); return;
+          // —— 跨模块共享按钮（relatedDocItemHtml 的 rel-no 跳转，渲染在各模块详情栏 panel）——
           case 'relDocJump':
-            try { (0, eval)(ds.jumpCmd); } catch (_) {} break;
+            try { (0, eval)(ds.jumpCmd); } catch (_) {} return;
+          // —— 看板图片放大按钮（07-stock.js 模块委托也覆盖了，但 actEl.querySelector('img') 取 src 是纯逻辑，全局处理更可靠）——
           case 'openImageLightbox': {
             const img = actEl.querySelector && actEl.querySelector('img');
             App.openImageLightbox(img ? img.src : '');
-            break;
+            return;
           }
-          case 'editMaterial':
-            App.editMaterial(); break;
-          case 'pickImageFile':
-            App.pickImageFile(); break;
-          case 'matBatchRemoveRow':
-            App.matBatchRemoveRow(Number(ds.row)); break;
-          // stocktake 模块
-          case 'stCorrectPrompt':
-            App.stCorrectPrompt(Number(ds.id)); break;
-          case 'removeStocktakeLine':
-            App.removeStocktakeLine(Number(ds.id)); break;
-          case 'stCorrectFromConfirm':
-            App.stCorrectFromConfirm(Number(ds.id), actEl); break;
-          case 'switchStNewScope':
-            App.switchStNewScope(ds.scope); break;
-          case 'openStocktake':
-            App.openStocktake(ds.doc); break;
-          case 'removeRow':
-            App[ds.fn](Number(ds.row)); break;
-          case 'openStocktakeAddLinesModal':
-          case 'saveStocktakeCounts':
-          case 'stConfirmFromEdit':
-            App[act](); break;
-          // audit 模块
-          case 'auditQuickRange':
-            App.auditQuickRange(Number(ds.days)); break;
-          case 'showAuditDetail':
-            App.showAuditDetail(Number(ds.id)); break;
-          case 'resetAuditFilter':
-          case 'confirmPruneAuditLogs':
-          case 'confirmClearAuditLogs':
-            App[act](); break;
+          // —— 其余所有 data-act（模块业务动作）：交给模块 root 容器委托处理——
           default:
-            App[act](actEl);
+            return;
         }
-        return;
       }
     });
   },
