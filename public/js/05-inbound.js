@@ -377,7 +377,7 @@ Object.assign(App, {
     const isMisc = (document.getElementById('ib_f_txn_type')?.value === '零星退货');
     const linesUrl = isMisc ? '/api/returns/misc/origin-lines' : '/api/returns/purchase/origin-lines';
     try { rows = await this.api(linesUrl + '?docNo=' + encodeURIComponent(docNo)); }
-    catch (e) { box.innerHTML = '<div class="ib-empty-draft">' + this.docEsc(e.message) + '</div>'; return; }
+    catch (e) { box.innerHTML = '<div class="info-banner">' + this.docEsc(e.message) + '</div>'; return; }
     const usable = (rows || []).filter(r => Number(r.available) > 0);
     this._ibPreloadLines = usable.map(r => ({
       code: r.code, qty: '', price: Number(r.price) || 0,
@@ -388,7 +388,7 @@ Object.assign(App, {
       material_brand: r.material_brand || '', material_unit: r.material_unit || '', remarks: ''
     }));
     if (usable.length === 0) {
-      box.innerHTML = '<div class="ib-empty-draft">' + this.t('ret_no_returnable') + '</div>';
+      box.innerHTML = '<div class="info-banner">' + this.t('ret_no_returnable') + '</div>';
       return;
     }
     const vp = usable.length > 0 && this.hasField(usable[0], 'price');
@@ -953,7 +953,7 @@ Object.assign(App, {
       if (token !== this._ibSourceToken) return;
       // 保留用户已选来源与已填供应商，只提示联动失败
       const msg = this.t('ib_source_link_failed', { msg: e.message });
-      box.innerHTML = `<div class="ib-empty-draft">${this.docEsc(msg)}</div>`;
+      box.innerHTML = `<div class="info-banner">${this.docEsc(msg)}</div>`;
       this.setFieldError('ib_f_supplier', msg);
       this.toast(msg, 'error');
       return;
@@ -983,7 +983,7 @@ Object.assign(App, {
     const box = document.getElementById('ib-preload');
     if (!box) return;
     if (!pending.length) {
-      box.innerHTML = `<div class="ib-empty-draft">${this.t('ibd_no_unreceived_lines')}</div>`;
+      box.innerHTML = `<div class="info-banner">${this.t('ibd_no_unreceived_lines')}</div>`;
       return;
     }
     box.innerHTML = `<div class="pu-card">
@@ -1331,7 +1331,7 @@ Object.assign(App, {
     if (!lines.length) {
       html += d && d.status === 'draft'
         ? `<div class="ib-empty-draft"><b>${this.t('ibd_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('ibd_empty_draft_desc')}</div>${this.can('inbound', 'manage') ? `<button class="btn btn-primary btn-sm" data-ib="e-doc">${this.t('ibd_empty_draft_add')}</button>` : ''}</div>`
-        : `<div class="pu-empty">${this.t('ibd_no_lines')}</div>`;
+        : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       box.innerHTML = html; return;
     }
     html += `<p class="pu-cnt">${this.t('pu_shown_count', { shown, total: f.length })}</p>`;
@@ -1380,7 +1380,7 @@ Object.assign(App, {
     const th = shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageRows.map(r => '<tr>' + shown.map(c => `<td${c[3] ? ' class="text-right"' : ''}>${c[2](r)}</td>`).join('') + '</tr>').join('');
     const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
-    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(shown.length, this.t('noData'), { pad: 24 })}</tbody></table></div>${pager}`;
+    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(shown.length, this.t('pu_no_data'), { pad: 24 })}</tbody></table></div>${pager}`;
   },
 
   ibLogLabel(a) {
@@ -2142,7 +2142,7 @@ Object.assign(App, {
     let tbody = '';
     if (lines.length === 0) {
       tbody = this.emptyRow(colCount, `
-        ${this.t('ibd_no_lines')}
+        ${this.t('pu_no_lines')}
         ${isCorr ? `<div class="u-warning-mt-2">${this.t('ibd_corr_void_only_hint')}</div>` : ''}
         ${isDraft && !linked ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button></div>` : ''}
       `, { pad: 26 });
@@ -2959,7 +2959,7 @@ Object.assign(App, {
     const lines = d?.lines || [];
 
     if (lines.length === 0) {
-      this.toast(this.t('ibd_no_lines'), 'error');
+      this.toast(this.t('pu_no_lines'), 'error');
       return;
     }
 

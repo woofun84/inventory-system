@@ -144,7 +144,7 @@ Object.assign(App, {
           : canDelete ? `<td class="text-center"><span class="action-link danger" data-act="deleteParam" data-type="${this.docEsc(s.key)}" data-pid="${item.id}">${this.t('delete')}</span></td>` : '<td></td>';
         return '<tr>' + cells + del + '</tr>';
       }).join('')
-      : this.emptyRow(s.headers.length + 1, this.t('noData'), { cls: 'set-empty' });
+      : this.emptyRow(s.headers.length + 1, this.t('pu_no_data'), { cls: 'set-empty' });
     let addRow = '';
     if (canCreate) {
       const inputs = s.fields.map((f, idx) =>

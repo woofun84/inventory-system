@@ -515,7 +515,7 @@ Object.assign(App, {
     if (!lines.length) {
       html += d && d.status === 'draft'
         ? `<div class="ib-empty-draft"><b>${this.t('st_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('st_empty_draft_desc')}</div>${this.can('stocktake', 'manage') ? `<button class="btn btn-primary btn-sm" data-st="e-doc">${this.t('st_empty_draft_add')}</button>` : ''}</div>`
-        : `<div class="pu-empty">${this.t('st_empty_lines')}</div>`;
+        : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       box.innerHTML = html; return;
     }
     html += `<p class="pu-cnt">${this.t('pu_shown_count', { shown, total: f.length })}</p>`;
@@ -581,7 +581,7 @@ Object.assign(App, {
         : '')
       + '</tr>').join('');
     const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
-    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(cols.length + (canCorrect ? 1 : 0), this.t('noData'), { pad: 24 })}</tbody></table></div>${pager}`;
+    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(cols.length + (canCorrect ? 1 : 0), this.t('pu_no_data'), { pad: 24 })}</tbody></table></div>${pager}`;
   },
 
   // 调整记录：只列产生过差异或产生过调整的行（差异 0 且从未调整的行不出现）
@@ -980,7 +980,7 @@ Object.assign(App, {
     const s = this._stNew;
     if (!box || !s) return;
     const cats = (this._stNewCats || []).filter(c => this.matchKeywords([c], s.catKeyword));
-    if (!cats.length) { box.innerHTML = `<div class="pu-empty">${this.t('noData')}</div>`; return; }
+    if (!cats.length) { box.innerHTML = `<div class="pu-empty">${this.t('pu_no_data')}</div>`; return; }
     box.innerHTML = cats.map(c => {
       // 分类名作为 onclick 字符串参数：先 JSON 字符串化，再做 HTML 属性转义
       const catArg = this.docEsc(JSON.stringify(String(c == null ? '' : c)));
@@ -1250,7 +1250,7 @@ Object.assign(App, {
     const box = document.getElementById('st-edit-lines');
     if (!box) return;
     if (!lines.length) {
-      box.innerHTML = `<div class="pu-empty">${this.t('st_empty_lines')}
+      box.innerHTML = `<div class="pu-empty">${this.t('pu_no_lines')}
         <div class="u-mt-2 u-fs-xs">${this.t('st_empty_lines_hint')}</div></div>`;
       return;
     }

@@ -765,7 +765,7 @@ Object.assign(App, {
     const th = shown.map(c => this.sortTh(c[1], c[0], 'purchase_detail_lines', c[3])).join('');
     const body = pageRows.map(r => `<tr>` + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>').join('');
     const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml('purchase_detail_lines', sorted.length)}</div>` : '';
-    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(shown.length, this.t('noData'), { pad: 24 })}</tbody></table></div>${pager}`;
+    return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(shown.length, this.t('pu_no_data'), { pad: 24 })}</tbody></table></div>${pager}`;
   },
 
   // --- 采购单清单（合同详情） ---

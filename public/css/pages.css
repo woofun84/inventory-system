@@ -1205,7 +1205,8 @@ button.pu-kpi { cursor: pointer; }
 /* 详情抽屉内与元信息保持同一左右留白（直接挂在滚动区/抽屉下的提示条） */
 .pu-insp > .ui-note,
 .pu-insp-body > .ui-note { margin: 0 var(--space-4) var(--space-2_5); }
-.ib-empty-draft { padding: var(--space-6); text-align: center; background: var(--info-bg); border: 1px dashed var(--border); border-radius: 9px; margin: var(--space-3) 0; }
+.ib-empty-draft,
+.info-banner { padding: var(--space-6); text-align: center; background: var(--info-bg); border: 1px dashed var(--border); border-radius: 9px; margin: var(--space-3) 0; }
 .ib-over-hint-tip { margin-top: 4px; color: var(--warning-fg); font-weight: 600; }
 /* 入库超量：与校验错误统一为「黄底 + 橙描边」。
    原先用红色 !important，但旁边的 .ib-over-hint-tip 文案是 --warning-fg（橙），

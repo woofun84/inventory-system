@@ -891,7 +891,7 @@ Object.assign(App, {
   // 表格内空行：colSpan 必填；text 默认「暂无数据」；opts.pad 指定内联留白（px），opts.cls 改用样式类
   emptyRow(colSpan, text, opts) {
     const o = opts || {};
-    const body = text != null ? text : this.t('noData');
+    const body = text != null ? text : this.t('pu_no_data');
     // 默认走 .table-empty-row 类，不再生成 inline style（避免 padding:40px 违规）
     const cls = o.cls ? `${o.cls} table-empty-row` : 'table-empty-row';
     const padStyle = (o.pad != null) ? ` style="padding:${o.pad}px;color:var(--text-muted)"` : '';
@@ -1362,7 +1362,7 @@ Object.assign(App, {
           ${st.withStock ? `<td class="text-right u-tabular${cls ? ' ' + cls : ''}">${this.fmtQty(q)}</td>` : ''}
         </tr>`;
       }).join('')
-      : this.emptyRow(cols, this.t('noData'), { pad: 20 });
+      : this.emptyRow(cols, this.t('pu_no_data'), { pad: 20 });
     const all = document.getElementById(`${ns}_batch_all`);
     if (all) all.checked = st.rows.length > 0 && st.rows.every(m => st.sel.has(m.code));
     const cnt = document.getElementById(`${ns}_batch_cnt`);
@@ -1616,7 +1616,7 @@ Object.assign(App, {
       + cols.map(c => `<th${cellCls(c)}>${esc(c.label)}</th>`).join('');
     const body = rows.length
       ? rows.map((r, i) => `<tr><td class="doc-seq">${i + 1}</td>${cols.map(c => `<td${cellCls(c)}>${esc(this.docCell(r, c))}</td>`).join('')}</tr>`).join('')
-      : this.emptyRow(Math.max(2, cols.length + 1), esc(this.t('noData')), { cls: 'doc-empty' });
+      : this.emptyRow(Math.max(2, cols.length + 1), esc(this.t('pu_no_data')), { cls: 'doc-empty' });
     const meta = (doc.meta || []).filter(m => m && m[0] != null);
     const metaHtml = meta.length
       ? `<dl class="doc-meta">${meta.map(m => `<div><dt>${esc(m[0])}</dt><dd>${esc(m[1])}</dd></div>`).join('')}</dl>` : '';

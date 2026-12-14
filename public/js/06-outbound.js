@@ -609,10 +609,10 @@ Object.assign(App, {
     if (!docNo) { box.innerHTML = ''; return; }
     let res = {};
     try { res = await this.api('/api/outbound-docs/' + encodeURIComponent(docNo) + '/returnable'); }
-    catch (e) { box.innerHTML = `<div class="ib-empty-draft">${this.docEsc(e.message)}</div>`; return; }
+    catch (e) { box.innerHTML = `<div class="info-banner">${this.docEsc(e.message)}</div>`; return; }
     this.obApplyOriginHeader(res);
     const usable = (res.lines || []).filter(r => Number(r.remaining) > 0);
-    if (!usable.length) { box.innerHTML = `<div class="ib-empty-draft">${this.t('ret_no_returnable')}</div>`; return; }
+    if (!usable.length) { box.innerHTML = `<div class="info-banner">${this.t('ret_no_returnable')}</div>`; return; }
     this._obPreloadLines = usable.map(r => ({
       code: r.code, qty: '', origin_line_id: r.id, max_qty: Number(r.remaining) || 0,
       cost_price: r.cost_price, material_name: r.material_name, material_spec: r.material_spec, material_brand: r.material_brand, remarks: ''
@@ -1124,7 +1124,7 @@ Object.assign(App, {
     if (!lines.length) {
       box.innerHTML = d.status === 'draft'
         ? `<div class="ib-empty-draft"><b>${this.t('obd_empty_draft_title')}</b><div class="u-muted-sm" style="margin:6px 0 12px">${this.t('obd_empty_draft_desc')}</div>${this.can(this.obPermModule(d), 'manage') ? `<button class="btn btn-primary btn-sm" data-ob="edit">${this.t('obd_empty_draft_add')}</button>` : ''}</div>`
-        : `<div class="pu-empty">${this.t('obd_no_lines')}</div>`;
+        : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       return;
     }
 
@@ -1220,7 +1220,7 @@ Object.assign(App, {
   // 操作日志：与入库/采购统一渲染（ol.pu-log；动作 · 操作人 · 时间 + 详情 + 空态）
   obLogsPanel(logs) {
     const list = Array.isArray(logs) ? logs : [];
-    if (!list.length) return `<div class="pu-empty">${this.t('st_log_empty')}</div>`;
+    if (!list.length) return `<div class="pu-empty">${this.t('pu_log_empty')}</div>`;
     const esc = this.docEsc.bind(this);
     return `<ol class="pu-log">` + list.map(l => {
       const detail = this.logDetailText(l);
@@ -1514,7 +1514,7 @@ Object.assign(App, {
     let tbody = '';
     if (lines.length === 0) {
       tbody = this.emptyRow(headers.length, `
-        ${this.t('obd_no_lines')}
+        ${this.t('pu_no_lines')}
         ${this._obCorrection ? `<div class="u-warning-mt-2">${this.t('ibd_corr_void_only_hint')}</div>` : ''}
         <div class="u-mt-10">${isDraft ? `<button class="btn btn-primary btn-sm" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>` : ''}</div>
       `, { pad: 26 });
@@ -2070,7 +2070,7 @@ Object.assign(App, {
     const lines = (this._obEditLines || []).filter(l => l.code);
 
     if (lines.length === 0) {
-      this.flagBlock('ob-edit-lines', this.t('obd_no_lines'));
+      this.flagBlock('ob-edit-lines', this.t('pu_no_lines'));
       return;
     }
 
@@ -2261,7 +2261,7 @@ Object.assign(App, {
     }
 
     if (lines.length === 0) {
-      this.flagBlock('ob-edit-lines', this.t('obd_no_lines'));
+      this.flagBlock('ob-edit-lines', this.t('pu_no_lines'));
       return;
     }
 
