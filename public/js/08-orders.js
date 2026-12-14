@@ -640,6 +640,7 @@ Object.assign(App, {
     root.addEventListener('click', e => {
       const el = e.target.closest('[data-act]');
       if (!el) return;
+      e.stopPropagation();  // 阻止冒泡到 document 全局兜底，避免双触发
       const act = el.dataset.act;
       const id = el.dataset.id != null ? Number(el.dataset.id) : null;
       switch (act) {
