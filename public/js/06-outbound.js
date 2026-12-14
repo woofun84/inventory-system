@@ -338,6 +338,12 @@ Object.assign(App, {
         if (field === 'qty') this.onOutEditQtyInput(idx, e.target);
         else this.obEditSet(idx, field, e.target.value);
       }
+      // P3-1 去向/收货人选「自动带入」后用户手动输入 → 标记 manual
+      else if (e.target.matches && e.target.matches('[data-ob-auto]')) { e.target.dataset.auto = '0'; }
+      // P3-1 预填行数量输入
+      else if (e.target.matches && e.target.matches('#ob-preload [data-ob-preq]')) {
+        this.obPreQtyInput(Number(e.target.dataset.obPreq), e.target);
+      }
     });
 
     document.addEventListener('compositionstart', e => {
@@ -368,13 +374,17 @@ Object.assign(App, {
         if (field === 'pick') this.obPickMaterial(idx, e.target.value);
         else this.obEditSet(idx, field, e.target.value);
       }
+      // P3-1 草稿/编辑原单下拉 change
+      else if (e.target.id === 'ob_f_origin_doc') { this.obLoadOriginPreview(); }
+      else if (e.target.id === 'ob_e_origin_doc') { this.onOutboundOriginChange(); }
     });
 
     // P3-1 数量格粘贴事件（原 qtyInputCell onPaste 已移除）
     document.addEventListener('paste', e => {
       const t = e.target;
-      if (!t || !t.matches || !t.matches('#ob-edit-lines [data-edit-field="qty"]')) return;
-      this.qtyPaste(e);
+      if (!t || !t.matches) return;
+      if (t.matches('#ob-edit-lines [data-edit-field="qty"]')
+          || t.matches('#ob-preload [data-ob-preq]')) this.qtyPaste(e);
     });
 
     document.addEventListener('keydown', e => {
@@ -491,7 +501,7 @@ Object.assign(App, {
   obDestInputHtml(id, value) {
     const opts = this.obDestCandidates([value])
       .map(v => `<option value="${this.docEsc(v)}"></option>`).join('');
-    return `<input id="${id}" list="ob-dest-list" value="${this.docEsc(value || '')}" autocomplete="off" oninput="this.dataset.auto='0'" placeholder="${this.t('obd_destination_ph')}"><datalist id="ob-dest-list">${opts}</datalist>`;
+    return `<input id="${id}" list="ob-dest-list" value="${this.docEsc(value || '')}" autocomplete="off" data-ob-auto="1" placeholder="${this.t('obd_destination_ph')}"><datalist id="ob-dest-list">${opts}</datalist>`;
   },
 
   // 去向候选需要最近出库单：不传 pageSize 拉全量裸数组，与主列表的当前页缓存分开存放
@@ -546,7 +556,7 @@ Object.assign(App, {
     }
     const originField = (preset && !this._obNoOrigin) ? `
               <div class="form-group u-full"><label>${this.t('ret_origin_doc')}</label>
-                <select id="ob_f_origin_doc" onchange="App.obLoadOriginPreview()"><option value="">${this.t('ret_origin_none')}</option>${originOptions}</select>
+                <select id="ob_f_origin_doc"><option value="">${this.t('ret_origin_none')}</option>${originOptions}</select>
                 <small class="u-muted-sm">${this.t('ret_origin_hint')}</small>
               </div>` : '';
     const reasonField = this._obNoOrigin ? `
@@ -563,7 +573,7 @@ Object.assign(App, {
             <div class="form-group"><label>${this.t('obd_type')} *</label><select id="ob_f_txn_type">${typeOptions}</select></div>
             ${originField}
             <div class="form-group"><label>${this.t('obd_destination')}${reqMark}</label>${this.obDestInputHtml('ob_f_destination', '')}</div>
-            <div class="form-group"><label>${this.t('obd_receiver')}${reqMark}</label><input id="ob_f_receiver" value="" oninput="this.dataset.auto='0'"></div>
+            <div class="form-group"><label>${this.t('obd_receiver')}${reqMark}</label><input id="ob_f_receiver" value="" data-ob-auto="1"></div>
             <div class="form-group"><label>${this.t('obd_handler')}</label><input id="ob_f_handler" value="${this.user?.name || this.user?.username || ''}"></div>
             ${reasonField}
             <div class="form-group u-full"><label>${this.t('obd_remarks')}</label><textarea id="ob_f_remarks" rows="2"></textarea></div>
@@ -645,7 +655,7 @@ Object.assign(App, {
       <td>${this.docEsc(r.material_spec || '')}</td><td>${this.docEsc(r.material_brand || '')}</td>
       <td class="text-right">${this.fmtQty(r.qty)}</td><td class="text-right">${this.fmtQty(r.returned_qty)}</td>
       <td class="text-right"><b>${this.fmtQty(r.remaining)}</b></td>
-      <td class="u-min-w-110"><input type="number" step="0.01" min="0.01" max="${r.remaining}" id="ob_pre_qty_${i}" oninput="App.obPreQtyInput(${i}, this)" onpaste="App.qtyPaste(event)"></td>
+      <td class="u-min-w-110"><input type="number" step="0.01" min="0.01" max="${r.remaining}" id="ob_pre_qty_${i}" data-ob-preq="${i}"></td>
       ${vp ? `<td class="text-right">${this.fmtMoney(r.cost_price)}</td>` : ''}</tr>`).join('');
     box.innerHTML = `<div class="pu-card">
       <div class="pu-card-title"><span>02</span><div>${this.t('ret_lines_stock')}<small>${this.t('ret_source_preview_hint', { n: usable.length })}</small></div></div>
@@ -1445,7 +1455,7 @@ Object.assign(App, {
       if (isDraft) {
         const originSelect = (this._obIsReturn && !this._obCorrection && !this._obNoOrigin) ? `<div class="form-group u-full">
             <label>${this.t('ret_origin_doc')}</label>
-            <select id="ob_e_origin_doc" onchange="App.onOutboundOriginChange()">
+            <select id="ob_e_origin_doc">
               <option value="">${this.t('ret_origin_none')}</option>
               ${(this._obOriginCandidates || []).map(o => `<option value="${this.docEsc(o.doc_no)}" ${o.doc_no === this._obOriginDocNo ? 'selected' : ''}>${this.docEsc(o.doc_no)} · ${this.docEsc(o.date)} · ${this.docEsc(o.destination || '')}</option>`).join('')}
             </select>
@@ -1464,7 +1474,7 @@ Object.assign(App, {
           <div class="form-group"><label>${this.t('obd_type')}</label><input value="${this.obTypeLabel(d.txn_type)}" readonly></div>
           ${corrField}
           <div class="form-group"><label>${this.t('obd_destination')}${reqMark}</label>${this.obDestInputHtml('ob_e_destination', d.destination || '')}</div>
-          <div class="form-group"><label>${this.t('obd_receiver')}${reqMark}</label><input id="ob_e_receiver" value="${this.docEsc(d.receiver || '')}" oninput="this.dataset.auto='0'"></div>
+          <div class="form-group"><label>${this.t('obd_receiver')}${reqMark}</label><input id="ob_e_receiver" value="${this.docEsc(d.receiver || '')}" data-ob-auto="1"></div>
           <div class="form-group"><label>${this.t('obd_handler')}</label><input id="ob_e_handler" value="${this.docEsc(d.handler || '')}"></div>
           ${originSelect}
           ${reasonField}

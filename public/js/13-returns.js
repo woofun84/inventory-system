@@ -114,15 +114,14 @@ Object.assign(App, {
       ).join('');
     box.innerHTML = `<div class="pu-search" role="search">
         ${this.icon('search')}
-        <input id="ret_f_kw" type="search" value="${this.docEsc(s.kw)}" placeholder="${ph}" aria-label="${ph}"
-          onkeydown="if(event.key==='Enter')App.retApplyFilter()">
+        <input id="ret_f_kw" type="search" value="${this.docEsc(s.kw)}" placeholder="${ph}" aria-label="${ph}">
       </div>
-      ${this.dateRangeHtml({ fromId: 'ret_f_from', toId: 'ret_f_to', fromVal: s.from, toVal: s.to, onChange: 'App.retApplyFilter()', label: this.t('pu_date') })}
+      ${this.dateRangeHtml({ fromId: 'ret_f_from', toId: 'ret_f_to', fromVal: s.from, toVal: s.to, label: this.t('pu_date') })}
       <span class="pu-filter-actions">
         <button type="button" class="btn btn-outline btn-sm" data-ret="clr">${this.t('pu_clear_filter')}</button>
         <button type="button" class="btn btn-outline btn-sm" aria-pressed="${!!s.dense}" data-ret="dense">${this.t('pu_dense')}</button>
       </span>
-      <select id="ret_f_type" class="pu-select" aria-label="${this.t('ret_type')}" onchange="App.retSetType(this.value)">${typeOpts}</select>`;
+      <select id="ret_f_type" class="pu-select" aria-label="${this.t('ret_type')}">${typeOpts}</select>`;
     this.remountColumnPicker('ret');
   },
 
@@ -243,9 +242,9 @@ Object.assign(App, {
     const body = `<div class="pu-toolbar" style="padding:0 0 10px">
         <div class="pu-search" role="search">
           ${this.icon('search')}
-          <input id="ret_pick_kw" type="search" placeholder="${this.docEsc(ph)}" aria-label="${this.docEsc(ph)}" oninput="App.retPickFilter()">
+          <input id="ret_pick_kw" type="search" placeholder="${this.docEsc(ph)}" aria-label="${this.docEsc(ph)}">
         </div>
-        ${this.dateRangeHtml({ fromId: 'ret_pick_from', toId: 'ret_pick_to', onChange: 'App.retPickFilter(true)', label: this.t('pu_date') })}
+        ${this.dateRangeHtml({ fromId: 'ret_pick_from', toId: 'ret_pick_to', label: this.t('pu_date') })}
         <button type="button" class="btn btn-outline btn-sm" data-ret="pick-reset">${this.t('pu_clear_filter')}</button>
       </div>
       <div id="ret-pick-table"></div>
@@ -333,7 +332,7 @@ Object.assign(App, {
         <th></th><th>${this.t('ret_col_doc_no')}</th><th>${this.t('ret_col_date')}</th>
         <th>${st.partyLabel}</th><th class="text-right">${this.t('ret_col_origin_total')}</th></tr></thead><tbody>
         ${rows.map((r, i) => `<tr class="u-pointer" data-ret="pick-mark" data-id="${this.docEsc(r.doc_no)}">
-          <td><input type="radio" name="ret_pick" id="ret_pick_${i}" value="${this.docEsc(r.doc_no)}"${st.sel === r.doc_no ? ' checked' : ''} onchange="App.retPickMark(this.value)"></td>
+          <td><input type="radio" name="ret_pick" id="ret_pick_${i}" value="${this.docEsc(r.doc_no)}"${st.sel === r.doc_no ? ' checked' : ''} data-ret-pick-mark="${this.docEsc(r.doc_no)}"></td>
           <td><b>${this.docEsc(r.doc_no)}</b></td><td>${this.docEsc(this.fmtDocDate(r.date, r.created_at, r.confirmed_at) || '')}</td>
           <td class="ret-pick-party">${partyCell(r)}</td><td class="text-right"><b>${this.fmtQty(r.total)}</b></td></tr>`).join('')}
         </tbody></table></div>`;
@@ -627,11 +626,11 @@ Object.assign(App, {
     const shown = this.visibleCols('returns', cols);
     const picks = this.retPicks();
     const allOn = pageData.length > 0 && pageData.every(r => picks.has(r.doc_no));
-    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-ret-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} onchange="App.retPickAll(this.checked)"></th>`;
+    const pickCol = `<th class="pu-batch-col"><input type="checkbox" data-ret-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} data-ret-pick-all="1"></th>`;
     const th = pickCol + shown.map(c => this.sortTh(c[1], c[0], tid, c[3])).join('');
     const body = pageData.map(r => {
       const on = s.sel === r.doc_no;
-      const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-ret-pick="${this.docEsc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''} onchange="App.retPickToggle(this.dataset.retPick, this.checked)"></td>`;
+      const pickTd = `<td class="pu-batch-col"><input type="checkbox" data-ret-pick="${this.docEsc(r.doc_no)}" aria-label="${this.t('pu_batch_col')}"${picks.has(r.doc_no) ? ' checked' : ''} data-ret-pick-toggle="${this.docEsc(r.doc_no)}"></td>`;
       return `<tr class="pu-row${on ? ' sel' : ''}${r.status === 'voided' ? ' ret-voided-row' : ''}" data-ra="returns" data-id="${this.docEsc(r.doc_no)}" tabindex="0" data-ret="open">` +
         pickTd + shown.map(c => `<td class="${this.colAlignClass(c[3])}">${c[2](r)}</td>`).join('') + '</tr>';
     }).join('');
@@ -867,6 +866,27 @@ Object.assign(App, {
       if (e.target.id !== 'ret_lqi') return;
       if (e.isComposing || this._retLqComposing) return;
       this.retLineSearch(e.target.value);
+    });
+
+    // P3-1 pick modal + 筛选委托
+    document.addEventListener('input', e => {
+      if (this.currentPage !== 'returns') return;
+      if (e.target.id === 'ret_pick_kw') this.retPickFilter();
+    });
+    document.addEventListener('keydown', e => {
+      if (this.currentPage !== 'returns') return;
+      if (e.key !== 'Enter') return;
+      if (e.target.id === 'ret_f_kw') { e.preventDefault(); this.retApplyFilter(); }
+    });
+    document.addEventListener('change', e => {
+      if (this.currentPage !== 'returns') return;
+      const id = e.target.id;
+      if (id === 'ret_f_type') { this.retSetType(e.target.value); return; }
+      if (id === 'ret_f_from' || id === 'ret_f_to') { this.retApplyFilter(); return; }
+      if (id === 'ret_pick_from' || id === 'ret_pick_to') { this.retPickFilter(true); return; }
+      if (e.target.matches('[data-ret-pick-all]')) { this.retPickAll(e.target.checked); return; }
+      if (e.target.matches('[data-ret-pick-toggle]')) { this.retPickToggle(e.target.dataset.retPickToggle, e.target.checked); return; }
+      if (e.target.matches('[data-ret-pick-mark]')) { this.retPickMark(e.target.dataset.retPickMark); return; }
     });
   },
 

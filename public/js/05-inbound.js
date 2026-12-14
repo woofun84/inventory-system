@@ -338,7 +338,7 @@ Object.assign(App, {
       this.docEsc(o.doc_no) + ' · ' + this.docEsc(o.date || '') + (o.supplier ? ' · ' + this.docEsc(o.supplier) : '') + '</option>'
     ).join('');
     return '<div class="form-group u-full"><label>' + this.t('ret_origin_inbound_doc') + ' *</label>' +
-      '<select id="ib_f_origin_doc" onchange="App.ibOnReturnOriginChange()">' +
+      '<select id="ib_f_origin_doc">' +
       '<option value="">' + this.t('please_select') + '</option>' + originOpts + '</select>' +
       '<small class="u-muted-sm">' + this.t('ret_origin_inbound_hint') + '</small></div>';
   },
@@ -402,7 +402,7 @@ Object.assign(App, {
         '<td class="text-right">' + this.fmtQty(Math.max(0, orig - remain)) + '</td>' +
         '<td class="text-right"><b>' + this.fmtQty(remain) + '</b></td>' +
         '<td class="u-min-w-110"><input type="number" step="0.01" min="0.01" max="' + remain +
-        '" id="ib_pre_qty_' + i + '" oninput="App.ibPreQtyInput(' + i + ', this)" onpaste="App.qtyPaste(event)"></td>' +
+        '" id="ib_pre_qty_' + i + '" data-ib-preq="' + i + '"></td>' +
         (vp ? '<td class="text-right">' + this.fmtMoney(r.price) + '</td>' : '') +
         '</tr>';
     }).join('');
@@ -558,9 +558,9 @@ Object.assign(App, {
             <div class="form-group"><label>${this.t('ibd_no')}</label><input id="ib_f_no" value="${docNo}" readonly placeholder="${this.t('ibd_no_auto_hint')}"></div>
             <div class="form-group"><label>${this.t('ibd_date')} *</label><input id="ib_f_date" type="date" value="${date}"></div>
             ${typeField}
-            <div class="form-group"><label id="ib_f_supplier_label">${this.t(isMiscReturn ? 'ibd_source_unit' : 'ibd_supplier')}${isMiscReturn ? '' : ' *'}</label><input id="ib_f_supplier" list="ib_sup_list" autocomplete="off" oninput="App.ibSupplierChanged(this)"${isMiscReturn ? ' readonly' : ''}><datalist id="ib_sup_list">${supOptions}</datalist><div class="form-error" id="ib_f_supplier_error"></div><div class="form-note" id="ib_f_supplier_note"></div></div>
+            <div class="form-group"><label id="ib_f_supplier_label">${this.t(isMiscReturn ? 'ibd_source_unit' : 'ibd_supplier')}${isMiscReturn ? '' : ' *'}</label><input id="ib_f_supplier" list="ib_sup_list" autocomplete="off"${isMiscReturn ? ' readonly' : ''}><datalist id="ib_sup_list">${supOptions}</datalist><div class="form-error" id="ib_f_supplier_error"></div><div class="form-note" id="ib_f_supplier_note"></div></div>
             <div class="form-group"><label>${this.t('ibd_handler')}</label><input id="ib_f_handler" value="${this.user?.name || this.user?.username || ''}"></div>
-            <div class="form-group" id="ib_f_source_wrap"><label>${this.t('ibd_source')} *</label><select id="ib_f_source" onchange="App.ibOnSourceChange()"><option value="">${this.t('ibd_src_pick')}</option>${sourceOptions}</select></div>
+            <div class="form-group" id="ib_f_source_wrap"><label>${this.t('ibd_source')} *</label><select id="ib_f_source"><option value="">${this.t('ibd_src_pick')}</option>${sourceOptions}</select></div>
             <div class="form-group" id="ib_f_source_refs_wrap"><label>${this.t('ibd_source_refs')}</label><input id="ib_f_source_refs" readonly${this.roPlaceholder()}></div>
             ${returnFields}
             <div class="form-group u-full"><label>${this.t('ibd_remarks')}</label><textarea id="ib_f_remarks" rows="2"></textarea></div>
@@ -1467,6 +1467,12 @@ Object.assign(App, {
         if (field === 'qty') this.ibEditQtyInput(idx, e.target);
         else this.ibEditSet(idx, field, e.target.value);
       }
+      // P3-1 草稿表单供应商输入
+      else if (e.target.id === 'ib_f_supplier') { this.ibSupplierChanged(e.target); }
+      // P3-1 预填行数量输入
+      else if (e.target.matches && e.target.matches('#ib-preload [data-ib-preq]')) {
+        this.ibPreQtyInput(Number(e.target.dataset.ibPreq), e.target);
+      }
     });
 
     document.addEventListener('compositionstart', e => {
@@ -1497,13 +1503,18 @@ Object.assign(App, {
         if (field === 'pick') this.ibPickOrderLine(idx, e.target.value);
         else this.ibEditSet(idx, field, e.target.value);
       }
+      // P3-1 草稿/编辑表单下拉 change
+      else if (e.target.id === 'ib_f_origin_doc') { this.ibOnReturnOriginChange(); }
+      else if (e.target.id === 'ib_f_source') { this.ibOnSourceChange(); }
+      else if (e.target.id === 'ib_e_source') { this.ibOnEditSourceChange(e.target); }
     });
 
     // P3-1 数量格粘贴事件（原 qtyInputCell onPaste 已移除）
     document.addEventListener('paste', e => {
       const t = e.target;
-      if (!t || !t.matches || !t.matches('#ib-edit-lines [data-edit-field="qty"]')) return;
-      this.qtyPaste(e);
+      if (!t || !t.matches) return;
+      if (t.matches('#ib-edit-lines [data-edit-field="qty"]')
+          || t.matches('#ib-preload [data-ib-preq]')) this.qtyPaste(e);
     });
 
     document.addEventListener('keydown', e => {
@@ -1936,7 +1947,7 @@ Object.assign(App, {
         } else {
           const curVal = this._ibSource ? `${this._ibSource.kind}:${this._ibSource.no}` : '';
           poFields = `
-            <div class="form-group"><label>${this.t('ibd_source')} *</label><select id="ib_e_source" onchange="App.ibOnEditSourceChange(this)"><option value="">${this.t('ibd_src_pick')}</option>${this.ibSourceOptionsHtml(curVal)}</select></div>
+            <div class="form-group"><label>${this.t('ibd_source')} *</label><select id="ib_e_source"><option value="">${this.t('ibd_src_pick')}</option>${this.ibSourceOptionsHtml(curVal)}</select></div>
             <div class="form-group"><label>${this.t('ibd_source_refs')}</label><input id="ib_e_source_refs" value="${this.docEsc(this.ibSourceRefsText())}" readonly${this.roPlaceholder()}></div>`;
         }
         const lockHint = linked

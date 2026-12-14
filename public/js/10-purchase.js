@@ -835,6 +835,10 @@ Object.assign(App, {
       else if (e.target.matches && e.target.matches('#pu-edit-lines [data-edit-field]')) {
         this.puEditSet(Number(e.target.dataset.idx), e.target.dataset.editField, e.target.value);
       }
+      // P3-1 表单 clearFieldError（物料数量/合同号）
+      else if (e.target.id === 'pu_l_qty' || e.target.id === 'pu_c_no') {
+        this.clearFieldError(e.target.id);
+      }
     });
 
     // 中文输入法：组词结束后再过滤
@@ -1810,7 +1814,7 @@ Object.assign(App, {
         ${matFilter}
         <select id="pu_l_code" ${isEdit ? 'disabled' : ''}>${matOpts}</select>
         <div class="form-error" id="pu_l_code_error"></div></div>
-      <div class="form-group"><label>${this.t('pu_order_qty')} *</label><input id="pu_l_qty" type="number" step="0.0001" min="${recvFloor}" value="${l.order_qty}" oninput="App.clearFieldError('pu_l_qty')">${recvFloor > 0 ? `<div class="pu-mu u-mt-1">${this.t('pu_received_floor', { received: this.fmtQty(recvFloor) })}</div>` : ''}<div class="form-error" id="pu_l_qty_error"></div></div>
+      <div class="form-group"><label>${this.t('pu_order_qty')} *</label><input id="pu_l_qty" type="number" step="0.0001" min="${recvFloor}" value="${l.order_qty}">${recvFloor > 0 ? `<div class="pu-mu u-mt-1">${this.t('pu_received_floor', { received: this.fmtQty(recvFloor) })}</div>` : ''}<div class="form-error" id="pu_l_qty_error"></div></div>
       ${vp ? `<div class="form-group"><label>${this.t('pu_order_price')}</label>${priceEditable
         ? `<input id="pu_l_price" type="number" step="0.01" min="0" value="${this.fmtPrice2(l.order_price)}">`
         : `<div class="u-py-2">${this.fmtMoney(l.order_price)}</div>`}</div>` : ''}
@@ -1930,7 +1934,7 @@ Object.assign(App, {
     const stOpts = [['active', this.t('pu_status_active')], ['closed', this.t('pu_status_closed_c')]]
       .map(([v, label]) => `<option value="${v}" ${(c.status || 'active') === v ? 'selected' : ''}>${label}</option>`).join('');
     const body = `<div class="form-grid u-max-none">
-      <div class="form-group"><label>${this.t('pu_contract_no')} *</label><input id="pu_c_no" value="${this.docEsc(c.contract_no)}" ${isEdit ? 'readonly' : ''} oninput="App.clearFieldError('pu_c_no')"><div class="form-error" id="pu_c_no_error"></div></div>
+      <div class="form-group"><label>${this.t('pu_contract_no')} *</label><input id="pu_c_no" value="${this.docEsc(c.contract_no)}" ${isEdit ? 'readonly' : ''}><div class="form-error" id="pu_c_no_error"></div></div>
       <div class="form-group"><label>${this.t('pu_contract_name')}</label><input id="pu_c_name" value="${this.docEsc(c.name || '')}"></div>
       <div class="form-group"><label>${this.t('pu_supplier')}</label><input id="pu_c_supplier" list="pu_c_sup_list" value="${this.docEsc(c.supplier || '')}"><datalist id="pu_c_sup_list">${supList}</datalist></div>
       <div class="form-group"><label>${this.t('pu_sign_date')}</label><input id="pu_c_sign" type="date" value="${this.fmtDate(c.sign_date)}"></div>

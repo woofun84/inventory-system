@@ -758,6 +758,11 @@ Object.assign(App, {
         if (field === 'count') this.stEditCountInput(id, e.target);
         else if (field === 'cf-count') this.stCfDiffInput(id, e.target);
       }
+      // P3-1 盘点新建表单 clearFieldError + 类别关键字过滤
+      else if (e.target.id === 'st_f_date') { this.clearFieldError('st_f_date'); }
+      else if (e.target.id === 'st-new-cat-kw') {
+        if (this._stNew) { this._stNew.catKeyword = e.target.value; this.renderStNewCats(); }
+      }
     });
 
     document.addEventListener('compositionstart', e => {
@@ -780,6 +785,11 @@ Object.assign(App, {
       if (e.target.id === 'st_f_from') { s.f.from = e.target.value; st.page = 1; this.stRefreshList(); }
       else if (e.target.id === 'st_f_to') { s.f.to = e.target.value; st.page = 1; this.stRefreshList(); }
       else if (e.target.id === 'st-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.stRefreshList(); }
+      // P3-1 盘点新建弹窗 change 分发
+      else if (e.target.id === 'st-new-mat-cat') {
+        if (this._stNew) { this._stNew.matCategory = e.target.value; this.msClose(); }
+      }
+      else if (e.target.matches('[data-toggle-cat]')) { this.toggleStNewCat(e.target.dataset.toggleCat); }
     });
 
     document.addEventListener('keydown', e => {
@@ -915,7 +925,7 @@ Object.assign(App, {
       `<div class="ui-note ui-note--info">${this.t('st_create_hint')}</div>
       <div class="form-grid u-max-none">
         <div class="form-group"><label>${this.t('st_no')}</label><input value="${this.docEsc(no)}" readonly${this.roPlaceholder()}></div>
-        <div class="form-group"><label>${this.t('adj_date')} *</label><input id="st_f_date" type="date" value="${date}" oninput="App.clearFieldError('st_f_date')"><div class="form-error" id="st_f_date_error"></div></div>
+        <div class="form-group"><label>${this.t('adj_date')} *</label><input id="st_f_date" type="date" value="${date}"><div class="form-error" id="st_f_date_error"></div></div>
         <div class="form-group"><label>${this.t('st_handler')}</label><input id="st_f_handler" value="${this.docEsc(this.user?.name || this.user?.username || '')}"></div>
         <div class="form-group u-full"><label>${this.t('st_remark')}</label><input id="st_f_remarks" placeholder="${this.t('st_remark')}"></div>
       </div>
@@ -953,8 +963,7 @@ Object.assign(App, {
     }
     if (s.scope === 'category') {
       box.innerHTML = `<div class="ui-note ui-note--info">${this.t('st_scope_mode_category_hint')}</div>
-        <input id="st-new-cat-kw" type="text" class="st-load-search" placeholder="${this.t('st_cat_filter')}" value="${this.docEsc(s.catKeyword || '')}"
-          oninput="App._stNew.catKeyword=this.value;App.renderStNewCats()">
+        <input id="st-new-cat-kw" type="text" class="st-load-search" placeholder="${this.t('st_cat_filter')}" value="${this.docEsc(s.catKeyword || '')}">
         <div class="st-load-cat-list" id="st-new-cat-list"></div>
         <div class="st-load-stat" id="st-new-stat"></div>`;
       this.renderStNewCats();
@@ -966,7 +975,7 @@ Object.assign(App, {
     const cats = [...new Set(mats.map(m => m.category).filter(Boolean))];
     box.innerHTML = `<div class="ui-note ui-note--info">${this.t('st_scope_mode_specified_hint')}</div>
       <div class="st-new-mat-filter">
-        <select id="st-new-mat-cat" onchange="App._stNew.matCategory=this.value;App.msClose()">
+        <select id="st-new-mat-cat">
           <option value="">${this.t('st_all_categories')}</option>
           ${cats.map(c => `<option value="${this.docEsc(c)}"${s.matCategory === c ? ' selected' : ''}>${this.docEsc(c)}</option>`).join('')}
         </select>
@@ -988,10 +997,8 @@ Object.assign(App, {
     const cats = (this._stNewCats || []).filter(c => this.matchKeywords([c], s.catKeyword));
     if (!cats.length) { box.innerHTML = `<div class="pu-empty">${this.t('pu_no_data')}</div>`; return; }
     box.innerHTML = cats.map(c => {
-      // 分类名作为 onclick 字符串参数：先 JSON 字符串化，再做 HTML 属性转义
-      const catArg = this.docEsc(JSON.stringify(String(c == null ? '' : c)));
       return `<label class="st-load-cat-item"><input type="checkbox" ${s.categories.includes(c) ? 'checked' : ''}
-      onchange="App.toggleStNewCat(${catArg})"><span>${this.docEsc(c)}</span></label>`;
+      data-toggle-cat="${this.docEsc(String(c == null ? '' : c))}"><span>${this.docEsc(c)}</span></label>`;
     }).join('');
   },
 
