@@ -721,16 +721,19 @@ Object.assign(App, {
       if (this.currentPage !== 'stocktake') return;
       // 勾选框只切换选择，不打开详情行（勾选状态由 change 事件处理）
       if (e.target.closest('input[type="checkbox"], .pu-batch-col')) return;
-      // data-act 按钮优先处理，stopPropagation 阻止冒泡到全局兜底
-      // （全局兜底传 DOM element 而非 id，会把 [object HTMLButtonElement] 拼进 URL）
+      // data-act 按钮优先处理，stopPropagation 阻止冒泡到外层容器/捕获阶段
+      // （全局兜底在 document 上后注册，stopPropagation 对同 target 无效，
+      //  所以兜底也得按 dataset 正确传参；这里 stopPropagation 至少阻止冒泡到 window）
       const act = e.target.closest('[data-act]');
       if (act) {
-        e.preventDefault(); e.stopPropagation();
         const fn = act.dataset.act;
-        if (typeof App[fn] !== 'function') return;
-        switch (fn) {
-          case 'removeStocktakeLine': App.removeStocktakeLine(Number(act.dataset.id)); break;
-          default: App[fn](act); break;
+        if (typeof App[fn] === 'function') {
+          e.preventDefault(); e.stopPropagation();
+          const ds = act.dataset;
+          if ('id' in ds) App[fn](Number(ds.id));
+          else if ('doc' in ds) App[fn](ds.doc);
+          else if ('row' in ds) App[fn](Number(ds.row));
+          else App[fn](act);
         }
         return;
       }
