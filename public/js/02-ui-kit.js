@@ -245,6 +245,10 @@ Object.assign(App, {
   // 生成 <aside class="pu-insp"> 的 innerHTML；aside 的 hidden/open/wide 态由调用方控制。
   // 设计：模块只负责准备"数据 + 已转义 HTML 片段"，shell 负责统一结构。
   //
+  // a11y 取舍：aside 调用方统一加 aria-label，不加 role="dialog" ——
+  //   ≥1600px 并排档下抽屉常驻页面流内、不具模态语义；
+  //   1025–1599px 覆盖式虽像抽屉但无独立焦点归还策略（焦点回归列表），与对话框交互模式不同。
+  //
   // cfg = {
   //   bodyPrefix           string  返回列表按钮 / 跨模块返回按钮 HTML（已含完整属性）
   //   headTypeLabel        string  类型 + 小徽标（HTML 已转义）

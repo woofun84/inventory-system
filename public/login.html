@@ -108,18 +108,18 @@
   <div class="login-notice" id="login-notice"></div>
   <div class="login-form">
     <div class="form-group">
-      <label id="lbl-user">用户名</label>
+      <label id="lbl-user" for="username">用户名</label>
       <input id="username" type="text" autocomplete="username" autofocus autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="请输入用户名">
     </div>
     <div class="form-group">
-      <label id="lbl-pass">密码</label>
+      <label id="lbl-pass" for="password">密码</label>
       <div class="login-pass">
         <input id="password" type="password" autocomplete="current-password" placeholder="请输入密码">
         <button class="login-pass-toggle" id="pw-toggle" type="button" data-act="togglePw"></button>
       </div>
     </div>
     <button class="btn btn-primary login-btn" id="btn-login" data-act="doLogin">登 录</button>
-    <div class="login-error" id="err"></div>
+    <div class="login-error" id="err" role="alert" aria-live="polite"></div>
   </div>
   <div class="login-hint" id="hint">初始管理员账号由部署环境配置，请联系系统管理员获取</div>
 </div>
