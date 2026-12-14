@@ -1272,9 +1272,9 @@ Object.assign(App, {
       </div>`));
     this.puRenderEditForm();
     if (!isNew) this.puRenderEditLines();
-    // 编辑页根容器 click 委托
+    // 编辑页根容器 click 委托（闭包守卫：同一 DOM 节点只绑一次）
     const editRoot = document.getElementById('pu-edit-root');
-    if (editRoot) editRoot.addEventListener('click', (e) => {
+    if (editRoot) editRoot.addEventListener('click', this._puEditRootActHandler || (this._puEditRootActHandler = (e) => {
       const a = e.target.closest('[data-act]');
       if (!a) return;
       e.stopPropagation();
@@ -1288,7 +1288,7 @@ Object.assign(App, {
         case 'puConfirmOrder': App.puConfirmOrder(); break;
         case 'puEditRemoveRow': App.puEditRemoveRow(Number(a.dataset.row)); break;
       }
-    });
+    }));
   },
 
   // 表头表单（新建与整单编辑共用）

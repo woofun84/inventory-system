@@ -574,9 +574,9 @@ Object.assign(App, {
         </div>
       </div>`));
     this.ibOnTypeChange();
-    // 新建页根容器 click 委托
+    // 新建页根容器 click 委托（闭包守卫：同一 DOM 节点只绑一次）
     const newRoot = document.getElementById('ib-new-root');
-    if (newRoot) newRoot.addEventListener('click', (e) => {
+    if (newRoot) newRoot.addEventListener('click', this._ibNewRootActHandler || (this._ibNewRootActHandler = (e) => {
       const a = e.target.closest('[data-act]');
       if (!a) return;
       e.stopPropagation();
@@ -585,7 +585,7 @@ Object.assign(App, {
         case 'backToInboundList': App.backToInboundList(); break;
         case 'createInboundDoc': App.createInboundDoc(); break;
       }
-    });
+    }));
   },
 
   // 空内容门槛的就地提示：把「为什么没建单」贴在按钮上方，而不是弹到屏幕右上角。
@@ -1745,11 +1745,12 @@ Object.assign(App, {
       </div>`));
 
     this.renderInboundEdit();
-    // 编辑页根容器 click 委托
+    // 编辑页根容器 click 委托（闭包守卫：同一 DOM 节点只绑一次）
     const editRoot = document.getElementById('ib-edit-root');
-    if (editRoot) editRoot.addEventListener('click', (e) => {
+    if (editRoot) editRoot.addEventListener('click', this._ibEditRootActHandler || (this._ibEditRootActHandler = (e) => {
       const a = e.target.closest('[data-act]');
       if (!a) return;
+      e.stopPropagation();
       e.preventDefault();
       switch (a.dataset.act) {
         case 'backToInboundDetail': App.backToInboundDetail(a.dataset.doc); break;
@@ -1761,7 +1762,7 @@ Object.assign(App, {
         case 'removeInboundEditRow': App.removeInboundEditRow(Number(a.dataset.row)); break;
         case 'loadInboundCorrectionPending': App.loadInboundCorrectionPending(); break;
       }
-    });
+    }));
   },
 
   // 编辑页数据加载：写回 _ibDetail / _ibSupplierList 等模块态，调用方据此渲染。
