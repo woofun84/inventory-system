@@ -1706,7 +1706,10 @@ Object.assign(App, {
       this.toast(this.t('pu_delete_only_draft'), 'error');
       return;
     }
-    this.puConfirmDelete(this.t('pu_delete_order'), `${this.docEsc(poNo)} — ${this.t('pu_delete_order_msg')}`, async () => {
+    const lineCount = (rec && rec.d && (rec.d.lines || []).length) || 0;
+    const title = this.t('delete_doc_title', { type: '采购单', no: this.docEsc(poNo) });
+    const detailText = lineCount > 0 ? this.t('delete_detail_count', { n: lineCount }) : this.t('delete_no_detail');
+    this.puConfirmDelete(title, detailText, async () => {
       let snap = this._puDetail['orders:' + poNo];
       snap = snap && snap.d ? snap.d : null;
       if (!snap) { try { snap = await this.api('/api/purchase/orders/' + encodeURIComponent(poNo)); } catch (_) { snap = null; } }
@@ -1953,7 +1956,8 @@ Object.assign(App, {
   },
 
   deleteContract(contractNo) {
-    this.puConfirmDelete(this.t('pu_delete_contract'), `${this.docEsc(contractNo)} — ${this.t('pu_delete_contract_msg')}`, async () => {
+    const title = this.t('delete_doc_title', { type: '合同', no: this.docEsc(contractNo) });
+    this.puConfirmDelete(title, this.t('delete_no_detail'), async () => {
       let snap = this._puDetail['contracts:' + contractNo];
       snap = snap && snap.d ? snap.d : null;
       if (!snap) { try { snap = await this.api('/api/purchase/contracts/' + encodeURIComponent(contractNo)); } catch (_) { snap = null; } }

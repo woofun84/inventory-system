@@ -352,7 +352,6 @@ const I18N = {
     ibd_over_receipt_line: '第 {n} 行 {code}：该采购行未到货 {unreceived}，本单要填 {requested}，超出 {over}',
     ibd_over_receipt_soft_tip: '超收允许继续填写，提交时会再次确认。',
     ibd_over_receipt_confirm_hint: '确认后仍按超收入库，并记入审计。',
-    ibd_delete_draft_confirm: '确定删除草稿 {no}？当前明细：{n} 行。',
     ibd_stock_short_line: '{code}：需 {req}，可用 {avail}',
     // 入库更正（2026-11 第七批：作废重开）
     ibd_corr: '更正', ibd_corr_title: '单据更正', ibd_corr_section_lines: '更正明细',
@@ -428,7 +427,7 @@ const I18N = {
     ret_no_origin_tab_empty: '该单为无原单退库，未关联原出库单',
     ret_qty_over_origin: '第 {n} 行退库数量超过剩余可退量（最多 {max}）',
     ret_confirm_ask: '确认过账后将影响库存，是否继续？', ret_confirmed: '已确认过账',
-    ret_confirm_failed: '确认过账失败', ret_delete_ask: '确定删除该草稿单据吗？',
+    ret_confirm_failed: '确认过账失败',
     // ---- 采购退货三档（2026-11 第五批）----
     ret_origin_inbound_doc: '原入库单', ret_source_doc: '来源入库单', ret_remaining_qty: '剩余可退',
     ret_source_preview_hint: '共 {n} 条可退明细，填写退货数量（留空的行不生成明细）。',
@@ -489,7 +488,7 @@ const I18N = {
     st_empty_draft_add: '开始盘点录入',
     obd_stock_detail: '{code}：需 {requested}，可用 {available}',
     obd_stock_short_detail: '库存不足：{detail}',
-    obd_delete_confirm_lines: '确定删除草稿 {no}？\n当前明细：{n} 行。\n删除只适用于未过账草稿，不会产生库存流水；已过账单据不能删除。',
+
     colon: '：',
     // ---- 盘点（stocktake）----
     nav_stocktake: '库存盘点',
@@ -594,10 +593,11 @@ const I18N = {
     pu_order_created: '采购单已创建', pu_order_deleted: '采购单已删除',
     pu_contract_created: '合同已创建', pu_contract_updated: '合同已更新', pu_contract_deleted: '合同已删除',
     pu_line_added: '明细已添加', pu_line_updated: '明细已更新', pu_line_deleted: '明细已移除',
-    pu_delete_order: '确定删除采购单', pu_delete_order_msg: '及其全部明细？已有入库记录的采购单不可删除。',
     pu_delete_only_draft: '已确认的采购单不能删除，仅草稿状态的采购单可以删除',
-    pu_delete_contract: '确定删除合同', pu_delete_contract_msg: '已被采购单/入库单引用的合同不可删除。',
     pu_delete_line: '确定移除这条明细？',
+    delete_doc_title: '删除{type} {no}',
+    delete_detail_count: '当前明细：{n} 行。',
+    delete_no_detail: '确认删除？',
     // ---- 采购单编辑页（草稿 → 确认）----
     pu_status_draft: '草稿', pu_status_posted: '已确认', pu_status_cancelled: '已取消',
     pu_order_status: '单据状态',

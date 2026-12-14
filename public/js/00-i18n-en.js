@@ -345,7 +345,6 @@ I18N.en = {
     ibd_over_receipt_line: 'Line {n} {code}: outstanding {unreceived}, this receipt {requested}, over by {over}',
     ibd_over_receipt_soft_tip: 'Over-receipt can still be entered; you will confirm again on submit.',
     ibd_over_receipt_confirm_hint: 'Confirming will receive the overage and record it in the audit trail.',
-    ibd_delete_draft_confirm: 'Delete draft {no}? {n} lines in this draft.',
     ibd_stock_short_line: '{code}: need {req}, available {avail}',
     // Inbound correction (2026-11 batch 6)
     ibd_corr: 'Correct', ibd_corr_title: 'Document Correction', ibd_corr_section_lines: 'Corrected Lines',
@@ -426,7 +425,7 @@ I18N.en = {
     ret_no_origin_tab_empty: 'This return has no source outbound doc',
     ret_qty_over_origin: 'Line {n} exceeds the remaining reversible qty (max {max})',
     ret_confirm_ask: 'Posting will affect stock. Continue?', ret_confirmed: 'Posted successfully',
-    ret_confirm_failed: 'Failed to post', ret_delete_ask: 'Delete this draft document?',
+    ret_confirm_failed: 'Failed to post',
     // ---- Purchase return linkage tiers (2026-11 batch 5) ----
     ret_origin_inbound_doc: 'Original Inbound Doc', ret_source_doc: 'Source Inbound Doc', ret_remaining_qty: 'Reversible',
     ret_source_preview_hint: '{n} reversible lines. Enter return qty; blank lines are skipped.',
@@ -487,7 +486,6 @@ I18N.en = {
     st_empty_draft_add: 'Start Stocktake Entry',
     obd_stock_detail: '{code}: need {requested}, available {available}',
     obd_stock_short_detail: 'Insufficient stock: {detail}',
-    obd_delete_confirm_lines: 'Delete draft {no}?\nCurrent lines: {n}.\nOnly unposted drafts can be deleted; no stock transactions are generated. Posted documents cannot be deleted.',
     colon: ': ',
     // ---- Stocktake ----
     nav_stocktake: 'Stocktake',
@@ -592,10 +590,11 @@ I18N.en = {
     pu_order_created: 'Purchase order created', pu_order_deleted: 'Purchase order deleted',
     pu_contract_created: 'Contract created', pu_contract_updated: 'Contract updated', pu_contract_deleted: 'Contract deleted',
     pu_line_added: 'Line added', pu_line_updated: 'Line updated', pu_line_deleted: 'Line removed',
-    pu_delete_order: 'Delete purchase order', pu_delete_order_msg: 'and all its lines? Orders with inbound records cannot be deleted.',
     pu_delete_only_draft: 'Confirmed purchase orders cannot be deleted; only drafts can be deleted.',
-    pu_delete_contract: 'Delete contract', pu_delete_contract_msg: 'Contracts referenced by orders or inbound docs cannot be deleted.',
     pu_delete_line: 'Remove this line?',
+    delete_doc_title: 'Delete {type} {no}',
+    delete_detail_count: 'Current lines: {n}.',
+    delete_no_detail: 'Confirm deletion?',
     // ---- Purchase order editor (draft → confirm) ----
     pu_status_draft: 'Draft', pu_status_posted: 'Confirmed', pu_status_cancelled: 'Cancelled',
     pu_order_status: 'Status',

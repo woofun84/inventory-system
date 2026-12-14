@@ -2984,8 +2984,9 @@ Object.assign(App, {
     const rec = this._ibDetailCache[docNo];
     const d = (this._ibDetail && this._ibDetail.doc_no === docNo) ? this._ibDetail : (rec && rec.d) || null;
     const lineCount = d ? (d.lines || []).length : null;
+    const title = this.t('delete_doc_title', { type: '入库单', no: this.docEsc(docNo) });
     const detailText = lineCount === null ? this.t('ibd_delete_confirm')
-      : this.t('ibd_delete_draft_confirm', { no: this.docEsc(docNo), n: lineCount });
+      : this.t('delete_detail_count', { n: lineCount });
 
     const doDelete = async () => {
       let snap = d;
@@ -3019,7 +3020,7 @@ Object.assign(App, {
         await this.gotoPage('inbound');
       };
     };
-    this.puConfirmDelete(this.t('delete'), detailText, doDelete, this.t('deleted'));
+    this.puConfirmDelete(title, detailText, doDelete, this.t('deleted'));
   },
 
   // ========== 导航 ==========

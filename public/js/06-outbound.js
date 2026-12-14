@@ -2303,8 +2303,9 @@ Object.assign(App, {
     let d = this._obDetail && this._obDetail.doc_no === docNo ? this._obDetail : null;
     d = d || (rec && rec.d) || null;
     const lineCount = d ? (d.lines || []).length : null;
+    const title = this.t('delete_doc_title', { type: '出库单', no: this.docEsc(docNo) });
     const detailText = lineCount === null ? this.t('obd_delete_confirm')
-      : this.t('obd_delete_confirm_lines', { no: this.docEsc(docNo), n: lineCount });
+      : this.t('delete_detail_count', { n: lineCount });
 
     const doDelete = async () => {
       let snap = d;
@@ -2332,7 +2333,7 @@ Object.assign(App, {
         await this.gotoPage('outbound');
       };
     };
-    this.puConfirmDelete(this.t('delete'), detailText, doDelete, this.t('deleted'));
+    this.puConfirmDelete(title, detailText, doDelete, this.t('deleted'));
   },
 
   // ========== 导航 ==========
