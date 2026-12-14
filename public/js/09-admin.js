@@ -49,7 +49,6 @@ Object.assign(App, {
     }).join(''); }
     document.getElementById('users-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('users-pager').innerHTML = this.renderPager(tid, sorted.length);
-    App.bindActDelegation(document.getElementById('users-content'));
   },
 
   onUsersFilter() {

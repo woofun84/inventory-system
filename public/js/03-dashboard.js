@@ -52,14 +52,7 @@ Object.assign(App, {
       const dc = document.getElementById('dashboard-content');
       dc.innerHTML = html;
       this.bindDashRows(dc);
-      if (!dc.dataset.actDelegated) {
-        dc.dataset.actDelegated = '1';
-        dc.addEventListener('click', e => {
-          const el = e.target.closest('[data-act]');
-          if (!el) return;
-          if (el.dataset.act === 'showCostVariance') App.showCostVariance();
-        });
-      }
+      // showCostVariance 等 data-act 由 01-core.js 全局委托统一处理，勿在此重复绑定
       // 图表是增强层：即使脚本或画布异常，也不能让指标卡与风险清单一起消失
       await this.safeRenderCharts(data, vp);
     } catch (e) {

@@ -57,7 +57,6 @@ Object.assign(App, {
     }
     document.getElementById('suppliers-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('suppliers-pager').innerHTML = this.renderPager(tid, sorted.length);
-    App.bindActDelegation(document.getElementById('suppliers-content'));
   },
 
   async editSupplier(id) {
@@ -128,7 +127,6 @@ Object.assign(App, {
       if (data.loginLock && this.can('settings', 'security')) html += this.renderLoginLock(data.loginLock);
       document.getElementById('settings-content').innerHTML = html;
       if (data.docNoRules) this.previewDocNo();
-      App.bindActDelegation(document.getElementById('settings-content'));
     } catch (e) { document.getElementById('settings-content').innerHTML = this.emptyState(this.docEsc(e.message)); }
   },
 
@@ -632,46 +630,6 @@ Object.assign(App, {
   },
 
   async deleteParam(type, id) { this.confirmDialog(this.t('cf_delete_param'), '', async () => { try { await this.api(`/api/params/${type}/${id}`, 'DELETE'); this.toast(this.t('deleted')); this.renderSettings(); } catch (e) { this.toast(e.message, 'error'); } }); },
-
-  // 各 render 函数末尾调用，给根容器挂上 data-act 事件委托；重复 render 不会重复绑定
-  bindActDelegation(root) {
-    if (!root || root.dataset.actDelegated) return;
-    root.dataset.actDelegated = '1';
-    root.addEventListener('click', e => {
-      const el = e.target.closest('[data-act]');
-      if (!el) return;
-      e.stopPropagation();  // 阻止冒泡到 document 全局兜底，避免双触发
-      const act = el.dataset.act;
-      const id = el.dataset.id != null ? Number(el.dataset.id) : null;
-      switch (act) {
-        // 供应商（08）
-        case 'editSupplier': App.editSupplier(id); break;
-        case 'enableSupplier': App.enableSupplier(id); break;
-        case 'deleteSupplier': App.deleteSupplier(id); break;
-        // 用户（09）
-        case 'editUser': App.editUser(id); break;
-        case 'unlockUser': App.unlockUser(id); break;
-        // 参数设置（08）
-        case 'deleteParam': App.deleteParam(el.dataset.type, Number(el.dataset.pid)); break;
-        case 'addParam': App.addParam(el.dataset.type); break;
-        // 备份（08）
-        case 'downloadBackup': App.downloadBackup(el); break;
-        case 'confirmRestore': App.confirmRestore(); break;
-        // 自动备份（08）
-        case 'toggleAutoBackup': App.toggleAutoBackup(); break;
-        case 'saveAutoBackup': App.saveAutoBackup(); break;
-        case 'runAutoBackupNow': App.runAutoBackupNow(el); break;
-        // CV / 清库（08）
-        case 'confirmSettleVariance': App.confirmSettleVariance(); break;
-        case 'confirmClear': App.confirmClear(el.dataset.mode); break;
-        // 设置保存（08）
-        case 'saveDocNoRules': App.saveDocNoRules(); break;
-        case 'saveLoginLock': App.saveLoginLock(); break;
-        // Dashboard（03）
-        case 'showCostVariance': App.showCostVariance(); break;
-      }
-    });
-  },
 
 });
 

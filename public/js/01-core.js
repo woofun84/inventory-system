@@ -324,6 +324,9 @@ const App = {
   // 改为 data-act + data-xxx 参数的形式，避免 inline event handler 字符串。
   // 已存在的 onkeydown / oninput / onchange 不动，仅覆盖 click。
   initGlobalClickDelegate() {
+    // App.init 理论上只执行一次；仍加身份 guard，避免热调试/重复初始化时同一点击被分发多份
+    if (this._globalClickBound) return;
+    this._globalClickBound = true;
     document.addEventListener('click', (e) => {
       const t = e.target;
 
@@ -370,13 +373,12 @@ const App = {
       const emptyAction = t.closest('[data-empty-action]');
       if (emptyAction) { try { (0, eval)(emptyAction.dataset.emptyAction); } catch (_) {} return; }
 
-      // 9) 通用 data-act：只管全局顶栏/侧栏/底部浮层里的按钮（不在任何模块 root 容器内）。
-      //    入库/出库/采购/盘点/物料/审计/看板/设置/用户等业务按钮 → 交给各模块 root 容器自己的 click 委托处理。
-      //    这样 click 冒泡到 document 时全局委托 return，避免和模块 root 委托双重触发。
+      // 9) 通用 data-act：全项目唯一的业务动作分发入口。
+      //    各模块不要再在 document/root 上注册第二份通用 [data-act] 分发：
+      //    同一事件会被执行两次，侧栏 gotoPage 还可能被无参数再调一次而落到 #query。
       const actEl = t.closest('[data-act]');
       if (actEl) {
         const act = actEl.dataset.act;
-        if (typeof App[act] !== 'function') return;
         const ds = actEl.dataset;
         switch (act) {
           // —— 全局顶栏/侧栏/底部浮层（document 根元素，没有模块 root 委托覆盖）——
@@ -411,18 +413,28 @@ const App = {
           // 这样即使与模块委托双重触发（stopPropagation 对同 target 已注册监听器无效），
           // 两次调用的参数也完全一致，不会互相覆盖。
           default: {
-            if (typeof App[act] !== 'function') return;
-            const ds = actEl.dataset;
-            if ('id' in ds) App[act](Number(ds.id));
-            else if ('doc' in ds) App[act](ds.doc);
-            else if ('row' in ds) App[act](Number(ds.row));
-            else if ('scope' in ds) App[act](ds.scope);
-            else if ('days' in ds) App[act](Number(ds.days));
-            else if ('module' in ds) App[act](ds.module);
-            else if ('keyword' in ds) App[act](ds.keyword);
-            else if ('extra' in ds) App[act](ds.extra);
-            else if ('val' in ds) App[act](ds.val);  // matComboPick 物料自动补全
-            else App[act]();
+            // data-fn：动态指定实际处理函数（如盘点已选物料行的 removeRow）
+            const fnName = ds.fn;
+            const dynFn = fnName && typeof App[fnName] === 'function' ? App[fnName] : null;
+            if (typeof App[act] !== 'function' && !dynFn) return;
+            const fn = dynFn || App[act];
+            if (dynFn) { fn.call(App, Number(ds.row)); return; }
+            // 依赖被点击元素的 handler（按钮 loading、展开行等）：显式传 actEl
+            if (act === 'downloadBackup' || act === 'runAutoBackupNow' || act === 'stAdjToggle') {
+              fn.call(App, actEl); return;
+            }
+            if ('id' in ds) fn.call(App, Number(ds.id));
+            else if ('doc' in ds) fn.call(App, ds.doc);
+            else if ('row' in ds) fn.call(App, Number(ds.row));
+            else if ('scope' in ds) fn.call(App, ds.scope);
+            else if ('days' in ds) fn.call(App, Number(ds.days));
+            else if ('module' in ds) fn.call(App, ds.module);
+            else if ('keyword' in ds) fn.call(App, ds.keyword);
+            else if ('extra' in ds) fn.call(App, ds.extra);
+            else if ('val' in ds) fn.call(App, ds.val);  // matComboPick 物料自动补全
+            else if ('type' in ds) fn.call(App, ds.type, 'pid' in ds ? Number(ds.pid) : undefined);  // addParam(type) / deleteParam(type, pid)
+            else if ('mode' in ds) fn.call(App, ds.mode);  // confirmClear
+            else fn.call(App);
             return;
           }
         }
@@ -1168,6 +1180,10 @@ const App = {
   // hash 未变化（点当前菜单）时也强制重渲染+重新取数，不再依赖浏览器派发 hashchange。
   async gotoPage(name, opts = {}) {
     const { replace = false, render = true } = opts;
+    // 防御无参数/非法页面名：历史上重复事件委托曾以 gotoPage() 空调用把 hash 写成
+    // #undefined，随后被 router 当作旧地址统一改写成 #query。直接忽略非法导航。
+    const pageKey = String(name == null ? '' : name).split('?')[0];
+    if (!this.pageKeys.includes(pageKey)) return false;
     // render:false 属于模块内部跳转（随后会立即渲染目标页），不做离开确认
     if (render && !(await this.confirmDiscardChanges())) return false;
     this.closeSidebar();

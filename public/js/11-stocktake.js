@@ -721,24 +721,12 @@ Object.assign(App, {
       if (this.currentPage !== 'stocktake') return;
       // 勾选框只切换选择，不打开详情行（勾选状态由 change 事件处理）
       if (e.target.closest('input[type="checkbox"], .pu-batch-col')) return;
-      // data-act 按钮优先处理，stopPropagation 阻止冒泡到外层容器/捕获阶段
-      // （全局兜底在 document 上后注册，stopPropagation 对同 target 无效，
-      //  所以兜底也得按 dataset 正确传参；这里 stopPropagation 至少阻止冒泡到 window）
-      const act = e.target.closest('[data-act]');
-      if (act) {
-        const fn = act.dataset.act;
-        if (typeof App[fn] === 'function') {
-          e.preventDefault(); e.stopPropagation();
-          const ds = act.dataset;
-          if ('id' in ds) App[fn](Number(ds.id));
-          else if ('doc' in ds) App[fn](ds.doc);
-          else if ('row' in ds) App[fn](Number(ds.row));
-          else if ('scope' in ds) App[fn](ds.scope);
-          else if ('days' in ds) App[fn](Number(ds.days));
-          else App[fn]();  // 无参数（stConfirmFromEdit / saveStocktakeCounts / openStocktakeAddLinesModal 等）
-        }
-        return;
-      }
+      // data-act 统一由 01-core.js 全局委托分发。
+      // 这里不能再对 [data-act] 调一次 App[fn]：本监听器与全局委托都在 document 上，
+      // stopPropagation 无法阻止同一节点的其他监听器，会造成按钮双触发；
+      // 侧栏 gotoPage 还会被无参数再调一次，把 #audit/#stocktake 冲成 #query。
+      // 但要阻止按钮点击继续命中下方「整行打开详情」逻辑。
+      if (e.target.closest('[data-act]')) return;
       const el = e.target.closest('[data-st]');
       if (el) { e.preventDefault(); this.stAction(el.dataset.st, el.dataset.id, el); return; }
       const row = e.target.closest('#st-root tr[data-ra]');

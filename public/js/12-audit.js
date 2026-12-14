@@ -367,23 +367,9 @@
           <div class="data-scroll" id="audit-scroll"></div>
           <div class="pu-pager" id="audit-pager"></div>
         </div>`));
-      if (!this._auditClickBound) {
-        this._auditClickBound = true;
-        document.addEventListener('click', e => {
-          if (this.currentPage !== 'audit') return;
-          const act = e.target.closest('[data-act]');
-          if (!act) return;
-          const fn = act.dataset.act;
-          if (typeof App[fn] !== 'function') return;
-          e.preventDefault(); e.stopPropagation();
-          const ds = act.dataset;
-          if ('id' in ds) App[fn](Number(ds.id));
-          else if ('doc' in ds) App[fn](ds.doc);
-          else if ('row' in ds) App[fn](Number(ds.row));
-          else if ('days' in ds) App[fn](Number(ds.days));
-          else App[fn]();
-        });
-      }
+      // 本页所有 data-act（筛选、导出、详情等）统一由 01-core.js 全局委托分发。
+      // 不要在 document 上再注册通用 [data-act] 委托：侧栏按钮也会冒泡到 document，
+      // 会导致 gotoPage 被无参数再调一次（#undefined → router 改写为 #query），且所有按钮双触发。
       await this.loadAuditLogs();
     },
 
