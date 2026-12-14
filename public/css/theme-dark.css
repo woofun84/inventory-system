@@ -179,6 +179,6 @@
 [data-theme="dark"] .card,
 [data-theme="dark"] .pu-card,
 [data-theme="dark"] .page-header-row {
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: background-color var(--dur-motion) ease, border-color var(--dur-motion) ease, color var(--dur-motion) ease;
 }
 

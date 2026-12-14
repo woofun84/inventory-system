@@ -480,7 +480,7 @@ body {
   font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

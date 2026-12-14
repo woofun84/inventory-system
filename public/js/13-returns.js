@@ -113,7 +113,7 @@ Object.assign(App, {
         `<option value="${this.docEsc(k)}"${currentType === k ? ' selected' : ''}>${this.docEsc(label)}</option>`
       ).join('');
     box.innerHTML = `<div class="pu-search" role="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        ${this.icon('search')}
         <input id="ret_f_kw" type="search" value="${this.docEsc(s.kw)}" placeholder="${ph}" aria-label="${ph}"
           onkeydown="if(event.key==='Enter')App.retApplyFilter()">
       </div>
@@ -242,7 +242,7 @@ Object.assign(App, {
     const ph = this.t(isStock ? 'ret_pick_filter_ph_stock' : 'ret_pick_filter_ph');
     const body = `<div class="pu-toolbar" style="padding:0 0 10px">
         <div class="pu-search" role="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          ${this.icon('search')}
           <input id="ret_pick_kw" type="search" placeholder="${this.docEsc(ph)}" aria-label="${this.docEsc(ph)}" oninput="App.retPickFilter()">
         </div>
         ${this.dateRangeHtml({ fromId: 'ret_pick_from', toId: 'ret_pick_to', onChange: 'App.retPickFilter(true)', label: this.t('pu_date') })}

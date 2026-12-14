@@ -93,7 +93,7 @@ Object.assign(App, {
     const s = this.stState();
     const ph = this.t('st_filter_hint');
     box.innerHTML = `<div class="pu-search" role="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        ${this.icon('search')}
         <input id="st_f_kw" type="search" value="${this.docEsc(s.f.kw)}" placeholder="${ph}" aria-label="${ph}">
       </div>
       ${this.dateRangeHtml({ fromId: 'st_f_from', toId: 'st_f_to', fromVal: s.f.from, toVal: s.f.to, label: this.t('pu_date') })}
@@ -966,8 +966,7 @@ Object.assign(App, {
         <span class="pu-msearch-host st-new-mat-search">
           <input id="st-new-mat-kw" type="search" value="" placeholder="${this.t('st_pick_search_ph')}"
             aria-label="${this.t('st_pick_search_ph')}"
-            oninput="App.stNewMatKwInput(this)" onfocus="App.stNewMsOpen(this)" onblur="App.msBlur()"
-            onkeydown="App.msKey(event)" oncompositionstart="App.msCompositionStart()" oncompositionend="App.msCompositionEnd(this)">
+            ${App.msInputAttrs('stNewMatKwInput','stNewMsOpen')}>
         </span>
         <span class="st-load-stat" id="st-new-mat-stat"></span>
       </div>
@@ -1436,8 +1435,7 @@ Object.assign(App, {
       <span class="pu-msearch-host st-new-mat-search">
         <input id="st-add-kw" type="search" value="" placeholder="${this.t('st_pick_search_ph')}"
           aria-label="${this.t('st_pick_search_ph')}"
-          oninput="App.stAddMatKwInput(this)" onfocus="App.stAddMsOpen(this)" onblur="App.msBlur()"
-          onkeydown="App.msKey(event)" oncompositionstart="App.msCompositionStart()" oncompositionend="App.msCompositionEnd(this)">
+          ${App.msInputAttrs('stAddMatKwInput','stAddMsOpen')}>
       </span>
       <div class="st-new-rows" id="st-add-selected"></div>`,
       this.t('st_add_line_action'), () => this.doStocktakeAddLines(), null, true, { fit: true });

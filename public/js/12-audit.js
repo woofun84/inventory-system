@@ -379,7 +379,7 @@
       return `<div class="pu-toolbar audit-toolbar">
         <select id="audit_filter_module" class="pu-select" onchange="App.onAuditFilter()">${modOpts}</select>
         <select id="audit_filter_action" class="pu-select" onchange="App.onAuditFilter()">${actOpts}</select>
-        <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="audit_filter_kw" placeholder="${this.t('audit_filter_ph')}" value="${escHtml(f.keyword)}" oninput="App.onAuditFilter()"></div>
+        <div class="pu-search">${this.icon('search')}<input id="audit_filter_kw" placeholder="${this.t('audit_filter_ph')}" value="${escHtml(f.keyword)}" oninput="App.onAuditFilter()"></div>
         ${this.dateRangeHtml({ fromId: 'audit_filter_from', toId: 'audit_filter_to', fromVal: f.from, toVal: f.to, onChange: 'App.onAuditFilter()', label: this.t('ledger_date') })}
         <span class="pu-filter-actions">
           <button type="button" class="btn btn-outline btn-sm" data-act="auditQuickRange" data-days="7">${this.t('audit_quick_7d')}</button>

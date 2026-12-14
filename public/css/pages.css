@@ -242,7 +242,7 @@
   align-items: center;
   justify-content: center;
   z-index: var(--z-lightbox);
-  animation: fadeIn 0.15s ease;
+  animation: fadeIn var(--dur-fast) ease;
 }
 .confirm-box {
   background: var(--card-bg);
@@ -251,7 +251,7 @@
   width: 90%;
   max-width: 420px;
   padding: var(--space-6);
-  animation: scaleIn 0.15s ease;
+  animation: scaleIn var(--dur-fast) ease;
 }
 .confirm-icon {
   font-size: var(--icon-confirm);
@@ -384,7 +384,7 @@
 }
 .sort-th:hover { color: var(--primary); }
 /* 排序箭头默认不占视觉：一屏 10 个灰箭头是纯噪点，只在悬停 / 激活列 / 键盘聚焦时出现 */
-.sort-arrow { font-size: var(--fs-xxs); margin-left: 4px; opacity: 0; transition: opacity 0.15s ease; }
+.sort-arrow { font-size: var(--fs-xxs); margin-left: 4px; opacity: 0; transition: opacity var(--dur-fast) ease; }
 .sort-th:hover .sort-arrow { opacity: 0.55; }
 .sort-th.active { color: var(--primary); background: var(--primary-light); }
 .sort-th:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
@@ -537,7 +537,7 @@
 /* 名称单元格：单行内联排版，三角/角标不额外占行，名称过长省略 */
 .st-adj-c-material { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; }
 .st-adj-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.st-adj-caret { flex: none; display: inline-block; width: 10px; font-size: var(--fs-xxs); color: var(--primary); visibility: hidden; transition: transform .15s ease; }
+.st-adj-caret { flex: none; display: inline-block; width: 10px; font-size: var(--fs-xxs); color: var(--primary); visibility: hidden; transition: transform var(--dur-fast) ease; }
 .st-adj-row--openable .st-adj-caret { visibility: visible; }
 .st-adj-row.open .st-adj-caret { transform: rotate(90deg); }
 .st-adj-badge { flex: none; min-width: 16px; height: 16px; padding: 0 var(--space-1); border-radius: 8px; background: var(--hover-bg); color: var(--primary); font-size: var(--fs-xxs); line-height: 16px; text-align: center; }
@@ -735,7 +735,7 @@
   cursor: pointer;
   white-space: nowrap;
   font-family: inherit;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 .pu-viewtab:hover { background: var(--card-bg); color: var(--text); }
 /* 选中态沿用项目既有语义：primary-light 底 + primary 文字（与 .pu-kpi[aria-pressed=true] 一致） */
@@ -1291,7 +1291,7 @@ button.pu-kpi { cursor: pointer; }
 
 /* --- 右侧抽屉（到货履历） --- */
 .pu-ov { position: fixed; inset: 0; background: var(--overlay-bg-hover); z-index: var(--z-overlay); display: flex; justify-content: flex-end; }
-.pu-drawer { background: var(--card-bg); width: min(560px, 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--border); animation: puSlide .18s ease-out; }
+.pu-drawer { background: var(--card-bg); width: min(560px, 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--border); animation: puSlide var(--dur-motion) ease-out; }
 @keyframes puSlide { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 .pu-drawer-h { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); }
 .pu-drawer-h h3 { margin: 0; font-size: var(--fs-lg); font-family: inherit; }

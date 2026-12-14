@@ -980,6 +980,13 @@ Object.assign(App, {
 
   msDebounceMs() { return 200; },
 
+  // 物料即时搜索输入框的统一事件接线：生成 oninput/onfocus/onblur/onkeydown 四个内联属性。
+  // 组词事件由 msOpen() 用 addEventListener 补绑，这里不写内联 oncompositionstart/end
+  // （内联 composition 属性在部分浏览器不生效，属冗余死代码）。
+  msInputAttrs(inputFn, openFn) {
+    return `oninput="App.${inputFn}(this)" onfocus="App.${openFn}(this)" onblur="App.msBlur()" onkeydown="App.msKey(event)"`;
+  },
+
   msOpen(input, opts) {
     if (!input) return;
     this.msClose();
@@ -1290,6 +1297,26 @@ Object.assign(App, {
     if (!el) return;
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
+  },
+
+  // ========== 物料编辑页过滤条（入库 / 采购 / 出库共用） ==========
+  // 类别下拉选项：从物料缓存去重排序生成，首项「全部」。
+  matCategoryOptions(mats, selected) {
+    const cats = [...new Set((mats || []).map(m => m.category).filter(Boolean))].sort();
+    return `<option value="">${this.t('all')}</option>` + cats.map(c =>
+      `<option value="${this.docEsc(c)}"${selected === c ? ' selected' : ''}>${this.docEsc(c)}</option>`).join('');
+  },
+
+  // 标准过滤条骨架：类别下拉 + 物料即时搜索 + 命中计数。
+  // 出库的 select 历史沿用内联 onchange，通过 catOnChange 传入；其余模块走事件委托不传。
+  matFilterBar(o) {
+    const catOnChange = o.catOnChange ? ` onchange="${o.catOnChange}"` : '';
+    return `<div class="pu-matfilter">
+      <label>${this.t('mat_category')}<select id="${o.catId}"${catOnChange}>${o.catOpts}</select></label>
+      <span class="pu-msearch-host"><input id="${o.kwId}" type="search" value="${this.docEsc(o.kwValue || '')}" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" ${this.msInputAttrs(o.kwInputFn, o.kwOpenFn)}></span>
+      <span class="pu-mu" id="${o.cntId}">${o.cntText}</span>
+      ${o.extra || ''}
+    </div>`;
   },
 
   // ========== 批量添加物料弹层（出库 / 零星入库 / 采购共用） ==========

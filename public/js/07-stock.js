@@ -233,7 +233,7 @@ Object.assign(App, {
     panel.innerHTML = `<div id="q-stock">
       <div class="pu-toolbar">
         <div class="pu-filter-inner">
-          <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="q_keyword" placeholder="${this.t('quick_filter_ph')}" data-q-input="qStockFilter"></div>
+          <div class="pu-search">${this.icon('search')}<input id="q_keyword" placeholder="${this.t('quick_filter_ph')}" data-q-input="qStockFilter"></div>
           <div class="pu-daterange"><label class="u-nowrap">${this.t('stock_category')}</label><select id="q_category" data-q-change="qStockFilter" class="u-select-transparent pu-select-w132"><option value="">${this.t('stock_all')}</option>${this.params.categories.map(c => `<option value="${this.docEsc(c.name)}">${this.docEsc(c.name)}</option>`).join('')}</select></div>
           <div class="pu-daterange"><label class="u-nowrap">${this.t('stock_status')}</label><select id="q_status" data-q-change="qStockFilter" class="u-select-transparent pu-select-w96"><option value="">${this.t('stock_all')}</option><option value="正常">${this.t('st_normal')}</option><option value="补货">${this.t('st_restock')}</option><option value="缺货">${this.t('st_out')}</option></select></div>
           <span class="pu-filter-actions">
@@ -1729,7 +1729,7 @@ Object.assign(App, {
     panel.innerHTML = `<div id="q-docs">
       <div class="pu-toolbar">
         <div class="pu-filter-inner">
-          <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="q_d_keyword" autocomplete="off" placeholder="${this.t('q_doc_search_ph')}" aria-label="${this.t('q_doc_search_ph')}" data-q-input="qDocsReload"></div>
+          <div class="pu-search">${this.icon('search')}<input id="q_d_keyword" autocomplete="off" placeholder="${this.t('q_doc_search_ph')}" aria-label="${this.t('q_doc_search_ph')}" data-q-input="qDocsReload"></div>
           <div class="pu-daterange"><label class="u-nowrap">${this.t('q_doc_type')}</label><select class="u-plain-control" id="q_d_type" data-q-change="qDocsReload">${types}</select></div>
           <div class="pu-daterange"><label class="u-nowrap">${this.t('q_doc_status')}</label><select id="q_d_status" data-q-change="qDocsReload" class="u-select-transparent pu-select-w84"><option value="">${this.t('stock_all')}</option><option value="draft">${this.t('q_status_draft')}</option><option value="posted">${this.t('q_status_posted')}</option><option value="voided">${this.t('q_status_voided')}</option></select></div>
           ${this.dateRangeHtml({ fromId: 'q_d_start', toId: 'q_d_end', onChange: 'App.qDocsReload()', label: this.t('ledger_date') })}
@@ -2178,7 +2178,7 @@ Object.assign(App, {
       <div class="pu-toolbar">
         <div class="pu-filter-inner">
           <div class="pu-search u-search-flex">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+            ${this.icon('search')}
             <input id="q_r_kw" autocomplete="off" placeholder="${this.t('q_rcv_search_ph')}" data-q-input="qReceiversFilter">
           </div>
           ${this.dateRangeHtml({ fromId: 'q_r_start', toId: 'q_r_end', onChange: 'App.qReceiversFilter()', label: this.t('ledger_date') })}

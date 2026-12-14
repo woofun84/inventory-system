@@ -107,7 +107,7 @@ Object.assign(App, {
       `<option value="${this.docEsc(k)}"${s.type === k ? ' selected' : ''}>${this.docEsc(label)}</option>`
     ).join('');
     box.innerHTML = `<div class="pu-search" role="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        ${this.icon('search')}
         <input id="ib_f_kw" type="search" value="${this.docEsc(s.f.kw)}" placeholder="${ph}" aria-label="${ph}">
       </div>
       ${this.dateRangeHtml({ fromId: 'ib_f_from', toId: 'ib_f_to', fromVal: s.f.from, toVal: s.f.to, label: this.t('pu_date') })}
@@ -2169,20 +2169,19 @@ Object.assign(App, {
         if (isPurchaseIn) {
           const pending = (this._ibSourceLines || []).filter(x => Number(x.unreceived_qty) > 0);
           filterHtml = `<div class="pu-matfilter">
-            <span class="pu-msearch-host"><input id="ib_ol_kw" type="search" value="" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.ibOlKwInput(this)" onfocus="App.ibOlMsOpen(this)" onblur="App.msBlur()" onkeydown="App.msKey(event)" oncompositionstart="App.msCompositionStart()" oncompositionend="App.msCompositionEnd(this)"></span>
+            <span class="pu-msearch-host"><input id="ib_ol_kw" type="search" value="" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" ${App.msInputAttrs('ibOlKwInput','ibOlMsOpen')}></span>
             <span class="pu-mu" id="ib_ol_cnt">${pending.length}</span>
             ${isCorr ? `<button type="button" class="btn btn-outline btn-sm" data-act="loadInboundCorrectionPending">${this.t('ibd_corr_load_pending')}</button>` : ''}
           </div>`;
         } else {
-          const cats = [...new Set(mats.map(m => m.category).filter(Boolean))].sort();
-          const catOpts = `<option value="">${this.t('all')}</option>` + cats.map(c =>
-            `<option value="${this.docEsc(c)}"${this._ibMatCat === c ? ' selected' : ''}>${this.docEsc(c)}</option>`).join('');
-          filterHtml = `<div class="pu-matfilter">
-            <label>${this.t('mat_category')}<select id="ib_mat_cat">${catOpts}</select></label>
-            <span class="pu-msearch-host"><input id="ib_mat_kw" type="search" value="${this.docEsc(this._ibMatKw || '')}" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.ibMatKwInput(this)" onfocus="App.ibMsOpen(this)" onblur="App.msBlur()" onkeydown="App.msKey(event)" oncompositionstart="App.msCompositionStart()" oncompositionend="App.msCompositionEnd(this)"></span>
-            <span class="pu-mu" id="ib_mat_cnt">${this.ibMatFiltered().length} / ${mats.length}</span>
-            ${isCorr ? `<button type="button" class="btn btn-outline btn-sm" data-act="loadInboundCorrectionPending">${this.t('ibd_corr_load_pending')}</button>` : ''}
-          </div>`;
+          const catOpts = this.matCategoryOptions(mats, this._ibMatCat);
+          filterHtml = this.matFilterBar({
+            catId: 'ib_mat_cat', kwId: 'ib_mat_kw', cntId: 'ib_mat_cnt',
+            catOpts, kwValue: this._ibMatKw,
+            kwInputFn: 'ibMatKwInput', kwOpenFn: 'ibMsOpen',
+            cntText: `${this.ibMatFiltered().length} / ${mats.length}`,
+            extra: isCorr ? `<button type="button" class="btn btn-outline btn-sm" data-act="loadInboundCorrectionPending">${this.t('ibd_corr_load_pending')}</button>` : '',
+          });
         }
       }
       box.innerHTML = filterHtml + `<div id="ib-over-hint" class="ui-note ui-note--warning u-hidden"></div>`

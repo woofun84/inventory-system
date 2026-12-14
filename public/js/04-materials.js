@@ -14,7 +14,7 @@ Object.assign(App, {
     // 筛选栏与查询中心同一套结构与口径（类别 / 状态 / 库存状态）
     const toolbar = `<div class="pu-toolbar">
       <div class="pu-filter-inner" id="materials-filters">
-        <div class="pu-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="mat_filter" value="${this.matEsc(f.keyword)}" placeholder="${this.t('quick_filter_ph')}" oninput="App.onMaterialsFilter()"></div>
+        <div class="pu-search">${this.icon('search')}<input id="mat_filter" value="${this.matEsc(f.keyword)}" placeholder="${this.t('quick_filter_ph')}" oninput="App.onMaterialsFilter()"></div>
         <div class="pu-daterange"><label>${this.t('mat_category')}</label><select id="mat_category_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option>${catOpts}</select></div>
         <div class="pu-daterange"><label>${this.t('mat_status')}</label><select id="mat_status_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="active"${f.status === 'active' ? ' selected' : ''}>${this.t('mat_in_use')}</option><option value="停用"${f.status === '停用' ? ' selected' : ''}>${this.t('mat_stopped')}</option></select></div>
         <div class="pu-daterange"><label>${this.t('stock_status')}</label><select id="mat_stock_filter" onchange="App.onMaterialsFilter()"><option value="">${this.t('stock_all')}</option><option value="正常"${f.stock === '正常' ? ' selected' : ''}>${this.t('st_normal')}</option><option value="补货"${f.stock === '补货' ? ' selected' : ''}>${this.t('st_restock')}</option><option value="缺货"${f.stock === '缺货' ? ' selected' : ''}>${this.t('st_out')}</option></select></div>

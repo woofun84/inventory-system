@@ -188,7 +188,7 @@ Object.assign(App, {
     const ph = s.tab === 'lines' ? this.t('pu_lines_filter_ph')
       : s.tab === 'contracts' ? this.t('pu_contract_filter_ph') : this.t('pu_filter_ph');
     let html = `<div class="pu-search" role="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        ${this.icon('search')}
         <input id="pu_f_kw" type="search" value="${this.docEsc(s.f.kw)}" placeholder="${ph}" aria-label="${ph}">
       </div>`;
     if (s.tab !== 'contracts') {
@@ -1345,9 +1345,7 @@ Object.assign(App, {
       return `<option value="">${this.t('please_select')}</option>` + list.map(m =>
         `<option value="${this.docEsc(m.code)}" ${m.code === sel ? 'selected' : ''}>${this.puMatLabel(m)}</option>`).join('');
     };
-    const cats = [...new Set(mats.map(m => m.category).filter(Boolean))].sort();
-    const catOpts = `<option value="">${this.t('all')}</option>` + cats.map(c =>
-      `<option value="${this.docEsc(c)}"${this._puMatCat === c ? ' selected' : ''}>${this.docEsc(c)}</option>`).join('');
+    const catOpts = this.matCategoryOptions(mats, this._puMatCat);
 
     const colCount = vp ? 8 : 6;
     let tbody;
@@ -1376,11 +1374,12 @@ Object.assign(App, {
       }).join('');
     }
     box.innerHTML = `<datalist id="pu_e_clist">${cList}</datalist>
-      <div class="pu-matfilter">
-        <label>${this.t('mat_category')}<select id="pu_mat_cat">${catOpts}</select></label>
-        <span class="pu-msearch-host"><input id="pu_mat_kw" type="search" value="${this.docEsc(this._puMatKw || '')}" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.puMatKwInput(this)" onfocus="App.puMsOpen(this)" onblur="App.msBlur()" onkeydown="App.msKey(event)" oncompositionstart="App.msCompositionStart()" oncompositionend="App.msCompositionEnd(this)"></span>
-        <span class="pu-mu" id="pu_mat_cnt">${this.puMatFiltered().length} / ${mats.length}</span>
-      </div>
+      ${this.matFilterBar({
+        catId: 'pu_mat_cat', kwId: 'pu_mat_kw', cntId: 'pu_mat_cnt',
+        catOpts, kwValue: this._puMatKw,
+        kwInputFn: 'puMatKwInput', kwOpenFn: 'puMsOpen',
+        cntText: `${this.puMatFiltered().length} / ${mats.length}`,
+      })}
       <div class="table-wrap"><table class="pu-edit-lines"><thead><tr>
         <th>${this.t('pu_material')}</th><th class="text-right">${this.t('pu_order_qty')}</th>
         ${vp ? `<th class="text-right">${this.t('pu_order_price')}</th><th class="text-right">${this.t('pu_line_amount')}</th>` : ''}

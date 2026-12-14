@@ -89,7 +89,7 @@ Object.assign(App, {
     const s = this.obState();
     const ph = this.t('obd_filter_hint');
     box.innerHTML = `<div class="pu-search" role="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        ${this.icon('search')}
         <input id="ob_f_kw" type="search" value="${this.docEsc(s.f.kw)}" placeholder="${ph}" aria-label="${ph}">
       </div>
       ${this.dateRangeHtml({ fromId: 'ob_f_from', toId: 'ob_f_to', fromVal: s.f.from, toVal: s.f.to, label: this.t('pu_date') })}
@@ -1588,14 +1588,14 @@ Object.assign(App, {
     let filterHtml = '';
     if (isDraft && (!this._obIsReturn || this._obNoOrigin)) {
       const mats = this._materialsCache || [];
-      const cats = [...new Set(mats.map(m => m.category).filter(Boolean))].sort();
-      const catOpts = `<option value="">${this.t('all')}</option>` + cats.map(c =>
-        `<option value="${this.docEsc(c)}"${this._obMatCat === c ? ' selected' : ''}>${this.docEsc(c)}</option>`).join('');
-      filterHtml = `<div class="pu-matfilter">
-        <label>${this.t('mat_category')}<select id="ob_mat_cat" onchange="App.obSetMatCat(this.value)">${catOpts}</select></label>
-        <span class="pu-msearch-host"><input id="ob_mat_kw" type="search" value="${this.docEsc(this._obMatKw || '')}" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.obMatKwInput(this)" onfocus="App.obMsOpen(this)" onblur="App.msBlur()" onkeydown="App.msKey(event)" oncompositionstart="App.msCompositionStart()" oncompositionend="App.msCompositionEnd(this)"></span>
-        <span class="pu-mu" id="ob_mat_cnt">${this.obMatFiltered().length} / ${mats.length}</span>
-      </div>`;
+      const catOpts = this.matCategoryOptions(mats, this._obMatCat);
+      filterHtml = this.matFilterBar({
+        catId: 'ob_mat_cat', kwId: 'ob_mat_kw', cntId: 'ob_mat_cnt',
+        catOpts, kwValue: this._obMatKw,
+        kwInputFn: 'obMatKwInput', kwOpenFn: 'obMsOpen',
+        cntText: `${this.obMatFiltered().length} / ${mats.length}`,
+        catOnChange: 'App.obSetMatCat(this.value)',
+      });
     }
 
     const box = document.getElementById('ob-edit-lines');
