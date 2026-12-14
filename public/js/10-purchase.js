@@ -1706,9 +1706,9 @@ Object.assign(App, {
       this.toast(this.t('pu_delete_only_draft'), 'error');
       return;
     }
-    const lineCount = (rec && rec.d && (rec.d.lines || []).length) || 0;
+    const lineCount = (rec && rec.d && (rec.d.lines || []).length);
     const title = this.t('delete_doc_title', { type: '采购单', no: this.docEsc(poNo) });
-    const detailText = lineCount > 0 ? this.t('delete_detail_count', { n: lineCount }) : this.t('delete_no_detail');
+    const detailText = (lineCount != null) ? this.t('delete_detail_count', { n: lineCount }) : this.t('delete_no_detail');
     this.puConfirmDelete(title, detailText, async () => {
       let snap = this._puDetail['orders:' + poNo];
       snap = snap && snap.d ? snap.d : null;

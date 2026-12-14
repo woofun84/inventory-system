@@ -1214,6 +1214,11 @@ Object.assign(App, {
     const base = ledger === 'inbound' ? '/api/inbound-docs/' : '/api/outbound-docs/';
     const title = this.t('delete_doc_title', { type: '退货单', no: this.docEsc(docNo) });
 
+    // 先拿行数（构造弹窗时需要），doDelete 里再拿一次快照
+    let lineCount = null;
+    try { const r = await this.api(base + encodeURIComponent(docNo)); lineCount = (r && r.lines) ? r.lines.length : 0; } catch (_) {}
+    const detailText = (lineCount != null) ? this.t('delete_detail_count', { n: lineCount }) : this.t('delete_no_detail');
+
     const doDelete = async () => {
       let snap = null;
       try { snap = await this.api(base + encodeURIComponent(docNo)); } catch (_) { snap = null; }
@@ -1255,7 +1260,7 @@ Object.assign(App, {
         await this.retLoadList();
       };
     };
-    this.puConfirmDelete(title, this.t('delete_no_detail'), doDelete, this.t('deleted'));
+    this.puConfirmDelete(title, detailText, doDelete, this.t('deleted'));
   },
 
   // 更正入口：按账本路由到入库/出库更正流程
