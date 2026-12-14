@@ -721,6 +721,19 @@ Object.assign(App, {
       if (this.currentPage !== 'stocktake') return;
       // 勾选框只切换选择，不打开详情行（勾选状态由 change 事件处理）
       if (e.target.closest('input[type="checkbox"], .pu-batch-col')) return;
+      // data-act 按钮优先处理，stopPropagation 阻止冒泡到全局兜底
+      // （全局兜底传 DOM element 而非 id，会把 [object HTMLButtonElement] 拼进 URL）
+      const act = e.target.closest('[data-act]');
+      if (act) {
+        e.preventDefault(); e.stopPropagation();
+        const fn = act.dataset.act;
+        if (typeof App[fn] !== 'function') return;
+        switch (fn) {
+          case 'removeStocktakeLine': App.removeStocktakeLine(Number(act.dataset.id)); break;
+          default: App[fn](act); break;
+        }
+        return;
+      }
       const el = e.target.closest('[data-st]');
       if (el) { e.preventDefault(); this.stAction(el.dataset.st, el.dataset.id, el); return; }
       const row = e.target.closest('#st-root tr[data-ra]');
