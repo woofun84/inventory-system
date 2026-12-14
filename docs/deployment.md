@@ -147,4 +147,4 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `0b6dbb6` | 文档重写与产物清理：README 与 development / business / costing / security 按代码重写，新增 `docs/ui.md` 合并 5 份 UI 研究笔记并删除原文件，deployment 的产物清单改为通用描述；清理 `.e2e`、`.trae-html-share-packages`、`.screenshots`、`.trae`、`public/dist`、`audit-evidence.log`、`uploads/materials.old-*` | `npm run check` PASS（语法 69/69、i18n zh/en 各 1593、死代码）、`npm run smoke` 13/13；`NO_RESTART=1` 同步 78 个文件并删除服务器 5 个过期 md；`index` 200、`/api/health` 200；文档互链自检无死链 |
+| `3e70409` | P1 令牌闸门补盲与违规修复：check-tokens 扩展覆盖 HTML 内联 `<style>` 与声明值颜色字面量，JS 内联 style 增加字号/间距检查，新增成对 `check-tokens-off/on` 例外区标记；login.html 品牌区登记为独立视觉例外、表单区字号/间距/阴影回归令牌、900px 断点登记；权限矩阵内联样式提为 `.perm-*` 类、空草稿描述内联 margin 提为 `.ib-empty-draft-desc`、emptyRow pad 26→24；`login_notice` 改存 sessionStorage 避免明文密码滞留 | `npm run check` 全绿（新闸门首次全量扫描零违规，548 类零死类、i18n 1599 键成对）；e2e 源码 + 构建双模式各 18/18（临时端口 4399 + `.e2e` 库副本）；构建模式部署同步 78 个文件并重建上传 dist，服务 active，index 200、`/api/health` 200 |
