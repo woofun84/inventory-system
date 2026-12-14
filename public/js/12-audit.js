@@ -367,6 +367,23 @@
           <div class="data-scroll" id="audit-scroll"></div>
           <div class="pu-pager" id="audit-pager"></div>
         </div>`));
+      if (!this._auditClickBound) {
+        this._auditClickBound = true;
+        document.addEventListener('click', e => {
+          if (this.currentPage !== 'audit') return;
+          const act = e.target.closest('[data-act]');
+          if (!act) return;
+          const fn = act.dataset.act;
+          if (typeof App[fn] !== 'function') return;
+          e.preventDefault(); e.stopPropagation();
+          const ds = act.dataset;
+          if ('id' in ds) App[fn](Number(ds.id));
+          else if ('doc' in ds) App[fn](ds.doc);
+          else if ('row' in ds) App[fn](Number(ds.row));
+          else if ('days' in ds) App[fn](Number(ds.days));
+          else App[fn]();
+        });
+      }
       await this.loadAuditLogs();
     },
 

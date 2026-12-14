@@ -733,7 +733,9 @@ Object.assign(App, {
           if ('id' in ds) App[fn](Number(ds.id));
           else if ('doc' in ds) App[fn](ds.doc);
           else if ('row' in ds) App[fn](Number(ds.row));
-          else App[fn](act);
+          else if ('scope' in ds) App[fn](ds.scope);
+          else if ('days' in ds) App[fn](Number(ds.days));
+          else App[fn]();  // 无参数（stConfirmFromEdit / saveStocktakeCounts / openStocktakeAddLinesModal 等）
         }
         return;
       }

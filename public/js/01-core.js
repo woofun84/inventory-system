@@ -402,22 +402,16 @@ const App = {
             App.openImageLightbox(img ? img.src : '');
             return;
           }
-          // —— 其余所有 data-act：全局兜底 ——
-          // 历史：这里曾直接传 actEl(DOM 元素) 给 App[act](act)，
-          // 业务模块的 removeStocktakeLine(Number) 期望数字 id 而非 DOM，
-          // 结果 DOM 被隐式转成 "[object HTMLButtonElement]" 拼进 URL。
-          // 改法：兜底只在 data-id 存在时正确取数字 id，否则回退传 element
-          // （单据模块 root 容器委托已 stopPropagation 阻断冒泡，
-          // 这里只顶栏/侧栏等 document 级按钮能走到）。
-          default: {
-            if (typeof App[act] !== 'function') return;
-            const ds = actEl.dataset;
-            if ('id' in ds) App[act](Number(ds.id));
-            else if ('doc' in ds) App[act](ds.doc);
-            else if ('row' in ds) App[act](Number(ds.row));
-            else App[act](actEl);
+          // —— 其余所有 data-act：跳过 .page-body 内的业务模块按钮 ——
+          // 所有业务模块按钮（物料/入库/出库/采购/盘点/审计/看板/设置/用户等）
+          // 都渲染在 setMain() 的 `.page-body` 内，并有自己的 click 委托处理。
+          // 全局兜底只处理显式 case 里的全局 UI 按钮（顶栏/侧栏/浮动），
+          // default 分支里遇到的 data-act 都在 .page-body 内 → 直接 return 交给模块委托。
+          // 这样避免和绑在 document 上的模块委托双重触发（11-stocktake 等）。
+          default:
+            if (actEl.closest('.page-body')) return;
+            if (typeof App[act] === 'function') App[act](actEl);
             return;
-          }
         }
       }
     });
