@@ -402,16 +402,19 @@ const App = {
             App.openImageLightbox(img ? img.src : '');
             return;
           }
-          // —— 其余所有 data-act：跳过 .page-body 内的业务模块按钮 ——
+          // —— 其余所有 data-act：跳过业务模块按钮 ——
           // 所有业务模块按钮（物料/入库/出库/采购/盘点/审计/看板/设置/用户等）
-          // 都渲染在 setMain() 的 `.page-body` 内，并有自己的 click 委托处理。
-          // 全局兜底只处理显式 case 里的全局 UI 按钮（顶栏/侧栏/浮动），
-          // default 分支里遇到的 data-act 都在 .page-body 内 → 直接 return 交给模块委托。
-          // 这样避免和绑在 document 上的模块委托双重触发（11-stocktake 等）。
-          default:
-            if (actEl.closest('.page-body')) return;
+          // 都有自己的 click 委托处理（要么绑在模块 root 容器，要么绑在 document 上带 currentPage 守卫）。
+          // 全局兜底 default 分支里遇到的 data-act 如果在 .page-body 内或 modal overlay 内
+          // （modal append 到 document.body 不在 .page-body 内）→ 直接 return 交给模块委托。
+          // 这样避免和绑在 document 上的模块委托双重触发——11-stocktake 的 switchStNewScope
+          // 就是典型：全局兜底传 DOM element 覆盖了模块委托传的正确 scope 值。
+          default: {
+            const inBusiness = actEl.closest('.page-body, .modal-overlay, .confirm-overlay');
+            if (inBusiness) return;
             if (typeof App[act] === 'function') App[act](actEl);
             return;
+          }
         }
       }
     });
