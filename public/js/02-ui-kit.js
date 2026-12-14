@@ -1265,10 +1265,12 @@ Object.assign(App, {
   // 生成表格行操作列（编辑/删除链接，按权限显隐）
   // editCall / deleteCall 形如 "App.editMaterial(id)" / "App.deleteMaterial(id)"，
   // 委托层 data-edit-cmd / data-del-cmd 存原始调用串，点击时由全局委托执行。
+  // ⚠️ editCall/deleteCall 是 JS 代码串（不是用户输入），不能 docEsc！
+  // docEsc 会把 " 转 &quot;，innerHTML 再转 & 为 &amp;，导致 eval 拿到 &quot; 而不是 "
   rowActions(module, editCall, deleteCall) {
     let html = '';
-    if (this.can(module, 'edit')) html += `<span class="action-link" data-edit-cmd="${this.docEsc(editCall)}">${this.t('edit')}</span>`;
-    if (this.can(module, 'delete')) html += `<span class="action-link danger" data-del-cmd="${this.docEsc(deleteCall)}">${this.t('delete')}</span>`;
+    if (this.can(module, 'edit')) html += `<span class="action-link" data-edit-cmd="${editCall}">${this.t('edit')}</span>`;
+    if (this.can(module, 'delete')) html += `<span class="action-link danger" data-del-cmd="${deleteCall}">${this.t('delete')}</span>`;
     return html;
   },
 

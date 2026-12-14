@@ -104,8 +104,12 @@ Object.assign(App, {
     }
     else {
       tbody = pageData.map(m => {
-        // 单据编码要作为 JS 字符串参数嵌进 onclick：先做 JSON 字符串化，再做 HTML 属性转义
-        const codeArg = this.docEsc(JSON.stringify(String(m.code == null ? '' : m.code)));
+        // 单据编码作为 JS 参数嵌进 data-edit-cmd / data-del-cmd
+        // ⚠️ 关键：属性值用双引号包裹 (data-edit-cmd="...")，所以里面必须用单引号包参数
+        // JSON.stringify 会生成双引号 "BG0001"，改成 replace 成双引号 → 单引号
+        // 如果编码里本身有单引号，用 \\' 转义
+        const code = String(m.code == null ? '' : m.code);
+        const codeArg = "'" + code.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
         const st2 = this.matStockStatus(m);
         const onHandCls = st2 === '缺货' ? ' is-out' : (st2 === '补货' ? ' is-warn' : '');
         const tds = shown.map(c => {
