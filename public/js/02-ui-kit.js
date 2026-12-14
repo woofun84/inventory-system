@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 通用 UI 组件 —— 表格排序、分页、表单校验、空状态、筛选、状态徽章、模态框
  */
 Object.assign(App, {
@@ -583,7 +583,7 @@ Object.assign(App, {
     const active = st.sortKey === key;
     const cls = this.colAlignClass(align);
     const ariaSort = active ? (st.sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
-    return `<th class="sort-th ${active ? 'active' : ''}${cls ? ' ' + cls : ''}" tabindex="0" aria-sort="${ariaSort}" data-sort-table="${this.docEsc(String(tableId))}" data-sort-key="${this.docEsc(String(key))}" onkeydown="App.onSortKey(event,'${tableId}','${key}')">${label}<span class="sort-arrow">${active ? (st.sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span></th>`;
+    return `<th class="sort-th ${active ? 'active' : ''}${cls ? ' ' + cls : ''}" tabindex="0" aria-sort="${ariaSort}" data-sort-table="${this.docEsc(String(tableId))}" data-sort-key="${this.docEsc(String(key))}">${label}<span class="sort-arrow">${active ? (st.sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span></th>`;
   },
 
   // 列对齐统一的唯一入口：数字→右，徽标/状态/操作→居中，文本与日期→左
@@ -742,7 +742,7 @@ Object.assign(App, {
     const tot = totText != null ? totText : `${total} ${this.t('records')}`;
     const o = opts || {};
     const selId = o.selId || (o.ns ? `${o.ns}-psz` : '');
-    const selAttr = selId ? ` id="${selId}"` : ` onchange="App.onPageSize('${tableId}',this.value)"`;
+    const selAttr = selId ? ` id="${selId}" data-pager-psz="${tableId}"` : '';
     // 事件层沿用各模块既有的 delta 语义；数字页码换算成相对当前页的 delta，
     // 因此无需改动任何模块的分页事件处理函数。
     const pgBtn = (target, label, active, disabled) => {
@@ -767,7 +767,7 @@ Object.assign(App, {
     }
     // 跳页：单据上量后逐页翻成本高，直接输页码（窄屏由 CSS 隐藏，保留首尾与箭头）
     const jump = tp > 1
-      ? `<span class="pu-pager-jump">${this.t('jump_page')}<input type="number" min="1" max="${tp}" value="${page}" inputmode="numeric" aria-label="${this.t('jump_page')}" onkeydown="App.onPageJumpKey(event,'${tableId}')" onchange="App.onPage('${tableId}',this.value)">${this.t('page')}</span>`
+      ? `<span class="pu-pager-jump">${this.t('jump_page')}<input type="number" min="1" max="${tp}" value="${page}" inputmode="numeric" aria-label="${this.t('jump_page')}" data-pager-jump="${tableId}">${this.t('page')}</span>`
       : '';
     return `<span>${page} / ${tp} ${this.t('page')}</span>
       <label>${this.t('pageSize')} <select${selAttr}>${sizes.map(n => `<option value="${n}"${n === st.pageSize ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -1382,18 +1382,18 @@ Object.assign(App, {
     const stockHead = st.withStock ? `<th class="text-right">${this.t('out_available')}</th>` : '';
     this.showModal(`<h3>${this.t('obd_batch_title')}</h3>`,
       `<div class="pu-matfilter u-mb-10">
-        <label>${this.t('mat_category')}<select id="${ns}_batch_cat" onchange="App.matBatchFilter('${ns}')">${catOpts}</select></label>
-        <input id="${ns}_batch_kw" type="search" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" oninput="App.matBatchFilter('${ns}',1)">
-        ${st.withStock ? `<label class="u-row-muted"><input type="checkbox" id="${ns}_batch_only" onchange="App.matBatchFilter('${ns}')"> ${this.t('obd_batch_only_stock')}</label>` : ''}
+        <label>${this.t('mat_category')}<select id="${ns}_batch_cat" data-mbatch-filter="${ns}">${catOpts}</select></label>
+        <input id="${ns}_batch_kw" type="search" placeholder="${this.t('pu_mat_filter_ph')}" aria-label="${this.t('pu_mat_filter_ph')}" data-mbatch-kw="${ns}">
+        ${st.withStock ? `<label class="u-row-muted"><input type="checkbox" id="${ns}_batch_only" data-mbatch-filter="${ns}" data-mbatch-only="1"> ${this.t('obd_batch_only_stock')}</label>` : ''}
         <span class="pu-mu" id="${ns}_batch_cnt"></span>
       </div>
       <div class="table-wrap u-scroll-420"><table><thead><tr>
-        <th style="width:34px"><input type="checkbox" id="${ns}_batch_all" onchange="App.matBatchToggleAll('${ns}',this.checked)" aria-label="${this.t('obd_batch_select_all')}"></th>
+        <th style="width:34px"><input type="checkbox" id="${ns}_batch_all" data-mbatch-all="${ns}" aria-label="${this.t('obd_batch_select_all')}"></th>
         <th>${this.t('mat_code')}</th><th>${this.t('mat_name')}</th><th>${this.t('mat_spec')}</th>
         <th>${this.t('mat_brand')}</th><th>${this.t('mat_unit')}</th>${stockHead}
       </tr></thead><tbody id="${ns}_batch_body"></tbody></table></div>
       <div class="pu-matfilter">
-        <label>${this.t('pageSize')}<select id="${ns}_batch_psz" onchange="App.matBatchPageSize('${ns}',this.value)">${psz}</select></label>
+        <label>${this.t('pageSize')}<select id="${ns}_batch_psz" data-mbatch-psz="${ns}">${psz}</select></label>
         <span class="pu-mu" id="${ns}_batch_pg"></span>
         <span><button type="button" class="btn btn-outline btn-sm" data-mat-batch="${ns}" data-dir="-1">‹</button>
         <button type="button" class="btn btn-outline btn-sm" data-mat-batch="${ns}" data-dir="1">›</button></span>
@@ -1434,7 +1434,7 @@ Object.assign(App, {
           : 0;
         const cls = q < 0 ? 'num-neg' : (q === 0 ? 'num-warn' : '');
         return `<tr>
-          <td><input type="checkbox" class="${st.cbClass}" data-code="${this.docEsc(m.code)}"${st.sel.has(m.code) ? ' checked' : ''} onchange="App.matBatchToggle('${ns}',this.dataset.code,this.checked)"></td>
+          <td><input type="checkbox" class="${st.cbClass}" data-mbatch-row="${ns}" data-code="${this.docEsc(m.code)}"${st.sel.has(m.code) ? ' checked' : ''}></td>
           <td>${this.docEsc(m.code)}</td><td>${this.docEsc(m.name || '')}</td><td>${this.docEsc(m.spec || '')}</td>
           <td>${this.docEsc(m.brand || '')}</td><td>${this.docEsc(m.unit || '')}</td>
           ${st.withStock ? `<td class="text-right u-tabular${cls ? ' ' + cls : ''}">${this.fmtQty(q)}</td>` : ''}
@@ -2020,5 +2020,50 @@ Object.assign(App, {
     const back = this._modalReturnFocus;
     this._modalReturnFocus = null;
     if (back && document.body.contains(back) && typeof back.focus === 'function') back.focus();
+  }
+});
+
+// ========== P3-1: ui-kit 公共组件层内联事件 — 全局委托 ==========
+// sortTh / puPagerHtml / matBatchBar 组件产物已移除内联事件属性，
+// 统一委托到这里；msInputAttrs / matCombo 自动补全链因组件交互复杂性保留内联。
+
+// sortTh 键盘排序（Enter / 空格）
+document.addEventListener('keydown', e => {
+  const th = e.target.closest && e.target.closest('th.sort-th[data-sort-table]');
+  if (!th) return;
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  App.onSort(th.dataset.sortTable, th.dataset.sortKey);
+});
+
+// 分页器：翻页 size 下拉
+document.addEventListener('change', e => {
+  const t = e.target;
+  const nsF = t.dataset.mbatchFilter;
+  if (nsF != null) { App.matBatchFilter(nsF); return; }
+  const nsPsz = t.dataset.pagerPsz;
+  if (nsPsz != null) { App.onPageSize(nsPsz, t.value); return; }
+  const nsBPsz = t.dataset.mbatchPsz;
+  if (nsBPsz != null) { App.matBatchPageSize(nsBPsz, t.value); return; }
+  const nsAll = t.dataset.mbatchAll;
+  if (nsAll != null) { App.matBatchToggleAll(nsAll, t.checked); return; }
+  const nsRow = t.dataset.mbatchRow;
+  if (nsRow != null) { App.matBatchToggle(nsRow, t.dataset.code, t.checked); return; }
+  const jump = t.dataset.pagerJump;
+  if (jump != null) { App.onPage(jump, t.value); return; }
+});
+
+// 分页器：跳页 input（回车触发）+ matBatchBar kw input
+document.addEventListener('input', e => {
+  const nsKw = e.target.dataset.mbatchKw;
+  if (nsKw != null) App.matBatchFilter(nsKw, 1);
+});
+
+document.addEventListener('keydown', e => {
+  const jump = e.target.dataset.pagerJump;
+  if (jump != null && e.key === 'Enter') {
+    e.preventDefault();
+    App.onPage(jump, e.target.value);
+    if (e.target.blur) e.target.blur();
   }
 });
