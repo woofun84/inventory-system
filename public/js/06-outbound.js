@@ -2297,23 +2297,42 @@ Object.assign(App, {
     this.toast(this.t('obd_stock_short_detail', { detail: details }), 'error');
   },
 
-  // ========== 删除出库单据 ==========
+  // ========== 删除出库单据（带 7 秒 toast 撤销） ==========
   deleteOutboundDoc(docNo) {
-    const d = this._obDetail && this._obDetail.doc_no === docNo ? this._obDetail : null;
+    const rec = this._obDetailCache && this._obDetailCache[docNo];
+    let d = this._obDetail && this._obDetail.doc_no === docNo ? this._obDetail : null;
+    d = d || (rec && rec.d) || null;
     const lineCount = d ? (d.lines || []).length : null;
     const detailText = lineCount === null ? this.t('obd_delete_confirm')
       : this.t('obd_delete_confirm_lines', { no: this.docEsc(docNo), n: lineCount });
-    this.confirmDialog(this.t('delete'), detailText, async () => {
-      try {
-        await this.api('/api/outbound-docs/' + encodeURIComponent(docNo), 'DELETE');
-        this.toast(this.t('deleted'));
-        const s = this.obState();
-        s.sel = null; s.wide = false;
-        this._obDetail = null;
-        this._obDocNo = null;
+
+    const doDelete = async () => {
+      let snap = d;
+      if (!snap) { try { snap = await this.api('/api/outbound-docs/' + encodeURIComponent(docNo)); } catch (_) { snap = null; } }
+      await this.api('/api/outbound-docs/' + encodeURIComponent(docNo), 'DELETE');
+      const s = this.obState();
+      if (s.sel === docNo) { s.sel = null; s.wide = false; }
+      if (this._obDetailCache) delete this._obDetailCache[docNo];
+      this._obDetail = null; this._obDocNo = null;
+      await this.gotoPage('outbound');
+      // 撤销：按快照重建同号草稿单
+      return async () => {
+        if (snap) {
+          await this.api('/api/outbound-docs', 'POST', {
+            doc_no: snap.doc_no, date: snap.date, txn_type: snap.txn_type,
+            destination: snap.destination || '', receiver: snap.receiver || '',
+            handler: snap.handler || '', remarks: snap.remarks || '',
+            return_reason: snap.return_reason || '', origin_doc_no: snap.origin_doc_no || '',
+            lines: (snap.lines || []).map(l => ({
+              code: l.code, qty: l.qty,
+              origin_line_id: l.origin_line_id || 0, remarks: l.remarks || '',
+            })),
+          });
+        }
         await this.gotoPage('outbound');
-      } catch (e) { this.toast(e.message, 'error'); }
-    });
+      };
+    };
+    this.puConfirmDelete(this.t('delete'), detailText, doDelete, this.t('deleted'));
   },
 
   // ========== 导航 ==========

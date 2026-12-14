@@ -1211,17 +1211,50 @@ Object.assign(App, {
 
   async retDelete(docNo, ledger) {
     if (!this.can('returns', 'delete')) { this.toast(this.t('no_perm_msg'), 'error'); return; }
-    this.confirmDialog(this.t('ret_delete'), this.t('ret_delete_ask'), async () => {
-      const url = ledger === 'inbound' ? '/api/inbound-docs/' : '/api/outbound-docs/';
-      try {
-        await this.api(url + encodeURIComponent(docNo), 'DELETE');
-        this.toast(this.t('deleted'));
+    const base = ledger === 'inbound' ? '/api/inbound-docs/' : '/api/outbound-docs/';
+
+    const doDelete = async () => {
+      let snap = null;
+      try { snap = await this.api(base + encodeURIComponent(docNo)); } catch (_) { snap = null; }
+      await this.api(base + encodeURIComponent(docNo), 'DELETE');
+      await this.retLoadList();
+      await this.retCloseInspector();
+      // 撤销重建：按账本路由到对应 API
+      return async () => {
+        if (!snap) { await this.retLoadList(); return; }
+        if (ledger === 'inbound') {
+          await this.api('/api/inbound-docs', 'POST', {
+            doc_no: snap.doc_no, date: snap.date, txn_type: snap.txn_type,
+            supplier: snap.supplier || '', handler: snap.handler || '',
+            po_no: snap.po_no || '', contract_no: snap.contract_no || '', remarks: snap.remarks || '',
+            return_tier: snap.return_tier || '', origin_doc_no: snap.origin_doc_no || '',
+            return_ref_no: snap.return_ref_no || '', return_reason: snap.return_reason || '',
+            lines: (snap.lines || []).map(l => {
+              const o = {
+                code: l.code, qty: l.qty,
+                po_no: l.po_no || '', contract_no: l.contract_no || '', remarks: l.remarks || '',
+                origin_line_id: l.origin_line_id || 0, order_line_id: l.order_line_id || 0,
+              };
+              if (this.canEditPrice()) o.price = l.price;
+              return o;
+            }),
+          });
+        } else {
+          await this.api('/api/outbound-docs', 'POST', {
+            doc_no: snap.doc_no, date: snap.date, txn_type: snap.txn_type,
+            destination: snap.destination || '', receiver: snap.receiver || '',
+            handler: snap.handler || '', remarks: snap.remarks || '',
+            return_reason: snap.return_reason || '', origin_doc_no: snap.origin_doc_no || '',
+            lines: (snap.lines || []).map(l => ({
+              code: l.code, qty: l.qty,
+              origin_line_id: l.origin_line_id || 0, remarks: l.remarks || '',
+            })),
+          });
+        }
         await this.retLoadList();
-        await this.retCloseInspector();
-      } catch (e) {
-        this.toast(e.message || this.t('requestFailed'), 'error');
-      }
-    });
+      };
+    };
+    this.puConfirmDelete(this.t('ret_delete'), this.t('ret_delete_ask'), doDelete, this.t('deleted'));
   },
 
   // 更正入口：按账本路由到入库/出库更正流程
