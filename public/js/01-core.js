@@ -1508,9 +1508,11 @@ const App = {
       done = true;
       const ok = document.getElementById('cf-ok');
       if (ok) ok.disabled = true;
+      // ⚠️ overlay 必须在 onConfirm 之后移除：回调需要从 overlay 内的 input 读取用户输入值
+      // （如 audit 确认短语输入框 / 截止日期选择器），overlay 提前 remove 会导致 getElementById 返回 null。
+      onConfirm();
       overlay.remove();
       restoreFocus();
-      onConfirm();
     };
     // 破坏性确认默认落在「取消」（回车不会误删）；普通确认（intent=primary）落在「确认」，
     // 否则「切换来源」这类无害操作每次都要先 Tab 一次
