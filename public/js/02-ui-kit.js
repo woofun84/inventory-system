@@ -286,6 +286,8 @@ Object.assign(App, {
       }
       return `<button type="button" class="pu-dtab" role="tab" aria-selected="${c.activeTab === k}" ${attrs.join(' ')}>${label} ${n}</button>`;
     }).join('');
+    // 通用单据详情卡骨架（入库/出库/采购/退货等业务模块共用）。
+    // 查询中心 stock.js.qInsShell 有意分叉：含返回按钮/嵌套单据结构，参数形状独立，不复用此处。
     return `
       <div class="pu-insp-body">
       ${c.bodyPrefix || ''}

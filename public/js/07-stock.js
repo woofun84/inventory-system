@@ -852,8 +852,9 @@ Object.assign(App, {
     return `<button type="button" class="btn btn-outline btn-sm pu-mback" ${attrs.join(' ')}>← ${this.t('pu_back_list')}</button>`;
   },
 
-  // 共用卡片外壳：与业务模块详情卡同构 —— 小类章（类型）→ 单号/名称 → 状态徽标，
-  // 常驻 meta（页签以外固定可见，不再藏进「基本信息」页签）+ 页签 + ⤢ 原地放大 + ✕ 关闭
+  // 查询中心卡片外壳 —— 有意分叉不复用 ui-kit.docInspShell：
+  //   查询中心卡片含返回按钮 / 嵌套单据结构，且 head/meta/tabs 骨架与业务详情卡参数形状不同，
+  //   强行抽公共层会让参数对象变成超集、反而增加调用负担。保持分叉，注释标明。
   // o: {kicker, title, badge, meta, note, tabs, active, expanded, headExtra, actions}
   qInsShell(board, o) {
     const tabs = (o.tabs || []).map(t => `<button type="button" class="pu-dtab" role="tab" aria-selected="${o.active === t.k}" data-q-act="qInsTab" data-q-p1="${board}" data-q-p2="${t.k}">${t.label}${t.n != null ? ` ${t.n}` : ''}</button>`).join('');
