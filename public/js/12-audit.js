@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 系统日志（审计）页面
  *
  * 记录"谁在什么时间做了什么"：登录、新增、修改、删除、确认、作废、更正。
@@ -377,10 +377,10 @@
       const actOpts = [''].concat(AUDIT_ACTIONS)
         .map(a => `<option value="${a}" ${a === f.action ? 'selected' : ''}>${a ? escHtml(this.auditActionLabel(a)) : this.t('audit_all_actions')}</option>`).join('');
       return `<div class="pu-toolbar audit-toolbar">
-        <select id="audit_filter_module" class="pu-select" onchange="App.onAuditFilter()">${modOpts}</select>
-        <select id="audit_filter_action" class="pu-select" onchange="App.onAuditFilter()">${actOpts}</select>
-        <div class="pu-search">${this.icon('search')}<input id="audit_filter_kw" placeholder="${this.t('audit_filter_ph')}" value="${escHtml(f.keyword)}" oninput="App.onAuditFilter()"></div>
-        ${this.dateRangeHtml({ fromId: 'audit_filter_from', toId: 'audit_filter_to', fromVal: f.from, toVal: f.to, onChange: 'App.onAuditFilter()', label: this.t('ledger_date') })}
+        <select id="audit_filter_module" class="pu-select">${modOpts}</select>
+        <select id="audit_filter_action" class="pu-select">${actOpts}</select>
+        <div class="pu-search">${this.icon('search')}<input id="audit_filter_kw" placeholder="${this.t('audit_filter_ph')}" value="${escHtml(f.keyword)}"></div>
+        ${this.dateRangeHtml({ fromId: 'audit_filter_from', toId: 'audit_filter_to', fromVal: f.from, toVal: f.to, label: this.t('ledger_date') })}
         <span class="pu-filter-actions">
           <button type="button" class="btn btn-outline btn-sm" data-act="auditQuickRange" data-days="7">${this.t('audit_quick_7d')}</button>
           <button type="button" class="btn btn-outline btn-sm" data-act="auditQuickRange" data-days="30">${this.t('audit_quick_30d')}</button>
@@ -614,3 +614,14 @@
     },
   });
 })();
+
+// ========== P3-1: 审计模块内联事件迁移 — 全局委托 ==========
+document.addEventListener('input', e => {
+  if (e.target.id === 'audit_filter_kw') App.onAuditFilter();
+});
+
+document.addEventListener('change', e => {
+  const id = e.target.id;
+  if (id === 'audit_filter_module' || id === 'audit_filter_action'
+      || id === 'audit_filter_from' || id === 'audit_filter_to') App.onAuditFilter();
+});
