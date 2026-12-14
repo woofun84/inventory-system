@@ -1265,6 +1265,7 @@ Object.assign(App, {
     if (editRoot) editRoot.addEventListener('click', (e) => {
       const a = e.target.closest('[data-act]');
       if (!a) return;
+      e.stopPropagation();
       e.preventDefault();
       switch (a.dataset.act) {
         case 'puBackToList': App.puBackToList(); break;

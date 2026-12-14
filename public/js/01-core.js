@@ -402,8 +402,9 @@ const App = {
             App.openImageLightbox(img ? img.src : '');
             return;
           }
-          // —— 其余所有 data-act（模块业务动作）：交给模块 root 容器委托处理——
+          // —— 其余所有 data-act：全局兜底（单据模块 root 监听器已 stopPropagation 阻止冒泡到这里）——
           default:
+            if (typeof App[act] === 'function') App[act](actEl);
             return;
         }
       }

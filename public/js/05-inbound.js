@@ -579,6 +579,7 @@ Object.assign(App, {
     if (newRoot) newRoot.addEventListener('click', (e) => {
       const a = e.target.closest('[data-act]');
       if (!a) return;
+      e.stopPropagation();
       e.preventDefault();
       switch (a.dataset.act) {
         case 'backToInboundList': App.backToInboundList(); break;

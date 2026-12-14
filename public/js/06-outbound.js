@@ -564,6 +564,7 @@ Object.assign(App, {
     if (root) root.addEventListener('click', this._obRootActHandler || (this._obRootActHandler = (e) => {
       const a = e.target.closest('[data-act]');
       if (!a) return;
+      e.stopPropagation();
       e.preventDefault();
       switch (a.dataset.act) {
         case 'backToOutboundList': App.backToOutboundList(); break;
@@ -1331,6 +1332,7 @@ Object.assign(App, {
     if (root) root.addEventListener('click', this._obRootActHandler || (this._obRootActHandler = (e) => {
       const a = e.target.closest('[data-act]');
       if (!a) return;
+      e.stopPropagation();
       e.preventDefault();
       switch (a.dataset.act) {
         case 'backToOutboundList': App.backToOutboundList(); break;
