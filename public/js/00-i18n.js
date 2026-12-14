@@ -635,7 +635,7 @@ const I18N = {
     ms_loading: '搜索中…', ms_none: '无匹配物料', ms_added: '已添加', ms_truncated: '仅显示前 {n} 条', ms_source_first: '请先选择来源',
     pu_add_first_line: '暂无明细，点击下方「添加明细」', pu_no_lines: '暂无明细', pu_no_data: '暂无数据',
     pu_no_inbound: '暂无入库记录', pu_no_returns: '暂无退货记录', pu_no_orders_in_contract: '该合同下暂无采购单',
-    pu_undo: '撤销', pu_delete_hint: '删除后可在右下角提示条中撤销',
+    pu_undo: '撤销', pu_delete_hint: '删除后可从提示条中撤销',
     pu_expand: '展开详情栏', pu_collapse: '收起详情栏', pu_close_detail: '关闭详情',
     pu_receive: '收货', pu_no_pending_lines: '该单据没有未到货的明细',
     doc_print: '打印', doc_export: '导出 CSV', doc_print_time: '打印时间', print_seq: '序号', doc_export_done: '已导出 {name}', doc_actions_bar: '单据操作',

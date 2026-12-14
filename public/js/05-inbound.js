@@ -2985,7 +2985,7 @@ Object.assign(App, {
     const d = (this._ibDetail && this._ibDetail.doc_no === docNo) ? this._ibDetail : (rec && rec.d) || null;
     const lineCount = d ? (d.lines || []).length : null;
     const detailText = lineCount === null ? this.t('ibd_delete_confirm')
-      : `${this.t('ibd_delete_draft_confirm', { no: this.docEsc(docNo), n: lineCount })}<br>${this.t('pu_delete_hint')}`;
+      : this.t('ibd_delete_draft_confirm', { no: this.docEsc(docNo), n: lineCount });
 
     const doDelete = async () => {
       let snap = d;

@@ -633,7 +633,7 @@ I18N.en = {
     ms_loading: 'Searching…', ms_none: 'No matching materials', ms_added: 'Added', ms_truncated: 'Showing first {n}', ms_source_first: 'Select a source first',
     pu_add_first_line: 'No lines yet — click "Add Line" below', pu_no_lines: 'No lines', pu_no_data: 'No data',
     pu_no_inbound: 'No inbound records', pu_no_returns: 'No return records', pu_no_orders_in_contract: 'No purchase orders under this contract',
-    pu_undo: 'Undo', pu_delete_hint: 'You can undo from the toast in the corner',
+    pu_undo: 'Undo', pu_delete_hint: 'Undo available from the toast',
     pu_expand: 'Expand detail panel', pu_collapse: 'Collapse detail panel', pu_close_detail: 'Close detail',
     pu_receive: 'Receive', pu_no_pending_lines: 'No outstanding lines for this document',
     doc_print: 'Print', doc_export: 'Export CSV', doc_print_time: 'Printed at', print_seq: 'No.', doc_export_done: 'Exported {name}', doc_actions_bar: 'Document actions',
