@@ -751,6 +751,13 @@ Object.assign(App, {
         if (e.isComposing || this._stLqComposing) return;
         this.stRenderLinesBody(); this.focusEnd('st_lqi');
       }
+      // P3-1 明细行 edit input 分发（data-id 定位）
+      else if (e.target.matches && e.target.matches('#st-edit-lines [data-edit-field], #st-correct-diff-modal [data-edit-field]')) {
+        const field = e.target.dataset.editField;
+        const id = Number(e.target.dataset.id);
+        if (field === 'count') this.stEditCountInput(id, e.target);
+        else if (field === 'cf-count') this.stCfDiffInput(id, e.target);
+      }
     });
 
     document.addEventListener('compositionstart', e => {
@@ -1271,7 +1278,7 @@ Object.assign(App, {
       const hasCount = l.count_qty !== '' && l.count_qty !== null && l.count_qty !== undefined;
       const diff = hasCount ? Math.round((Number(l.count_qty) - l.book_qty) * 10000) / 10000 : null;
       const cntCell = isDraft
-        ? `<input type="number" step="0.01" class="st-count-input" data-id="${l.id}" data-book="${l.book_qty}" value="${this.docEsc(l.count_qty)}" placeholder="${this.t('st_input_count')}" oninput="App.stEditCountInput(${l.id}, this)">`
+        ? `<input type="number" step="0.01" class="st-count-input" data-id="${l.id}" data-book="${l.book_qty}" data-edit-field="count" value="${this.docEsc(l.count_qty)}" placeholder="${this.t('st_input_count')}">`
         : (hasCount ? this.qtyCell(l.count_qty) : '–');
       return `<tr>
         <td>${this.docEsc(l.code)}</td>
@@ -1561,7 +1568,7 @@ Object.assign(App, {
     const rows = diffs.map(l => `<tr data-line="${l.id}">
         <td>${this.docEsc(l.code)}</td>
         <td class="text-right">${this.qtyCell(Number(l.book_qty) || 0)}</td>
-        <td class="text-right"><input class="st-cf-count" id="st-cf-count-${l.id}" type="number" step="0.01" data-id="${l.id}" data-book="${l.book_qty}" value="${this.docEsc(l.count_qty)}" oninput="App.stCfDiffInput(${l.id}, this)"></td>
+        <td class="text-right"><input class="st-cf-count" id="st-cf-count-${l.id}" type="number" step="0.01" data-id="${l.id}" data-book="${l.book_qty}" data-edit-field="cf-count" value="${this.docEsc(l.count_qty)}"></td>
         <td class="text-right" id="st-cf-diff-${l.id}">${this.stDiffCell(Number(l.diff_qty) || 0)}</td>
         <td class="text-center">${this.can('stocktake', 'correct') ? `<button type="button" class="btn btn-outline btn-sm" data-act="stCorrectFromConfirm" data-id="${l.id}">${this.t('st_correct_line')}</button>` : ''}</td>
       </tr>`).join('');

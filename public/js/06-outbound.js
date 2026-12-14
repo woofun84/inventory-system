@@ -331,6 +331,13 @@ Object.assign(App, {
         if (e.isComposing || this._obLqComposing) return;
         this.obRenderLinesPanel(); this.focusEnd('ob_lqi');
       }
+      // P3-1 明细行 edit input 分发
+      else if (e.target.matches && e.target.matches('#ob-edit-lines [data-edit-field]')) {
+        const field = e.target.dataset.editField;
+        const idx = Number(e.target.dataset.idx);
+        if (field === 'qty') this.onOutEditQtyInput(idx, e.target);
+        else this.obEditSet(idx, field, e.target.value);
+      }
     });
 
     document.addEventListener('compositionstart', e => {
@@ -354,6 +361,20 @@ Object.assign(App, {
       if (e.target.id === 'ob_f_from') { s.f.from = e.target.value; st.page = 1; this.obRefreshList(); }
       else if (e.target.id === 'ob_f_to') { s.f.to = e.target.value; st.page = 1; this.obRefreshList(); }
       else if (e.target.id === 'ob-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.obRefreshList(); }
+      // P3-1 明细行 edit change 分发（select onchange 走 change 事件）
+      else if (e.target.matches && e.target.matches('#ob-edit-lines [data-edit-field]')) {
+        const field = e.target.dataset.editField;
+        const idx = Number(e.target.dataset.idx);
+        if (field === 'pick') this.obPickMaterial(idx, e.target.value);
+        else this.obEditSet(idx, field, e.target.value);
+      }
+    });
+
+    // P3-1 数量格粘贴事件（原 qtyInputCell onPaste 已移除）
+    document.addEventListener('paste', e => {
+      const t = e.target;
+      if (!t || !t.matches || !t.matches('#ob-edit-lines [data-edit-field="qty"]')) return;
+      this.qtyPaste(e);
     });
 
     document.addEventListener('keydown', e => {
@@ -1545,12 +1566,12 @@ Object.assign(App, {
           // 已关联原出库行的退库明细不允许换料，避免绕过可退量校验；更正草稿的预填行同样锁定物料
           const codeCell = (isLinked || locked)
             ? `<span class="ib-doc-no">${this.ibLineLabel(l)}</span>`
-            : `<select class="ob-line-mat" data-idx="${i}" onchange="App.obPickMaterial(${i}, this.value)">${this.obMatOpts(l.code)}</select>`;
+            : `<select class="ob-line-mat" data-idx="${i}" data-edit-field="pick">${this.obMatOpts(l.code)}</select>`;
           const maxVal = isLinked && remain !== undefined ? remain : null;
           // 更正草稿允许填 0（= 作废该行）；普通单据仍要求大于 0
           const minVal = corrReturn ? 0 : 0.01;
-          const qtyInput = this.qtyInputCell({ idx: i, cls: 'ob-edit-qty', step: '0.01', min: minVal, max: maxVal, value: l.qty || '', onInput: `App.onOutEditQtyInput(${i}, this)`, onPaste: 'App.qtyPaste(event)', unit: l.material_unit });
-          const remarksInput = this.remarksInputCell(i, l.remarks, `App._obEditLines[${i}].remarks=this.value`);
+          const qtyInput = this.qtyInputCell({ idx: i, cls: 'ob-edit-qty', step: '0.01', min: minVal, max: maxVal, value: l.qty || '', unit: l.material_unit, attrs: { 'data-edit-field': 'qty' } });
+          const remarksInput = this.remarksInputCell(i, l.remarks, { 'data-edit-field': 'remarks' });
           const delBtn = this.removeRowBtn('removeOutboundEditRow', i);
           return `<tr>
             <td class="u-min-w-220">${codeCell}</td>
@@ -1719,6 +1740,13 @@ Object.assign(App, {
     l.material_unit = m ? m.unit : '';
     l.cost_price = 0; // 参考单价动态展示，不写回成本
     this.renderOutboundEditTable();
+  },
+
+  // 明细行字段变更（P3-1：remarks 原内联赋值收敛到此）
+  obEditSet(idx, field, val) {
+    const l = (this._obEditLines || [])[idx];
+    if (!l) return;
+    if (field === 'remarks') l.remarks = String(val == null ? '' : val);
   },
 
   // 添加空行

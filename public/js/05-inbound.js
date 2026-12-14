@@ -1460,6 +1460,13 @@ Object.assign(App, {
         this._ibMatKw = e.target.value;
         this.ibRefreshMatOptions();
       }
+      // P3-1 明细行 edit 分发
+      else if (e.target.matches && e.target.matches('#ib-edit-lines [data-edit-field]')) {
+        const field = e.target.dataset.editField;
+        const idx = Number(e.target.dataset.idx);
+        if (field === 'qty') this.ibEditQtyInput(idx, e.target);
+        else this.ibEditSet(idx, field, e.target.value);
+      }
     });
 
     document.addEventListener('compositionstart', e => {
@@ -1483,6 +1490,20 @@ Object.assign(App, {
       else if (e.target.id === 'ib_f_type') { s.type = e.target.value; s.kpi = ''; st.page = 1; this.ibRefreshList(); }
       else if (e.target.id === 'ib-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.ibRefreshList(); }
       else if (e.target.id === 'ib_mat_cat') { this._ibMatCat = e.target.value; this.ibRefreshMatOptions(); }
+      // P3-1 明细行 edit change 分发（select onchange 走 change 事件）
+      else if (e.target.matches && e.target.matches('#ib-edit-lines [data-edit-field]')) {
+        const field = e.target.dataset.editField;
+        const idx = Number(e.target.dataset.idx);
+        if (field === 'pick') this.ibPickOrderLine(idx, e.target.value);
+        else this.ibEditSet(idx, field, e.target.value);
+      }
+    });
+
+    // P3-1 数量格粘贴事件（原 qtyInputCell onPaste 已移除）
+    document.addEventListener('paste', e => {
+      const t = e.target;
+      if (!t || !t.matches || !t.matches('#ib-edit-lines [data-edit-field="qty"]')) return;
+      this.qtyPaste(e);
     });
 
     document.addEventListener('keydown', e => {
@@ -2074,25 +2095,25 @@ Object.assign(App, {
       matCell = `<div class="u-fs-sm">${this.ibLineLabel(l)}` +
         `${outOfScope ? `<small class="ib-out-scope"> ${this.t('ibd_line_out_of_scope')}</small>` : ''}</div>`;
     } else if (isPurchaseIn && (!isCorr || this._ibSource)) {
-      matCell = `<select data-idx="${i}" onchange="App.ibPickOrderLine(${i}, this.value)">${this.ibOrderLineOpts(l)}</select>`;
+      matCell = `<select data-idx="${i}" data-edit-field="pick">${this.ibOrderLineOpts(l)}</select>`;
     } else {
-      matCell = `<select class="ib-line-mat" data-idx="${i}" onchange="App.ibEditSet(${i},'code',this.value)">${this.ibMatOpts(l.code)}</select>`;
+      matCell = `<select class="ib-line-mat" data-idx="${i}" data-edit-field="code">${this.ibMatOpts(l.code)}</select>`;
     }
     const corrPriceEditable = isCorr && d.txn_type === '零星入库';
     const lockPrice = !this.canEditPrice() || linked || (isCorr && !corrPriceEditable);
     const priceCell = lockPrice
       ? `<td>${this.fmtMoney(l.price)}</td>`
-      : `<td class="u-min-w-110">${this.priceInputCell({ cls: 'ib-edit-price', step: '0.01', min: '0', value: this.fmtPrice2(l.price), onInput: `App.ibEditSet(${i},'price',this.value)` })}</td>`;
+      : `<td class="u-min-w-110">${this.priceInputCell({ cls: 'ib-edit-price', step: '0.01', min: '0', value: this.fmtPrice2(l.price), attrs: { 'data-idx': i, 'data-edit-field': 'price' } })}</td>`;
     const qtyMaxVal = linked ? r.linkedMax : null;
     const qtyMin = isCorr ? 0 : 0.01;
     const qtyVal = l.qty === null || l.qty === undefined ? '' : l.qty;
     return `<tr>
           <td class="u-min-w-220">${matCell}${this.lineErrorTip('ib', i)}</td>
-          <td class="u-min-w-110">${this.qtyInputCell({ idx: i, cls: 'ib-edit-qty', step: '0.01', min: qtyMin, max: qtyMaxVal, value: qtyVal, onInput: `App.ibEditQtyInput(${i}, this)`, onPaste: 'App.qtyPaste(event)', unit: l.material_unit })}</td>
+          <td class="u-min-w-110">${this.qtyInputCell({ idx: i, cls: 'ib-edit-qty', step: '0.01', min: qtyMin, max: qtyMaxVal, value: qtyVal, unit: l.material_unit, attrs: { 'data-edit-field': 'qty' } })}</td>
           ${vp ? `${priceCell}
           <td class="pu-edit-amt" data-line-amount="${i}">${this.fmtMoney(r.amt)}</td>` : ''}
           <td style="min-width:120px" class="u-fs-xs">${this.docEsc(r.contract)}</td>
-          <td class="u-min-w-140">${this.remarksInputCell(i, l.remarks, `App.ibEditSet(${i},'remarks',this.value)`)}</td>
+          <td class="u-min-w-140">${this.remarksInputCell(i, l.remarks, { 'data-edit-field': 'remarks' })}</td>
           ${r.corrUnrecCell}
           <td class="pu-edit-amt u-fs-xs${r.availCls ? ' ' + r.availCls : ''}"${(r.availTitle || corrRefTip) ? ` title="${this.docEsc(corrRefTip ? this.t('ibd_corr_current_qty_title') : r.availTitle)}"` : ''}>${r.availText}</td>
           <td class="text-center">${this.removeRowBtn('removeInboundEditRow', i)}</td>

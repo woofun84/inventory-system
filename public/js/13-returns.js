@@ -851,6 +851,23 @@ Object.assign(App, {
       if (ov) { ov.remove(); return; }
       if (this.retState().sel) { e.preventDefault(); this.retBackToList(); }
     });
+
+    // P3-1 ret_lqi 搜索输入（原 oninput + oncompositionend 已移除）
+    document.addEventListener('compositionstart', e => {
+      if (e.target.id === 'ret_lqi') this._retLqComposing = true;
+    });
+    document.addEventListener('compositionend', e => {
+      if (e.target.id !== 'ret_lqi') return;
+      this._retLqComposing = false;
+      if (this.currentPage !== 'returns') return;
+      this.retLineSearch(e.target.value);
+    });
+    document.addEventListener('input', e => {
+      if (this.currentPage !== 'returns') return;
+      if (e.target.id !== 'ret_lqi') return;
+      if (e.isComposing || this._retLqComposing) return;
+      this.retLineSearch(e.target.value);
+    });
   },
 
   // ========== 右侧详情面板（结构对齐入库 pu-insp） ==========
@@ -1094,8 +1111,7 @@ Object.assign(App, {
     const shown = this.docLinesShown('returns', f.length);
 
     let html = `<div class="pu-lqtoolbar">
-      <input id="ret_lqi" type="search" value="${this.docEsc(s.lq)}" placeholder="${this.t('pu_inline_search_ph')}" aria-label="${this.t('pu_inline_search_ph')}"
-        oninput="if(!event.isComposing)App.retLineSearch(this.value)" oncompositionend="App.retLineSearch(this.value)">
+      <input id="ret_lqi" type="search" value="${this.docEsc(s.lq)}" placeholder="${this.t('pu_inline_search_ph')}" aria-label="${this.t('pu_inline_search_ph')}">
     </div>`;
     if (!lines.length) {
       html += d && d.status === 'draft'

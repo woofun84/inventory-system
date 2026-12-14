@@ -831,6 +831,10 @@ Object.assign(App, {
       }
       else if (e.target.id === 'pu_mat_kw') { this._puMatKw = e.target.value; this.puRefreshMatOptions(); }
       else if (e.target.id === 'pu_lm_kw') { this._puLmKw = e.target.value; this.puRefreshLmOptions(); }
+      // P3-1 明细行 edit 分发
+      else if (e.target.matches && e.target.matches('#pu-edit-lines [data-edit-field]')) {
+        this.puEditSet(Number(e.target.dataset.idx), e.target.dataset.editField, e.target.value);
+      }
     });
 
     // 中文输入法：组词结束后再过滤
@@ -855,6 +859,10 @@ Object.assign(App, {
       else if (e.target.id === 'pu-psz') { const st = this.getTableState('purchase'); st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.loadPurchaseList(); }
       else if (e.target.id === 'pu_mat_cat') { this._puMatCat = e.target.value; this.puRefreshMatOptions(); }
       else if (e.target.id === 'pu_lm_cat') { this._puLmCat = e.target.value; this.puRefreshLmOptions(); }
+      // P3-1 明细行 edit change 分发（select onchange 走 change 事件）
+      else if (e.target.matches && e.target.matches('#pu-edit-lines [data-edit-field]')) {
+        this.puEditSet(Number(e.target.dataset.idx), e.target.dataset.editField, e.target.value);
+      }
     });
 
     document.addEventListener('keydown', e => {
@@ -1359,14 +1367,14 @@ Object.assign(App, {
         const recv = Number(l.received_qty || 0);
         const amt = (Number(l.order_qty) || 0) * (Number(l.order_price) || 0);
         return `<tr>
-          <td class="u-min-w-220"><select class="pu-line-mat" data-idx="${i}" onchange="App.puEditSet(${i},'code',this.value)">${matOpts(l.code)}</select>${this.lineErrorTip('pu', i)}</td>
-          <td class="u-min-w-110">${this.qtyInputCell({ idx: i, cls: 'pu-line-qty', step: '0.0001', min: recv, value: l.order_qty || '', onInput: `App.puEditSet(${i},'order_qty',this.value)`, unit: l.material_unit })}</td>
+          <td class="u-min-w-220"><select class="pu-line-mat" data-idx="${i}" data-edit-field="code">${matOpts(l.code)}</select>${this.lineErrorTip('pu', i)}</td>
+          <td class="u-min-w-110">${this.qtyInputCell({ idx: i, cls: 'pu-line-qty', step: '0.0001', min: recv, value: l.order_qty || '', unit: l.material_unit, attrs: { 'data-edit-field': 'order_qty' } })}</td>
           ${vp ? `<td class="u-min-w-110">${this.canEditPrice()
-            ? this.priceInputCell({ cls: 'pu-line-price', step: '0.01', min: '0', value: this.fmtPrice2(l.order_price), onInput: `App.puEditSet(${i},'order_price',this.value)` })
+            ? this.priceInputCell({ cls: 'pu-line-price', step: '0.01', min: '0', value: this.fmtPrice2(l.order_price), attrs: { 'data-idx': i, 'data-edit-field': 'order_price' } })
             : this.fmtMoney(l.order_price)}</td>
           <td class="pu-edit-amt" data-amt="${i}">${this.fmtMoney(amt)}</td>` : ''}
-          <td class="u-min-w-140"><input list="pu_e_clist" value="${this.docEsc(l.contract_no || '')}" oninput="App.puEditSet(${i},'contract_no',this.value)"></td>
-          <td class="u-min-w-140">${this.remarksInputCell(i, l.remarks, `App.puEditSet(${i},'remarks',this.value)`)}</td>
+          <td class="u-min-w-140"><input list="pu_e_clist" value="${this.docEsc(l.contract_no || '')}" data-idx="${i}" data-edit-field="contract_no"></td>
+          <td class="u-min-w-140">${this.remarksInputCell(i, l.remarks, { 'data-edit-field': 'remarks' })}</td>
           <td class="pu-edit-amt">${recv > 0 ? this.fmtQty(recv) : '—'}</td>
           <td class="text-center">${canEdit && recv <= 0 && (status === 'draft' || lines.length > 1)
             ? `<button type="button" class="pu-edit-del" data-act="puEditRemoveRow" data-row="${i}">${this.t('in_remove_row')}</button>` : ''}</td>
