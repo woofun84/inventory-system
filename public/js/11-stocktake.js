@@ -790,7 +790,6 @@ Object.assign(App, {
       if (e.target.matches('[data-st-pick]')) { this.stPickToggle(e.target.dataset.stPick, e.target.checked); return; }
       if (e.target.id === 'st_f_from') { s.f.from = e.target.value; st.page = 1; this.stRefreshList(); }
       else if (e.target.id === 'st_f_to') { s.f.to = e.target.value; st.page = 1; this.stRefreshList(); }
-      else if (e.target.id === 'st-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.stRefreshList(); }
       // P3-1 盘点新建弹窗 change 分发
       else if (e.target.id === 'st-new-mat-cat') {
         if (this._stNew) { this._stNew.matCategory = e.target.value; this.msClose(); }

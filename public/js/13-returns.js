@@ -774,8 +774,8 @@ Object.assign(App, {
       + ` · ${this.t('ibd_status_voided')} ${sum.voided || 0}`;
     if (sum.amount != null) tot += ` · ${this.t('ret_amount')} ${this.fmtMoney(sum.amount)}`;
     box.innerHTML = this.puPagerHtml('returns', total, tot, { ns: 'ret', selId: 'ret-psz', hideEmpty: true });
-    const sel = box.querySelector('#ret-psz');
-    if (sel) sel.onchange = () => this.retSetPageSize(sel.value);
+    // pageSize 切换已由 02-ui-kit.js 全局 change 委托（data-pager-psz → App.onPageSize）统一处理，
+    // 这里不再额外绑 onchange，避免与全局双触发
   },
 
   retPage(delta) {

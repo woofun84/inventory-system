@@ -366,7 +366,6 @@ Object.assign(App, {
       const st = this.getTableState('outbound');
       if (e.target.id === 'ob_f_from') { s.f.from = e.target.value; st.page = 1; this.obRefreshList(); }
       else if (e.target.id === 'ob_f_to') { s.f.to = e.target.value; st.page = 1; this.obRefreshList(); }
-      else if (e.target.id === 'ob-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.obRefreshList(); }
       // P3-1 明细行 edit change 分发（select onchange 走 change 事件）
       else if (e.target.matches && e.target.matches('#ob-edit-lines [data-edit-field]')) {
         const field = e.target.dataset.editField;

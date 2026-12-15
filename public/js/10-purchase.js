@@ -860,7 +860,6 @@ Object.assign(App, {
       if (e.target.matches('[data-pu-pick]')) { this.puPickToggle(e.target.dataset.puPick, e.target.checked); return; }
       if (e.target.id === 'pu_f_from') { s.f.from = e.target.value; this.getTableState('purchase').page = 1; this.loadPurchaseList(); }
       else if (e.target.id === 'pu_f_to') { s.f.to = e.target.value; this.getTableState('purchase').page = 1; this.loadPurchaseList(); }
-      else if (e.target.id === 'pu-psz') { const st = this.getTableState('purchase'); st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.loadPurchaseList(); }
       else if (e.target.id === 'pu_mat_cat') { this._puMatCat = e.target.value; this.puRefreshMatOptions(); }
       else if (e.target.id === 'pu_lm_cat') { this._puLmCat = e.target.value; this.puRefreshLmOptions(); }
       // P3-1 明细行 edit change 分发（select onchange 走 change 事件）

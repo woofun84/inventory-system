@@ -730,7 +730,9 @@ Object.assign(App, {
     if (st.page < 1) st.page = 1;
     const start = total === 0 ? 0 : (st.page - 1) * st.pageSize + 1;
     const end = Math.min(st.page * st.pageSize, total);
-    return this.puPagerHtml(tableId, total, `${start}-${end} / ${total} ${this.t('records')}`);
+    // 统一带上 opts，让 puPagerHtml 总能输出 data-pager-psz，
+    // 这样 pageSize 切换能被全局 change 委托统一处理（App.onPageSize）。
+    return this.puPagerHtml(tableId, total, `${start}-${end} / ${total} ${this.t('records')}`, {});
   },
 
   // opts.ns      模块事件委托前缀（如 'ib' → data-ib="pg" data-id="-1"，select id="ib-psz"）
@@ -750,8 +752,10 @@ Object.assign(App, {
     const page = st.page;
     const tot = totText != null ? totText : `${total} ${this.t('records')}`;
     const o = opts || {};
-    const selId = o.selId || (o.ns ? `${o.ns}-psz` : '');
-    const selAttr = selId ? ` id="${selId}" data-pager-psz="${tableId}"` : '';
+    const selId = o.selId || (o.ns ? `${o.ns}-psz` : `pg-${tableId}-psz`);
+    // data-pager-psz：**无条件**输出（全局 change 委托靠它路由到 App.onPageSize(tableId, val)）
+    // 无论带不带 ns、有没有 selId，都必须有，否则切换每页条数无人处理
+    const selAttr = ` id="${selId}" data-pager-psz="${tableId}"`;
     // 事件层沿用各模块既有的 delta 语义；数字页码换算成相对当前页的 delta，
     // 因此无需改动任何模块的分页事件处理函数。
     const pgBtn = (target, label, active, disabled) => {

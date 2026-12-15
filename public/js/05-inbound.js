@@ -1494,7 +1494,6 @@ Object.assign(App, {
       else if (e.target.id === 'ib_f_to') { s.f.to = e.target.value; st.page = 1; this.ibRefreshList(); }
       // 类型下拉：只更新状态与列表，不重建筛选区（重建会让下拉失焦、页面闪一下）
       else if (e.target.id === 'ib_f_type') { s.type = e.target.value; s.kpi = ''; st.page = 1; this.ibRefreshList(); }
-      else if (e.target.id === 'ib-psz') { st.pageSize = this.normalizePageSize(e.target.value); st.page = 1; this.ibRefreshList(); }
       else if (e.target.id === 'ib_mat_cat') { this._ibMatCat = e.target.value; this.ibRefreshMatOptions(); }
       // P3-1 明细行 edit change 分发（select onchange 走 change 事件）
       else if (e.target.matches && e.target.matches('#ib-edit-lines [data-edit-field]')) {
