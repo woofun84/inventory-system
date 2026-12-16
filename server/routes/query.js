@@ -271,80 +271,105 @@ router.get('/api/query/search', requirePerm('query', 'view'), (req, res) => {
 // ==================== 领用人查询 ====================
 // 口径：净领用 = 正常出库数量 − 已关联领料退库数量（退库按原出库行的领用人归集）；
 //       只有退库单、没有正常出库单的领用人也会列出，出库类指标为 0
+//
+// 服务端分页改造：把「正常出库聚合」「退库补充」「已退数量」三部分合并到一个物化 CTE，
+// 外层做 COUNT + LIMIT/OFFSET。排序放在 CTE 内，分页参数走 paging() 统一解析。
+const RECEIVERS_CTE = `WITH out_rows AS (
+  SELECT od.receiver AS receiver,
+    COUNT(DISTINCT od.doc_no) AS doc_count,
+    COUNT(DISTINCT o.code) AS material_kinds,
+    COALESCE(SUM(o.qty),0) AS total_qty,
+    COALESCE(SUM(o.cost_amount),0) AS total_amount,
+    MAX(od.date) AS last_date
+  FROM outbound_docs od JOIN outbound o ON o.doc_no = od.doc_no
+  WHERE __OUT_WHERE__
+  GROUP BY od.receiver
+),
+ret_rows AS (
+  SELECT rd.receiver AS receiver, MAX(rd.date) AS last_date
+  FROM outbound_docs rd
+  WHERE __RET_WHERE__
+  GROUP BY rd.receiver
+),
+ret_only AS (
+  SELECT r.receiver, r.last_date, 0 AS doc_count, 0 AS material_kinds, 0 AS total_qty, 0 AS total_amount
+  FROM ret_rows r LEFT JOIN out_rows o ON o.receiver = r.receiver
+  WHERE o.receiver IS NULL
+),
+returned_map AS (
+  SELECT od.receiver AS receiver, COALESCE(SUM(r.qty),0) AS total_qty
+  FROM outbound r
+  JOIN outbound origin ON origin.id = r.origin_line_id
+  JOIN outbound_docs od ON od.doc_no = origin.doc_no
+  WHERE r.txn_type='领料退库' AND r.status='posted' AND origin.status='posted' AND __OUT_WHERE__
+  GROUP BY od.receiver
+),
+all_rows AS MATERIALIZED (
+  SELECT * FROM out_rows
+  UNION ALL
+  SELECT * FROM ret_only
+)
+SELECT x.*,
+  COALESCE(rm.total_qty,0) AS returned_qty,
+  x.total_qty - COALESCE(rm.total_qty,0) AS net_qty
+FROM all_rows x LEFT JOIN returned_map rm ON rm.receiver = x.receiver`;
+
+function receiversBuildWhere(q) {
+  const outW = ["od.txn_type='正常出库'", "od.status='posted'", "TRIM(COALESCE(od.receiver,''))<>''"];
+  const retW = ["rd.txn_type='领料退库'", "rd.status='posted'", "TRIM(COALESCE(rd.receiver,''))<>''"];
+  const p = [];
+  if (has(q.startDate)) { outW.push('od.date >= ?'); retW.push('rd.date >= ?'); p.push(text(q.startDate)); p.push(text(q.startDate)); }
+  if (has(q.endDate)) { outW.push('od.date <= ?'); retW.push('rd.date <= ?'); p.push(text(q.endDate)); p.push(text(q.endDate)); }
+  if (has(q.keyword)) {
+    const k = kwClause(['od.receiver'], q.keyword);
+    const rk = kwClause(['rd.receiver'], q.keyword);
+    if (k.sql) { outW.push(k.sql); p.push(...k.params); }
+    if (rk.sql) { retW.push(rk.sql); p.push(...rk.params); }
+  }
+  const sql = RECEIVERS_CTE
+    .replaceAll('__OUT_WHERE__', outW.join(' AND '))
+    .replaceAll('__RET_WHERE__', retW.join(' AND '));
+  return { sql, params: p };
+}
+
 router.get('/api/query/receivers', requirePerm('query', 'view'), (req, res) => {
   const vp = req.canViewPrice;
-  const w = ["od.txn_type='正常出库'", "od.status='posted'", "TRIM(COALESCE(od.receiver,''))<>''"];
-  const p = [];
-  if (has(req.query.startDate)) { w.push('od.date >= ?'); p.push(text(req.query.startDate)); }
-  if (has(req.query.endDate)) { w.push('od.date <= ?'); p.push(text(req.query.endDate)); }
-  if (has(req.query.keyword)) {
-    const k = kwClause(['od.receiver'], req.query.keyword);
-    if (k.sql) { w.push(k.sql); p.push(...k.params); }
-  }
+  const { page, size, offset } = paging(req.query);
+  const { sql, params } = receiversBuildWhere(req.query);
+  // 可排序列（与前端 sortTh key 对齐）
+  const sortKey = text(req.query.sortKey);
+  const sortDir = text(req.query.sortDir) === 'asc' ? 'ASC' : 'DESC';
+  const SORT_COLS = {
+    receiver: 'x.receiver',
+    doc_count: 'x.doc_count',
+    material_kinds: 'x.material_kinds',
+    out_qty: 'x.total_qty',
+    returned_qty: 'x.returned_qty',
+    net_qty: 'x.net_qty',
+    amount: 'x.total_amount',
+    last_date: 'x.last_date',
+  };
+  const order = sortKey && SORT_COLS[sortKey]
+    ? `${SORT_COLS[sortKey]} ${sortDir}, x.last_date DESC, x.receiver`
+    : 'x.last_date DESC, x.receiver';
 
-  const rows = db.prepare(`SELECT od.receiver AS receiver,
-      COUNT(DISTINCT od.doc_no) AS doc_count,
-      COUNT(DISTINCT o.code) AS material_kinds,
-      COALESCE(SUM(o.qty),0) AS total_qty,
-      COALESCE(SUM(o.cost_amount),0) AS total_amount,
-      MAX(od.date) AS last_date
-    FROM outbound_docs od JOIN outbound o ON o.doc_no = od.doc_no
-    WHERE ${w.join(' AND ')}
-    GROUP BY od.receiver
-    ORDER BY last_date DESC, receiver`).all(...p);
-
-  // 只有退库单、没有正常出库单的领用人也要能查到（否则点不开他的退库单）。
-  // 出库类指标全为 0：无原单退库没有关联任何出库行，不能计入出库量/已退数量。
-  const rw = ["rd.txn_type='领料退库'", "rd.status='posted'", "TRIM(COALESCE(rd.receiver,''))<>''"];
-  const rp = [];
-  if (has(req.query.startDate)) { rw.push('rd.date >= ?'); rp.push(text(req.query.startDate)); }
-  if (has(req.query.endDate)) { rw.push('rd.date <= ?'); rp.push(text(req.query.endDate)); }
-  if (has(req.query.keyword)) {
-    const k = kwClause(['rd.receiver'], req.query.keyword);
-    if (k.sql) { rw.push(k.sql); rp.push(...k.params); }
-  }
-  const outReceivers = new Set(rows.map(r => r.receiver));
-  const retOnly = db.prepare(`SELECT rd.receiver AS receiver, MAX(rd.date) AS last_date
-    FROM outbound_docs rd
-    WHERE ${rw.join(' AND ')}
-    GROUP BY rd.receiver`).all(...rp).filter(r => !outReceivers.has(r.receiver));
-  rows.push(...retOnly.map(r => ({
-    receiver: r.receiver,
-    doc_count: 0,
-    material_kinds: 0,
-    total_qty: 0,
-    total_amount: 0,
-    last_date: r.last_date || '',
-  })));
-  // 合并后统一按最近日期倒序，避免「只有退库」的人固定沉底
-  rows.sort((a, b) => String(b.last_date || '').localeCompare(String(a.last_date || '')) || String(a.receiver).localeCompare(String(b.receiver)));
-
-  // 已退数量：领料退库行指向的原出库行 → 原出库单的领用人
-  // 口径：只统计已过账的领料退库行，且原出库行/原出库单也必须已过账，
-  //       与上方列表、详情卡汇总保持同一组数
-  const returned = new Map();
-  db.prepare(`SELECT od.receiver AS receiver, COALESCE(SUM(r.qty),0) AS total_qty
-    FROM outbound r
-    JOIN outbound origin ON origin.id = r.origin_line_id
-    JOIN outbound_docs od ON od.doc_no = origin.doc_no
-    WHERE r.txn_type='领料退库' AND r.status='posted' AND origin.status='posted' AND ${w.join(' AND ')}
-    GROUP BY od.receiver`).all(...p).forEach(r => returned.set(r.receiver, Math.abs(Number(r.total_qty || 0))));
+  const total = db.prepare(`WITH cte AS (${sql}) SELECT COUNT(*) AS c FROM cte`).get(...params).c;
+  const rows = db.prepare(`${sql} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...params, size, offset);
 
   res.json({
-    rows: rows.map(r => {
-      const back = returned.get(r.receiver) || 0;
-      const row = {
-        receiver: r.receiver,
-        doc_count: Number(r.doc_count || 0),
-        material_kinds: Number(r.material_kinds || 0),
-        out_qty: r.total_qty || 0,
-        returned_qty: back,
-        net_qty: Math.round(((r.total_qty || 0) - back) * 1000000) / 1000000,
-      };
-      if (vp) row.amount = r.total_amount || 0;
-      row.last_date = r.last_date || '';
-      return row;
-    }),
+    total: Number(total || 0),
+    page,
+    page_size: size,
+    rows: rows.map(r => ({
+      receiver: r.receiver,
+      doc_count: Number(r.doc_count || 0),
+      material_kinds: Number(r.material_kinds || 0),
+      out_qty: r.total_qty || 0,
+      returned_qty: Math.abs(Number(r.returned_qty || 0)),
+      net_qty: Math.round(Number(r.net_qty || 0) * 1000000) / 1000000,
+      last_date: r.last_date || '',
+      ...(vp ? { amount: r.total_amount || 0 } : {}),
+    })),
   });
 });
 
@@ -498,6 +523,7 @@ function rangeOf(q) {
  */
 router.get('/api/analysis/stagnant', requirePerm('query', 'view'), (req, res) => {
   const vp = req.canViewPrice;
+  const { page, size, offset } = paging(req.query);
   let limitDays = parseInt(req.query.days, 10);
   if (!Number.isFinite(limitDays) || limitDays < 1) limitDays = 90;
   limitDays = Math.min(limitDays, 3650);
@@ -507,10 +533,23 @@ router.get('/api/analysis/stagnant', requirePerm('query', 'view'), (req, res) =>
     ? (db.prepare('SELECT COALESCE(SUM(stock_amount),0) AS amount FROM stock_balance').get().amount || 0)
     : 0;
 
-  const raw = db.prepare(`
+  // 把 JS 里的 days_idle 计算 + 过滤全部搬回 SQL：
+  //   idle_days = CASE WHEN lo.last_out_date IS NOT NULL
+  //                      THEN julianday('now') - julianday(lo.last_out_date)
+  //                      WHEN lf.last_flow_date IS NOT NULL
+  //                        THEN julianday('now') - julianday(lf.last_flow_date)
+  //                        ELSE NULL END  (NULL 视为永久呆滞，最优先)
+  //   WHERE idle_days IS NULL OR idle_days > limitDays
+  // 排序：永久呆滞最前 → 天数倒序 → 金额倒序（有权限时）→ 编码
+  const cte = `WITH base AS MATERIALIZED (
     SELECT m.code, m.name, m.spec, m.unit, m.category,
-           b.stock_qty AS stock_qty, b.stock_amount AS stock_amount, b.avg_cost AS avg_cost,
-           lo.last_out_date AS last_out_date, lf.last_flow_date AS last_flow_date
+           b.stock_qty, b.stock_amount, b.avg_cost,
+           lo.last_out_date, lf.last_flow_date,
+           CASE WHEN lo.last_out_date IS NOT NULL
+                  THEN julianday('now') - julianday(lo.last_out_date)
+                WHEN lf.last_flow_date IS NOT NULL
+                  THEN julianday('now') - julianday(lf.last_flow_date)
+                ELSE NULL END AS idle_days
     FROM materials m
     JOIN stock_balance b ON b.code = m.code
     LEFT JOIN (SELECT code, MAX(business_date) AS last_out_date
@@ -520,59 +559,77 @@ router.get('/api/analysis/stagnant', requirePerm('query', 'view'), (req, res) =>
     LEFT JOIN (SELECT code, MAX(business_date) AS last_flow_date
                FROM stock_ledger WHERE status='active' GROUP BY code) lf ON lf.code = m.code
     WHERE b.stock_qty > 0 AND COALESCE(m.status,'') <> '停用'
-  `).all();
+  ), filtered AS MATERIALIZED (
+    SELECT * FROM base WHERE idle_days IS NULL OR idle_days > ?
+  )`;
 
-  const rows = [];
-  for (const r of raw) {
-    const lastOut = r.last_out_date || '';
-    const lastFlow = r.last_flow_date || '';
-    // 从未出库：用最后一次流水日期兜底；连流水都没有则视为长期呆滞（days_idle = null）
-    const base = lastOut || lastFlow;
-    const idle = base ? daysBetween(base, today) : null;
-    if (idle != null && idle <= limitDays) continue;
-    rows.push({
-      code: r.code,
-      name: r.name || '',
-      spec: r.spec || '',
-      unit: r.unit || '',
-      category: r.category || '',
-      on_hand: r.stock_qty || 0,
-      stock_value: r2(r.stock_amount),
-      avg_cost: r8(r.avg_cost),
-      last_out_date: lastOut,
-      last_flow_date: lastFlow,
-      days_idle: idle,
-      never_out: !lastOut,
-    });
-  }
-  // 默认最久未出库在前；无任何流水（days_idle = null）视为最呆滞。
-  // 无价格权限时不能按库存金额做次级排序（会泄露相对价值），退化为按编码。
-  rows.sort((a, b) => {
-    const da = a.days_idle == null ? Number.MAX_SAFE_INTEGER : a.days_idle;
-    const db2 = b.days_idle == null ? Number.MAX_SAFE_INTEGER : b.days_idle;
-    return db2 - da || (vp ? b.stock_value - a.stock_value : 0) || a.code.localeCompare(b.code);
-  });
+  const count = db.prepare(`${cte} SELECT COUNT(*) AS c FROM filtered`).get(limitDays).c;
+  const summaryRows = db.prepare(`${cte}
+    SELECT COALESCE(SUM(stock_amount),0) AS stock_value,
+           COUNT(*) AS cnt
+    FROM filtered`).get(limitDays);
 
-  const stockValue = rows.reduce((s, r) => s + r.stock_value, 0);
-  // 无价格权限：金额 / 均价 / 占比整组不下发（数量、天数保留）
+  const orderExpr = (() => {
+    const sk = text(req.query.sortKey);
+    const sd = text(req.query.sortDir) === 'asc' ? 'ASC' : 'DESC';
+    const S = {
+      days_idle: `CASE WHEN idle_days IS NULL THEN 999999 ELSE idle_days END`,
+      code: 'code',
+      on_hand: 'stock_qty',
+      stock_value: 'COALESCE(stock_amount,0)',
+      last_out_date: 'last_out_date',
+      last_flow_date: 'last_flow_date',
+    };
+    if (sk && S[sk]) return `${S[sk]} ${sd}, code`;
+    // 默认：永久呆滞最前 → 天数倒序 → 金额 → 编码
+    return vp
+      ? `CASE WHEN idle_days IS NULL THEN -1 ELSE idle_days END DESC, COALESCE(stock_amount,0) DESC, code`
+      : `CASE WHEN idle_days IS NULL THEN -1 ELSE idle_days END DESC, code`;
+  })();
+
+  const rows = db.prepare(`${cte}
+    SELECT code, name, spec, unit, category, stock_qty, stock_amount, avg_cost,
+           last_out_date, last_flow_date, idle_days
+    FROM filtered ORDER BY ${orderExpr} LIMIT ? OFFSET ?`)
+    .all(limitDays, size, offset);
+
+  // 无价格权限时不能下发金额/均价列（会泄露相对价值）
   const outRows = vp ? rows : rows.map(r => {
     const o = { ...r };
-    delete o.stock_value;
-    delete o.avg_cost;
+    delete o.stock_amount; delete o.avg_cost;
     return o;
   });
+
+  // 把定点数还原成元（scaled-db 不对外自动还原 CTE 里的聚合别名）
+  const mapped = outRows.map(r => ({
+    code: r.code,
+    name: r.name || '',
+    spec: r.spec || '',
+    unit: r.unit || '',
+    category: r.category || '',
+    on_hand: r.stock_qty || 0,
+    ...(vp ? { stock_value: r2(r.stock_amount), avg_cost: r8(r.avg_cost) } : {}),
+    last_out_date: r.last_out_date || '',
+    last_flow_date: r.last_flow_date || '',
+    days_idle: r.idle_days == null ? null : Math.round(Number(r.idle_days)),
+    never_out: r.last_out_date == null,
+  }));
+
   res.json({
     days: limitDays,
     as_of: today,
-    rows: outRows,
+    total: Number(count || 0),
+    page,
+    page_size: size,
+    rows: mapped,
     summary: vp
       ? {
-        count: rows.length,
-        stock_value: r2(stockValue),
-        share: totalStockAmount > 0 ? r2(stockValue / totalStockAmount * 10000) / 100 : 0,
+        count: Number(summaryRows.cnt || 0),
+        stock_value: r2(summaryRows.stock_value),
+        share: totalStockAmount > 0 ? r2(Number(summaryRows.stock_value || 0) / totalStockAmount * 10000) / 100 : 0,
         total_stock_value: r2(totalStockAmount),
       }
-      : { count: rows.length },
+      : { count: Number(summaryRows.cnt || 0) },
   });
 });
 

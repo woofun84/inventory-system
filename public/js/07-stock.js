@@ -2242,10 +2242,15 @@ Object.assign(App, {
   async qReceiversLoad() {
     const scroll = document.getElementById('q_rcv_scroll');
     if (scroll) scroll.innerHTML = `${this.emptyState(this.t('q_loading'))}`;
+    const tid = 'receivers';
+    const st = this.getTableState(tid);
     const p = new URLSearchParams();
     const kw = (document.getElementById('q_r_kw')?.value || '').trim();
     const from = document.getElementById('q_r_start')?.value || '';
     const to = document.getElementById('q_r_end')?.value || '';
+    p.set('page', String(st.page));
+    p.set('pageSize', String(st.pageSize));
+    if (st.sortKey) { p.set('sortKey', st.sortKey); p.set('sortDir', st.sortDir); }
     if (kw) p.set('keyword', kw);
     if (from) p.set('startDate', from);
     if (to) p.set('endDate', to);
@@ -2255,6 +2260,7 @@ Object.assign(App, {
       const d = await this.api('/api/query/receivers?' + p.toString());
       if (seq !== this._qRcvSeq) return;
       this._qRcvData = d.rows || [];
+      this._qRcvTotal = Number(d.total || this._qRcvData.length);
       this.batchPicksClear('qrcv');
       this.qReceiversTable();
     } catch (e) {
@@ -2271,8 +2277,10 @@ Object.assign(App, {
     return { st, vp, sorted: this.sortData(data, st.sortKey, st.sortDir) };
   },
 
-  qReceiversDoc() {
-    const { vp, sorted } = this.qReceiversRows();
+  qReceiversDoc(allRows) {
+    const { vp } = this.qReceiversRows();
+    const sorted = allRows ? this.sortData(allRows, this.getTableState('receivers').sortKey, this.getTableState('receivers').sortDir)
+                           : this.sortData(this._qRcvData || [], this.getTableState('receivers').sortKey, this.getTableState('receivers').sortDir);
     const val = id => (document.getElementById(id)?.value || '').trim();
     const meta = this.qExportMeta([
       [this.t('q_keyword'), val('q_r_kw')],
@@ -2298,14 +2306,39 @@ Object.assign(App, {
     };
   },
 
-  qReceiversExport() {
-    const doc = this.qReceiversDoc();
-    this.qListCsv(doc);
-    this.toast(this.t('doc_export_done', { name: doc.filename }));
+  // 领用人导出/打印共用：拉全量 rows（pageSize=0 → 后端返回 MAX_PAGE_SIZE 行）
+  async qReceiversFetchAll() {
+    const p = new URLSearchParams();
+    const kw = (document.getElementById('q_r_kw')?.value || '').trim();
+    const from = document.getElementById('q_r_start')?.value || '';
+    const to = document.getElementById('q_r_end')?.value || '';
+    p.set('page', '1');
+    p.set('pageSize', '0'); // 后端 paging() 会把 0 解释为 MAX_PAGE_SIZE（全量）
+    if (kw) p.set('keyword', kw);
+    if (from) p.set('startDate', from);
+    if (to) p.set('endDate', to);
+    const d = await this.api('/api/query/receivers?' + p.toString());
+    return d.rows || [];
   },
 
-  qReceiversPrint() {
-    this.printDoc(this.qReceiversDoc());
+  async qReceiversExport() {
+    try {
+      const all = await this.qReceiversFetchAll();
+      const doc = this.qReceiversDoc(all);
+      this.qListCsv(doc);
+      this.toast(this.t('doc_export_done', { name: doc.filename }));
+    } catch (e) {
+      this.toast(this.docEsc(e.message), 'error');
+    }
+  },
+
+  async qReceiversPrint() {
+    try {
+      const all = await this.qReceiversFetchAll();
+      this.printDoc(this.qReceiversDoc(all));
+    } catch (e) {
+      this.toast(this.docEsc(e.message), 'error');
+    }
   },
 
   // ========== 领用人查询：批量勾选（打印/导出所选领用人的单据明细） ==========
@@ -2400,9 +2433,12 @@ Object.assign(App, {
     const data = this._qRcvData;
     if (!data || !document.getElementById('q_rcv_scroll')) return;
     const tid = 'receivers';
-    const { st, vp, sorted } = this.qReceiversRows();
+    const st = this.getTableState(tid);
+    const vp = data.length ? ('amount' in data[0]) : false;
+    if (data.length) this._qPriceOn = vp;
     const esc = this.docEsc.bind(this);
-    const pageData = this.paginate(sorted, st.page, st.pageSize);
+    // 后端已排序 + 分页，直接渲染当前页
+    const pageData = data;
     const picks = this.qRcvPicks();
     const allOn = pageData.length > 0 && pageData.every(r => picks.has(String(r.receiver)));
     const pickTh = `<th class="pu-batch-col"><input type="checkbox" data-qrcv-all aria-label="${this.t('pu_batch_col')}"${allOn ? ' checked' : ''} data-q-change="qRcvPickAll"></th>`;
@@ -2438,7 +2474,7 @@ Object.assign(App, {
       }).join('');
     }
     document.getElementById('q_rcv_scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${tbody}</tbody></table></div>`;
-    document.getElementById('q_rcv_pager').innerHTML = this.puPagerHtml(tid, data.length);
+    document.getElementById('q_rcv_pager').innerHTML = this.puPagerHtml(tid, this._qRcvTotal || data.length);
     this.pinPager('q_rcv_pager');
     this.qRcvBatchRender();
     this.qInsRemark('receivers');
@@ -2802,6 +2838,7 @@ Object.assign(App, {
       return;
     }
     this._qAnSt.days = Number(v);
+    this.getTableState('q_an_st').page = 1;
     if (inp) inp.style.display = 'none';
     this.qAnLoadStagnant();
   },
@@ -2809,6 +2846,7 @@ Object.assign(App, {
   qAnStCustom(v) {
     const n = Math.max(1, Math.min(3650, parseInt(v, 10) || 90));
     this._qAnSt.days = n;
+    this.getTableState('q_an_st').page = 1;
     this.qAnLoadStagnant();
   },
 
@@ -2817,18 +2855,24 @@ Object.assign(App, {
     const kpi = document.getElementById('q_an_st_kpis');
     const box = document.getElementById('q_an_st_table');
     if (!kpi || !box) return;
-    this.getTableState('q_an_st').page = 1;
+    const tst = this.getTableState('q_an_st');
     kpi.innerHTML = `<div class="pu-kpi"><small>${this.t('q_an_loading')}</small><strong>…</strong></div>`;
     box.innerHTML = '';
     let data;
     try {
-      data = await this.api('/api/analysis/stagnant?days=' + encodeURIComponent(st.days));
+      const p = new URLSearchParams();
+      p.set('days', String(st.days));
+      p.set('page', String(tst.page));
+      p.set('pageSize', String(tst.pageSize));
+      if (tst.sortKey) { p.set('sortKey', tst.sortKey); p.set('sortDir', tst.sortDir); }
+      data = await this.api('/api/analysis/stagnant?' + p.toString());
     } catch (e) {
       if (this._qAnTab === 'stagnant') box.innerHTML = `${this.emptyState(this.docEsc(e.message))}`;
       return;
     }
     if (this._qAnTab !== 'stagnant') return;
     st.data = data;
+    st.total = Number(data.total || 0);
     this.qAnStKpis();
     this.qAnStTable();
   },
@@ -2856,12 +2900,11 @@ Object.assign(App, {
     if (!box || !st || !st.data) return;
     const tid = 'q_an_st';
     const ps = this.getTableState(tid);
-    if (!ps.sortKey) { ps.sortKey = 'sort_days'; ps.sortDir = 'desc'; }
+    if (!ps.sortKey) { ps.sortKey = 'days_idle'; ps.sortDir = 'desc'; }
     const vp = 'stock_value' in (st.data.summary || {});
     const esc = this.docEsc.bind(this);
-    const rows = st.data.rows.map(r => ({ ...r, sort_days: r.days_idle == null ? 99999 : r.days_idle }));
-    const sorted = this.sortData(rows, ps.sortKey, ps.sortDir);
-    const shown = this.paginate(sorted, ps.page, ps.pageSize);
+    // 后端已排序 + 分页，直接用当前页 rows
+    const shown = st.data.rows || [];
     const cols = vp ? 8 : 6;
     const body = shown.length ? shown.map(r => {
       const b = this.qAnBucket(r.days_idle, st.data.days);
@@ -2881,10 +2924,10 @@ Object.assign(App, {
         ${this.sortTh(this.t('q_an_stock_qty'), 'on_hand', tid, true)}
         ${vp ? this.sortTh(this.t('q_an_stock_amount'), 'stock_value', tid, true) + this.sortTh(this.t('q_an_avg_cost'), 'avg_cost', tid, true) : ''}
         ${this.sortTh(this.t('q_an_col_last_out'), 'last_out_date', tid)}
-        ${this.sortTh(this.t('q_an_col_days'), 'sort_days', tid, true)}
+        ${this.sortTh(this.t('q_an_col_days'), 'days_idle', tid, true)}
         <th class="text-center">${this.t('q_an_col_bucket')}</th>
       </tr></thead><tbody>${body}</tbody></table></div>
-      ${rows.length ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, rows.length)}</div>` : ''}`;
+      ${this.puPagerHtml(tid, st.total || shown.length)}`;
   },
 
   // ---------- ABC 分类 ----------
