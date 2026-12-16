@@ -580,7 +580,7 @@ Object.assign(App, {
         ? `<td class="text-center">${(r.count_qty !== null && r.count_qty !== undefined) ? `<button type="button" class="btn btn-outline btn-sm" data-act="stCorrectPrompt" data-id="${r.id}">${this.t('st_correct_line')}</button>` : ''}</td>`
         : '')
       + '</tr>').join('');
-    const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    const pager = `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>`;
     return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(cols.length + (canCorrect ? 1 : 0), this.t('pu_no_data'), { pad: 24 })}</tbody></table></div>${pager}`;
   },
 

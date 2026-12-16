@@ -1120,7 +1120,7 @@ Object.assign(App, {
       const pageRows = this.paginate(sorted, st.page, st.pageSize);
       const th = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
       const body = pageRows.map(l => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c.align)}">${c.render(l)}</td>`).join('') + '</tr>').join('');
-      const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+      const pager = `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>`;
       box.innerHTML = `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body || this.emptyRow(cols.length, this.t('pu_no_lines'), { pad: 24 })}</tbody></table></div>${pager}`;
       return;
     }

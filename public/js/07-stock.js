@@ -1474,7 +1474,7 @@ Object.assign(App, {
     }
     const head = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
     const body = pageRows.map(l => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c.align)}"${c.clip ? ` title="${c.clip(l)}"` : ''}>${c.clip ? `<span class="q-h-clip q-h-w-name">${c.render(l)}</span>` : c.render(l)}</td>`).join('') + '</tr>').join('');
-    const pager = sorted.length > st.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    const pager = `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>`;
     return `<div class="table-wrap"><table class="q-flow"><thead><tr>${head}</tr></thead><tbody>${body || this.emptyRow(cols.length, this.t('q_no_data'), { cls: 'text-center' })}</tbody></table></div>${pager}`;
   },
 
@@ -2594,7 +2594,7 @@ Object.assign(App, {
     cols.push({ key: 'status', label: this.t('ledger_status'), align: 'center', render: x => this.qDocStatusBadge(x.status) });
     const head = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
     const body = shown.map(x => `<tr${x.status === 'voided' ? ' class="is-voided"' : ''}>` + cols.map(c => `<td class="${this.colAlignClass(c.align)}">${c.render(x)}</td>`).join('') + '</tr>').join('');
-    const pager = sorted.length > ps.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    const pager = `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>`;
     return `<div class="table-wrap"><table class="q-flow"><thead><tr>${head}</tr></thead><tbody>${body || this.emptyRow(cols.length, this.t('q_no_data'), { cls: 'text-center' })}</tbody></table></div>${pager}`;
   },
 
@@ -2628,7 +2628,7 @@ Object.assign(App, {
     if (vp) cols.push({ key: 'amount', label: this.t('ledger_amount'), align: 'right', render: m => this.fmtMoney(m.amount || 0) });
     const head = cols.map(c => this.sortTh(c.label, c.key, tid, c.align)).join('');
     const body = shown.map(m => '<tr>' + cols.map(c => `<td class="${this.colAlignClass(c.align)}"${c.clip ? ` title="${c.clip(m)}"` : ''}>${c.clip ? `<span class="q-h-clip q-h-w-name">${c.render(m)}</span>` : c.render(m)}</td>`).join('') + '</tr>').join('');
-    const pager = sorted.length > ps.pageSize ? `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>` : '';
+    const pager = `<div class="pu-pager u-mt-2">${this.puPagerHtml(tid, sorted.length)}</div>`;
     return `<div class="table-wrap"><table class="q-flow"><thead><tr>${head}</tr></thead><tbody>${body || this.emptyRow(cols.length, this.t('q_no_data'), { cls: 'text-center' })}</tbody></table></div>${pager}`;
   },
 
