@@ -2213,7 +2213,7 @@ Object.assign(App, {
       </div>
     </div>`;
     this._tableRenderers = this._tableRenderers || {};
-    this._tableRenderers['receivers'] = () => this.qReceiversTable();
+    this._tableRenderers['receivers'] = () => this.qReceiversLoad();
     this._tableRenderers['qrcv_docs'] = () => this.qRcvCardRender();
     this._tableRenderers['qrcv_mats'] = () => this.qRcvCardRender();
     // 全局搜索点领用人结果：先按姓名过滤列表，再打开其详情卡
@@ -2827,7 +2827,7 @@ Object.assign(App, {
       <div class="pu-kpis" id="q_an_st_kpis"></div>
       <div id="q_an_st_table"></div>`;
     this._tableRenderers = this._tableRenderers || {};
-    this._tableRenderers['q_an_st'] = () => this.qAnStTable();
+    this._tableRenderers['q_an_st'] = () => this.qAnLoadStagnant();
     await this.qAnLoadStagnant();
   },
 

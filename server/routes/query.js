@@ -545,10 +545,11 @@ router.get('/api/analysis/stagnant', requirePerm('query', 'view'), (req, res) =>
     SELECT m.code, m.name, m.spec, m.unit, m.category,
            b.stock_qty, b.stock_amount, b.avg_cost,
            lo.last_out_date, lf.last_flow_date,
+           -- 自然日口径：date('now') 取今天 00:00，与旧 daysBetween(parseDay→UTC 0点) 对齐
            CASE WHEN lo.last_out_date IS NOT NULL
-                  THEN julianday('now') - julianday(lo.last_out_date)
+                  THEN CAST(julianday(date('now')) - julianday(lo.last_out_date) AS INTEGER)
                 WHEN lf.last_flow_date IS NOT NULL
-                  THEN julianday('now') - julianday(lf.last_flow_date)
+                  THEN CAST(julianday(date('now')) - julianday(lf.last_flow_date) AS INTEGER)
                 ELSE NULL END AS idle_days
     FROM materials m
     JOIN stock_balance b ON b.code = m.code
