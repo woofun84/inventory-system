@@ -187,6 +187,14 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, async (
         writeGrants(id, grantsOf(effectiveRole));
       }
     })();
+
+    // P2-1: 权限/角色变更后立即让目标账号重新登录，防止缓存窗口或旧会话持有高风险权限继续操作。
+    // 仅对权限收缩方向 revoke（role 降权、permissions 收窄）；升级只清缓存让新权限立即生效。
+    const roleDowngraded = roleChanged && (effectiveRole === 'viewer' || effectiveRole === 'operator' || effectiveRole === 'manager');
+    if (roleDowngraded) {
+      revokeAllSessions(id);
+    }
+    invalidateGrantsCache(id);
     const out = db.prepare(`SELECT ${USER_COLS} FROM users WHERE id=?`).get(id);
     // 逐项写「旧值 → 新值」：角色、状态、权限、密码（只记是否被重置，绝不记值）
     if (roleChanged) userAudit(req, 'role-change', { key: 'audit_detail_user_role', params: { target: u.username, old: u.role, new: effectiveRole } }, u.username);

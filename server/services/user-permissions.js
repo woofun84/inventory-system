@@ -85,17 +85,18 @@ function seedGrants(user) {
 
 function grantsForUser(user) {
   if (!user) return {};
-  if (user.role === 'admin') return grantsOf('admin');
   const uid = Number(user.id);
   const cached = grantsCache.get(uid);
   if (cached && Date.now() - cached.at < GRANTS_TTL_MS) return cached.grants;
   const rows = db.prepare('SELECT module, action FROM user_permissions WHERE user_id=?').all(uid);
   let grants;
   if (rows.length) {
+    // P2-2: admin 账号也尊重授权表 —— 允许临时关闭某一项高风险权限（如 settings:ops）。
+    // 但如果 admin 从未在权限矩阵做过任何修改（rows 为空），则默认全量，
+    // 防止「刚部署完突然 admin 什么权限都没有」的误伤。
     grants = rowsToGrants(rows);
   } else if (!db.prepare('SELECT 1 FROM user_perm_state WHERE user_id=?').get(uid)) {
-    // 从未初始化：返回角色默认授权，但**不在读路径写库**。
-    // 落库发生在建号、改角色与启动时的补齐逻辑里；只读请求不该触发写事务。
+    // 从未初始化：返回角色默认授权（admin → grantsOf('admin') 全量），但**不在读路径写库**。
     grants = grantsOf(user.role);
   } else {
     // 已初始化且当前为空 = 管理员把权限全部取消了
