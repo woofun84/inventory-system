@@ -14,6 +14,18 @@ const { clientIp } = require('../utils/client-ip');
 
 const router = express.Router();
 
+// P1-1: 用户管理统一 admin-only（注释=实际行为=安全边界一致）
+// requirePerm 仍保留在各路由上作为第一关（确保至少有 users:* 才进得来），
+// requireAdmin 作为第二关——最终只有 role === 'admin' 能操作。双层防御。
+function requireAdmin(req, res, next) {
+  if (req.user.role === 'admin') next();
+  else res.status(403).json({ error: '仅管理员可以操作用户管理' });
+}
+
+// P1-3: 合法状态白名单。登录逻辑只认 'active'，其他一律视为停用；
+// 数据库暂不加 CHECK 约束（SQLite 不能 ALTER COLUMN），入口先拦住。
+const VALID_STATUS = new Set(['active', 'disabled']);
+
 // 用户管理的关键动作单独写结构化审计（旧值 → 新值），并跳过通用中间件避免重复。
 function userAudit(req, action, detail, target) {
   const u = req.user || {};
@@ -55,7 +67,7 @@ function userOut(u) {
 }
 
 // ==================== 用户管理（仅管理员） ====================
-router.get('/api/users', requirePerm('users', 'view'), (req, res) => {
+router.get('/api/users', requirePerm('users', 'view'), requireAdmin, (req, res) => {
   const rows = db.prepare(`SELECT ${USER_COLS} FROM users ORDER BY id`).all();
   // 登录锁定剩余秒数（0 = 未锁定）：列表直接显示「锁定至 HH:mm」，避免再点开详情
   // 计数键统一小写（Admin 与 admin 是同一份计数），取用时同步规范化
@@ -64,7 +76,7 @@ router.get('/api/users', requirePerm('users', 'view'), (req, res) => {
 });
 
 // 解除登录锁定：清空失败计数与 locked_until，不动密码与会话
-router.post('/api/users/:id/unlock', requirePerm('users', 'edit'), (req, res) => {
+router.post('/api/users/:id/unlock', requirePerm('users', 'edit'), requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
   if (!u) return res.status(404).json({ error: '用户不存在' });
@@ -74,14 +86,14 @@ router.post('/api/users/:id/unlock', requirePerm('users', 'edit'), (req, res) =>
 });
 
 // 权限矩阵元数据：模块/动作全集 + 四个角色的默认值（用户管理页勾选面板用）
-router.get('/api/permissions/catalog', requirePerm('users', 'view'), (req, res) => {
+router.get('/api/permissions/catalog', requirePerm('users', 'view'), requireAdmin, (req, res) => {
   res.json({
     modules: GRANTABLE_MODULES.map(key => ({ key, actions: actionsOf(key) })),
     roles: Object.fromEntries(Object.keys(ROLE_PERMISSIONS).map(r => [r, grantsOf(r)])),
   });
 });
 
-router.post('/api/users', requirePerm('users', 'create'), async (req, res) => {
+router.post('/api/users', requirePerm('users', 'create'), requireAdmin, async (req, res) => {
   const actorIsAdmin = req.user.role === 'admin';
   const { username, password, name, role, permissions } = req.body || {};
   if (!username || !password) return res.status(400).json({ error: '请填写用户名和密码' });
@@ -118,23 +130,16 @@ router.post('/api/users', requirePerm('users', 'create'), async (req, res) => {
   }
 });
 
-router.put('/api/users/:id', requirePerm('users', 'edit'), async (req, res) => {
-  const actorIsAdmin = req.user.role === 'admin';
+router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   const { name, role, status, password, permissions } = req.body || {};
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
   if (!u) return res.status(404).json({ error: '用户不存在' });
 
-  // P0-1 / P1-2: 三道拦截
-  // ① 非 admin 不能修改 admin 账号（任何字段）—— 管理员账号只能由管理员维护
-  if (u.role === 'admin' && !actorIsAdmin) {
-    return res.status(403).json({ error: '非管理员不能修改管理员账号' });
+  // P1-3: status 白名单校验（active / disabled）
+  if (status !== undefined && status !== u.status && !VALID_STATUS.has(status)) {
+    return res.status(400).json({ error: '用户状态只能为 active 或 disabled' });
   }
-  // ② 非 admin 不能修改任何用户的 role —— 防止把自己或他人提升为 admin
-  if (role !== undefined && role !== u.role && !actorIsAdmin) {
-    return res.status(403).json({ error: '只有管理员可以修改用户角色' });
-  }
-  // ③ 非 admin 提交 permissions 时自动过滤高危动作（normalizeGrants 默认行为）
 
   if (name !== undefined) {
     const nameErr = validateDisplayName(name);
@@ -176,7 +181,7 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), async (req, res) => {
         // 管理员恒定全量：不落库也无妨，但顺手重置，避免以后降级时残留旧授权
         if (roleChanged) writeGrants(id, grantsOf('admin'));
       } else if (permissions !== undefined) {
-        writeGrants(id, normalizeGrants(permissions, { adminAllowed: actorIsAdmin }));
+        writeGrants(id, normalizeGrants(permissions, { adminAllowed: true }));
       } else if (roleChanged) {
         // 角色变更未显式提交权限时，按新角色默认值重置，避免保留旧角色的权限
         writeGrants(id, grantsOf(effectiveRole));
@@ -207,11 +212,12 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), async (req, res) => {
   }
 });
 
-router.delete('/api/users/:id', requirePerm('users', 'delete'), (req, res) => {
+router.delete('/api/users/:id', requirePerm('users', 'delete'), requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   if (id === req.user.id) return res.status(400).json({ error: '不能删除当前登录的账号' });
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
   if (!u) return res.status(404).json({ error: '用户不存在' });
+  // 保护最后一个启用管理员（admin 自己也不能删）
   if (u.role === 'admin') {
     const admins = db.prepare("SELECT COUNT(*) c FROM users WHERE role='admin' AND status='active'").get().c;
     if (admins <= 1) return res.status(400).json({ error: '系统至少需要保留一个启用的管理员' });
