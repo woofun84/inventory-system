@@ -570,7 +570,7 @@ Object.assign(App, {
 
     let foot = '';
     // 明细新增属于修改已有单据：草稿 manage / 已确认 modify
-    if (isPo && canEditDoc) foot += `<button type="button" class="btn btn-outline btn-sm" data-pu="n-line">+ ${this.t('pu_add_line')}</button>`;
+    if (isPo && canEditDoc) foot += `<button type="button" class="btn btn-outline" data-pu="n-line">+ ${this.t('pu_add_line')}</button>`;
     // 收货：直接建一张采购入库单并带出未到货明细（数量留空待填写）
     if (this.can('inbound', 'manage') && lines.some(l => Number(l.unreceived_qty) > 0)) {
       foot += `<button type="button" class="btn btn-primary" data-pu="receive">${this.t('pu_receive')}</button>`;
