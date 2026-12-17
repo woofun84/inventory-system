@@ -2306,19 +2306,24 @@ Object.assign(App, {
     };
   },
 
-  // 领用人导出/打印共用：拉全量 rows（pageSize=0 → 后端返回 MAX_PAGE_SIZE 行）
   async qReceiversFetchAll() {
     const p = new URLSearchParams();
     const kw = (document.getElementById('q_r_kw')?.value || '').trim();
     const from = document.getElementById('q_r_start')?.value || '';
     const to = document.getElementById('q_r_end')?.value || '';
     p.set('page', '1');
-    p.set('pageSize', '0'); // 后端 paging() 会把 0 解释为 MAX_PAGE_SIZE（全量）
+    p.set('pageSize', '0'); // 后端 paging() 把 0 解释为 MAX_PAGE_SIZE(10000)
     if (kw) p.set('keyword', kw);
     if (from) p.set('startDate', from);
     if (to) p.set('endDate', to);
     const d = await this.api('/api/query/receivers?' + p.toString());
-    return d.rows || [];
+    const rows = d.rows || [];
+    // 截断检测：后端 MAX_PAGE_SIZE=10000，如果返回条数等于它说明被截断了
+    const MAX = 10000;
+    if (rows.length >= MAX) {
+      this.toast(`⚠ 已导出前 ${MAX} 条，数据可能被截断，请缩小筛选范围`, 'warn');
+    }
+    return rows;
   },
 
   async qReceiversExport() {

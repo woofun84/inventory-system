@@ -22,7 +22,7 @@ const { requirePerm } = require('../middleware/auth');
 
 const router = express.Router();
 
-const MAX_PAGE_SIZE = 500;
+const MAX_PAGE_SIZE = 10000; // 分页上限；导出/打印用 pageSize=0 时自动升到这个值
 const DEFAULT_PAGE_SIZE = 15;
 
 function paging(q) {
