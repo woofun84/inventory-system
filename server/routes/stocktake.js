@@ -65,7 +65,11 @@ function listCandidates(opts = {}) {
   const categories = (opts.categories || []).filter(Boolean);
   const codes = (opts.codes || []).filter(Boolean);
   const keyword = (opts.keyword || '').trim();
-  const limit = Number(opts.limit) || 0;
+  // limit 设 0 表示不限制（仅用于创建盘点单时全量写入），但 API 入口和预览强制上限 2000，
+  // 避免提交极大 limit 导致响应爆炸或建单时一次性写锁过长
+  const MAX_CANDIDATES = 2000;
+  const rawLimit = Number(opts.limit) || 0;
+  const limit = opts.enforceLimit === false ? rawLimit : Math.min(rawLimit, MAX_CANDIDATES);
 
   const where = ["(m.status IS NULL OR m.status = '' OR m.status <> '停用')"];
   const params = [];
@@ -258,7 +262,15 @@ router.post('/api/stocktakes', requirePerm('stocktake', 'manage'), (req, res) =>
     return res.status(400).json({ error: '同一物料不能重复选择', code: 'DUPLICATE_MATERIAL' });
   }
 
-  let candidates = listCandidates({ scope, categories, codes });
+  let candidates = listCandidates({ scope, categories, codes, enforceLimit: false });
+  // 建单时不截断候选（需要完整快照），但超过上限拒绝创建，避免长事务锁库
+  if (candidates.length > 2000) {
+    return res.status(400).json({
+      error: `候选物料 ${candidates.length} 条，超过单次建单上限 2000，请按类别分批盘点`,
+      code: 'ST_CANDIDATES_TOO_MANY',
+      count: candidates.length,
+    });
+  }
   if (scope === 'specified') {
     // 按弹窗内行顺序生成明细；同时校验所选物料是否都有效
     if (candidates.length !== codes.length) {
