@@ -82,6 +82,7 @@ router.get('/api/permissions/catalog', requirePerm('users', 'view'), (req, res) 
 });
 
 router.post('/api/users', requirePerm('users', 'create'), async (req, res) => {
+  const actorIsAdmin = req.user.role === 'admin';
   const { username, password, name, role, permissions } = req.body || {};
   if (!username || !password) return res.status(400).json({ error: '请填写用户名和密码' });
   const unErr = validateUsername(username);
@@ -90,6 +91,10 @@ router.post('/api/users', requirePerm('users', 'create'), async (req, res) => {
   if (nameErr) return res.status(400).json({ error: nameErr, code: 'INVALID_NAME' });
   if (String(password).length < 6) return res.status(400).json({ error: '密码至少 6 位' });
   if (!ROLE_PERMISSIONS[role]) return res.status(400).json({ error: '无效的角色' });
+  // P0-2: 非管理员不能创建 admin
+  if (!actorIsAdmin && role === 'admin') {
+    return res.status(403).json({ error: '只有管理员可以创建管理员账号' });
+  }
   try {
     const dup = db.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE').get(String(username).trim());
     if (dup) return res.status(400).json({ error: '用户名已存在' });
@@ -100,7 +105,7 @@ router.post('/api/users', requirePerm('users', 'create'), async (req, res) => {
         .run(String(username).trim(), pwdHash, String(name || '').trim(), role);
       // 管理员恒定全量；其他角色默认按角色矩阵初始化，页面显式提交时以提交值为准
       const grants = role === 'admin' ? grantsOf('admin')
-        : (permissions !== undefined ? normalizeGrants(permissions) : grantsOf(role));
+        : (permissions !== undefined ? normalizeGrants(permissions, { adminAllowed: actorIsAdmin }) : grantsOf(role));
       writeGrants(info.lastInsertRowid, grants);
       return info.lastInsertRowid;
     })();
@@ -114,10 +119,23 @@ router.post('/api/users', requirePerm('users', 'create'), async (req, res) => {
 });
 
 router.put('/api/users/:id', requirePerm('users', 'edit'), async (req, res) => {
+  const actorIsAdmin = req.user.role === 'admin';
   const id = Number(req.params.id);
   const { name, role, status, password, permissions } = req.body || {};
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
   if (!u) return res.status(404).json({ error: '用户不存在' });
+
+  // P0-1 / P1-2: 三道拦截
+  // ① 非 admin 不能修改 admin 账号（任何字段）—— 管理员账号只能由管理员维护
+  if (u.role === 'admin' && !actorIsAdmin) {
+    return res.status(403).json({ error: '非管理员不能修改管理员账号' });
+  }
+  // ② 非 admin 不能修改任何用户的 role —— 防止把自己或他人提升为 admin
+  if (role !== undefined && role !== u.role && !actorIsAdmin) {
+    return res.status(403).json({ error: '只有管理员可以修改用户角色' });
+  }
+  // ③ 非 admin 提交 permissions 时自动过滤高危动作（normalizeGrants 默认行为）
+
   if (name !== undefined) {
     const nameErr = validateDisplayName(name);
     if (nameErr) return res.status(400).json({ error: nameErr, code: 'INVALID_NAME' });
@@ -158,7 +176,7 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), async (req, res) => {
         // 管理员恒定全量：不落库也无妨，但顺手重置，避免以后降级时残留旧授权
         if (roleChanged) writeGrants(id, grantsOf('admin'));
       } else if (permissions !== undefined) {
-        writeGrants(id, normalizeGrants(permissions));
+        writeGrants(id, normalizeGrants(permissions, { adminAllowed: actorIsAdmin }));
       } else if (roleChanged) {
         // 角色变更未显式提交权限时，按新角色默认值重置，避免保留旧角色的权限
         writeGrants(id, grantsOf(effectiveRole));

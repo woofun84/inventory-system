@@ -11,15 +11,32 @@ const { MODULES, actionsOf, grantsOf } = require('../permissions');
 // 用户管理本身不开放给非管理员，因此不在可勾选模块里
 const GRANTABLE_MODULES = MODULES.filter(m => m !== 'users');
 
+// 高危动作：默认只由 admin 持有，非 admin 即使拿到 users:* 也不能授予他人。
+// 每一项旁边标注语义来源：审查意见 + permissions.js 里的注释说明。
+const HAZARDOUS_ACTIONS = new Set([
+  'settings:ops',       // 运维：备份/恢复/清库/重置/成本结转
+  'settings:security',  // 安全：登录策略/锁定策略/密码策略
+  'audit:delete',       // 清空全部系统日志
+  'outbound:no_basis',  // 零成本依据确认出库
+  'stocktake:no_basis', // 零成本依据确认盘点
+  'returns:no_origin',  // 无原单退货
+  'price:edit',         // 价格编辑
+]);
+
 // 把前端/接口传入的授权表收敛为合法集合（未知模块/动作直接丢弃）
-function normalizeGrants(input) {
+// adminAllowed: 是否允许高危动作通过；默认 false（非 admin 委派时调用）
+function normalizeGrants(input, { adminAllowed = false } = {}) {
   const out = {};
   if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
   for (const m of GRANTABLE_MODULES) {
     const raw = input[m];
     if (!Array.isArray(raw)) continue;
     const allowed = actionsOf(m);
-    const acts = [...new Set(raw.filter(a => allowed.includes(a)))];
+    const acts = [...new Set(raw.filter(a => {
+      if (!allowed.includes(a)) return false;
+      if (!adminAllowed && HAZARDOUS_ACTIONS.has(`${m}:${a}`)) return false;
+      return true;
+    }))];
     if (acts.length) out[m] = acts;
   }
   return out;
