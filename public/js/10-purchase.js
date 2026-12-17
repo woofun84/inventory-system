@@ -1246,7 +1246,7 @@ Object.assign(App, {
            <button type="button" class="btn btn-primary" data-act="puCreateOrder">${this.t('pu_create_and_add')}</button>
          </div>`
       : `<div class="pu-edit-actions">
-           ${canEdit ? `${(this._puEditLines || []).length ? '' : `<button type="button" class="btn btn-outline btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button>`}
+           ${canEdit ? `${(this._puEditLines || []).length ? '' : `<button type="button" class="btn btn-outline" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button>`}
            <button type="button" class="btn btn-outline" data-act="showPurchaseBatchPicker">${this.t('obd_batch_add')}</button>
            <button type="button" class="btn btn-outline" data-act="puSaveOrderDraft">${this.t(status === 'draft' ? 'pu_save_draft' : 'save')}</button>` : ''}
            ${status === 'draft' && this.can('purchase', 'post') ? `<button type="button" class="btn btn-primary" data-act="puConfirmOrder">${this.t('pu_confirm_order')}</button>` : ''}
@@ -1364,7 +1364,7 @@ Object.assign(App, {
     if (!lines.length) {
       tbody = this.emptyRow(colCount, `
         ${this.t('pu_no_lines')}
-        ${canEdit ? `<div class="u-mt-10"><button type="button" class="btn btn-outline btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
+        ${canEdit ? `<div class="u-mt-10"><button type="button" class="btn btn-outline" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
       `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) => {
