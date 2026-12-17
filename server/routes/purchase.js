@@ -506,6 +506,11 @@ router.get('/api/purchase/orders/:poNo', requirePerm('purchase', 'view'), (req, 
 
 router.post('/api/purchase/orders', requirePerm('purchase', 'manage'), requirePriceEdit, (req, res) => {
   const b = req.body || {};
+  // 创建接口只接受 draft，posted 必须统一走 /confirm（需 purchase:post 权限）
+  // 防止 manage 权限用户绕过确认流程直接落已确认状态
+  if (b.status && b.status !== 'draft') {
+    return res.status(400).json({ error: '采购订单创建只能写入草稿状态，请改用确认接口', code: 'PO_STATUS_FORBIDDEN' });
+  }
   const date = b.date || '';
   // 单号缺省时按编号规则自动生成（草稿流：先建单，再补明细）
   const poNo = String(b.po_no || '').trim() || (date ? docno.genDocNo('po', date) : '');
@@ -524,7 +529,7 @@ router.post('/api/purchase/orders', requirePerm('purchase', 'manage'), requirePr
           contract_no: b.contract_no || '', project: b.project || '',
           expected_date: b.expected_date || '', remarks: b.remarks || '',
           manual_status: b.manual_status || '',
-          status: b.status === 'draft' ? 'draft' : 'posted',
+          status: 'draft', // 创建永远写入 draft
         });
       ensureContract(b.contract_no, b.supplier);
       if (Array.isArray(b.lines) && b.lines.length) insertLines(tx, poNo, b.lines, b.supplier);
