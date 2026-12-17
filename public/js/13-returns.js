@@ -239,7 +239,7 @@ Object.assign(App, {
     const isStock = kind === 'stock';
     this._retPick = { kind, rows, partyLabel, sel: '', isStock };
     const ph = this.t(isStock ? 'ret_pick_filter_ph_stock' : 'ret_pick_filter_ph');
-    const body = `<div class="pu-toolbar" style="padding:0 0 10px">
+    const body = `<div class="pu-toolbar">
         <div class="pu-search" role="search">
           ${this.icon('search')}
           <input id="ret_pick_kw" type="search" placeholder="${this.docEsc(ph)}" aria-label="${this.docEsc(ph)}">
