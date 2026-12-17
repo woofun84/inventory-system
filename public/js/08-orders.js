@@ -6,7 +6,7 @@
 Object.assign(App, {
   // ========== 供应商档案 ==========
   async renderSuppliers() {
-    const addBtn = this.can('suppliers','create') ? `<button class="btn btn-primary" data-act="editSupplier">+ ${this.t('sup_add')}</button>` : '';
+    const addBtn = this.can('suppliers','create') ? `<button type="button" class="btn btn-primary" data-act="editSupplier">+ ${this.t('sup_add')}</button>` : '';
     const toolbar = this.renderTableToolbar('sup_filter', 'App.onSuppliersFilter()', addBtn);
     this.setMain(this.pageWrap(this.icon('truck', 'icon--title') + ' ' + this.t('sup_title'), this.t('sup_desc'), '', `<div id="suppliers-content" class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="suppliers-scroll"></div><div class="pu-pager" id="suppliers-pager"></div></div>`));
     try {
@@ -147,7 +147,7 @@ Object.assign(App, {
     if (canCreate) {
       const inputs = s.fields.map((f, idx) =>
         '<div class="form-group"><label>' + s.headers[idx] + '</label><input id="add_' + s.key + '_' + f + '" placeholder="' + s.headers[idx] + '"></div>').join('');
-      addRow = `<div class="set-add">${inputs}<button class="btn btn-primary btn-sm" data-act="addParam" data-type="${this.docEsc(s.key)}">+ ${this.t('add')}</button></div>`;
+      addRow = `<div class="set-add">${inputs}<button type="button" class="btn btn-primary btn-sm" data-act="addParam" data-type="${this.docEsc(s.key)}">+ ${this.t('add')}</button></div>`;
     }
     return `<div class="pu-card">
       <div class="pu-card-title"><span>${String(n).padStart(2, '0')}</span><div>${s.title}<small>${s.count != null ? s.count : items.length}</small></div></div>
@@ -162,14 +162,14 @@ Object.assign(App, {
       <div class="pu-card-title"><span>05</span><div>${this.t('set_backup_title')}<small>${this.t('set_backup_desc')}</small></div></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_backup_download')}</b><p>${this.t('set_backup_download_desc')}</p></div>
-        <button class="btn btn-primary" id="set_backup_btn" data-act="downloadBackup">${this.t('set_backup_btn')}</button>
+        <button type="button" class="btn btn-primary" id="set_backup_btn" data-act="downloadBackup">${this.t('set_backup_btn')}</button>
       </div>
       <div class="set-sep"></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_restore_title')}</b><p>${this.t('set_restore_desc')}</p></div>
         <div class="set-op-actions">
           <input type="file" id="set_restore_file" accept=".zip,.db" class="set-file">
-          <button class="btn btn-danger-outline" data-act="confirmRestore">${this.t('set_restore_btn')}</button>
+          <button type="button" class="btn btn-danger-outline" data-act="confirmRestore">${this.t('set_restore_btn')}</button>
         </div>
       </div>
     </div>`;
@@ -227,9 +227,9 @@ Object.assign(App, {
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_auto_latest')}</b><p>${lines.join('<br>')}</p></div>
         <div class="set-op-actions">
-          <button class="btn btn-outline btn-sm" data-act="toggleAutoBackup">${this.t(s.enabled ? 'set_auto_disable' : 'set_auto_enable')}</button>
-          <button class="btn btn-primary btn-sm" data-act="saveAutoBackup">${this.t('set_auto_save')}</button>
-          <button class="btn btn-outline btn-sm" data-act="runAutoBackupNow">${this.t('set_auto_run_now')}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="toggleAutoBackup">${this.t(s.enabled ? 'set_auto_disable' : 'set_auto_enable')}</button>
+          <button type="button" class="btn btn-primary btn-sm" data-act="saveAutoBackup">${this.t('set_auto_save')}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="runAutoBackupNow">${this.t('set_auto_run_now')}</button>
         </div>
       </div>
     </div>`;
@@ -299,7 +299,7 @@ Object.assign(App, {
       <div class="pu-card-title"><span>07</span><div>${this.t('set_cv_title')}<small>${this.t('set_cv_desc')}</small></div></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_cv_op')}</b><p>${this.t('set_cv_op_desc')}</p></div>
-        <button class="btn btn-primary" data-act="confirmSettleVariance">${this.t('set_cv_btn')}</button>
+        <button type="button" class="btn btn-primary" data-act="confirmSettleVariance">${this.t('set_cv_btn')}</button>
       </div>
     </div>`;
   },
@@ -310,12 +310,12 @@ Object.assign(App, {
       <div class="pu-card-title"><span>08</span><div>${this.t('set_clear_title')}<small>${this.t('set_clear_desc')}</small></div></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_clear_business')}</b><p>${this.t('set_clear_business_desc')}</p></div>
-        <button class="btn btn-danger-outline" data-act="confirmClear" data-mode="business">${this.t('set_clear_business_btn')}</button>
+        <button type="button" class="btn btn-danger-outline" data-act="confirmClear" data-mode="business">${this.t('set_clear_business_btn')}</button>
       </div>
       <div class="set-sep"></div>
       <div class="set-op">
         <div class="set-op-main"><b>${this.t('set_reset_all')}</b><p>${this.t('set_reset_all_desc')}</p></div>
-        <button class="btn btn-danger-outline" data-act="confirmClear" data-mode="reset">${this.t('set_reset_all_btn')}</button>
+        <button type="button" class="btn btn-danger-outline" data-act="confirmClear" data-mode="reset">${this.t('set_reset_all_btn')}</button>
       </div>
     </div>`;
   },
@@ -341,7 +341,7 @@ Object.assign(App, {
         `<input id="docno_${k}" value="${this.docEsc(v)}" maxlength="8" ${dis}></div>`;
     }).join('');
     const actions = canEdit
-      ? `<button class="btn btn-primary btn-sm" data-act="saveDocNoRules">${this.t('set_docno_save')}</button>`
+      ? `<button type="button" class="btn btn-primary btn-sm" data-act="saveDocNoRules">${this.t('set_docno_save')}</button>`
       : '';
     const today = this.today();
     return `<div class="pu-card">
@@ -367,7 +367,7 @@ Object.assign(App, {
     const canEdit = this.can('settings', 'security');
     const dis = canEdit ? '' : 'disabled';
     const actions = canEdit
-      ? `<button class="btn btn-primary btn-sm" data-act="saveLoginLock">${this.t('set_lock_save')}</button>`
+      ? `<button type="button" class="btn btn-primary btn-sm" data-act="saveLoginLock">${this.t('set_lock_save')}</button>`
       : '';
     const steps = (p.ladderMinutes || []).map((m, i) =>
       `<div class="form-group u-min-w-110"><label data-lock-step="${i}">${this.t('set_lock_step').replace('{n}', p.threshold + i)}</label>` +

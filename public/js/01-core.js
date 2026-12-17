@@ -1028,8 +1028,8 @@ const App = {
 
   renderToolbar() {
     return `<div class="toolbar">
-      <button id="hdr-lang-btn" class="tool-btn tool-btn-sm" data-act="toggleLang" title="${this.t('hdr_lang_tip')}">${this.lang === 'zh' ? 'EN' : '中文'}</button>
-      <button id="hdr-theme-btn" class="tool-btn" data-act="toggleTheme" title="${this.t('hdr_theme_tip')}" aria-label="${this.t('hdr_theme_tip')}">${this.icon(this.theme === 'light' ? 'moon' : 'sun', 'icon--tool')}</button>
+      <button type="button" id="hdr-lang-btn" class="tool-btn tool-btn-sm" data-act="toggleLang" title="${this.t('hdr_lang_tip')}">${this.lang === 'zh' ? 'EN' : '中文'}</button>
+      <button type="button" id="hdr-theme-btn" class="tool-btn" data-act="toggleTheme" title="${this.t('hdr_theme_tip')}" aria-label="${this.t('hdr_theme_tip')}">${this.icon(this.theme === 'light' ? 'moon' : 'sun', 'icon--tool')}</button>
     </div>`;
   },
 
@@ -1256,8 +1256,8 @@ const App = {
           <span class="sidebar-user-name">${displayName}</span>
           <span class="sidebar-user-role">${roleLabel}</span>
         </div>
-        <button class="tool-btn tool-btn-sm" data-act="showChangePwdModal" data-pwd-force="false" title="${this.t('change_password')}" aria-label="${this.t('change_password')}">${this.icon('key', 'icon--tool')}</button>
-        <button class="tool-btn tool-btn-sm" data-act="logout" title="${this.t('hdr_logout_tip')}" aria-label="${this.t('hdr_logout_tip')}">${this.icon('logout', 'icon--tool')}</button>
+        <button type="button" class="tool-btn tool-btn-sm" data-act="showChangePwdModal" data-pwd-force="false" title="${this.t('change_password')}" aria-label="${this.t('change_password')}">${this.icon('key', 'icon--tool')}</button>
+        <button type="button" class="tool-btn tool-btn-sm" data-act="logout" title="${this.t('hdr_logout_tip')}" aria-label="${this.t('hdr_logout_tip')}">${this.icon('logout', 'icon--tool')}</button>
       </div>`;
     }
     html += '</div>';
@@ -1517,7 +1517,7 @@ const App = {
     const icon = this.icon(isPrimary ? 'info' : 'alert');
     const iconCls = isPrimary ? 'confirm-icon confirm-icon--info' : 'confirm-icon confirm-icon--warn';
     const bodyHtml = opts && opts.bodyHtml ? opts.bodyHtml : '';
-    overlay.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="cf-title"><div class="${iconCls}">${icon}</div><div class="confirm-title" id="cf-title">${title}</div><div class="confirm-msg">${msg}${bodyHtml}</div><div class="confirm-actions"><button class="btn btn-outline" id="cf-cancel">${this.t('cancel')}</button><button class="btn ${okCls}" id="cf-ok">${this.t('confirm')}</button></div></div>`;
+    overlay.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="cf-title"><div class="${iconCls}">${icon}</div><div class="confirm-title" id="cf-title">${title}</div><div class="confirm-msg">${msg}${bodyHtml}</div><div class="confirm-actions"><button type="button" class="btn btn-outline" id="cf-cancel">${this.t('cancel')}</button><button type="button" class="btn ${okCls}" id="cf-ok">${this.t('confirm')}</button></div></div>`;
     document.body.appendChild(overlay);
     if (opts && opts.okDisabled) {
       const okBtn = document.getElementById('cf-ok');

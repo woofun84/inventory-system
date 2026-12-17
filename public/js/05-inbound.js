@@ -569,8 +569,8 @@ Object.assign(App, {
         <div id="ib-preload"></div>
         <div class="form-note ib-create-hint" id="ib_create_hint">${this.t('ibd_create_gate_hint')}</div>
         <div class="pu-edit-actions">
-          <button class="btn btn-outline" data-act="backToInboundList">${this.t('cancel')}</button>
-          <button class="btn btn-primary" data-act="createInboundDoc">${this.t('pu_create_and_add')}</button>
+          <button type="button" class="btn btn-outline" data-act="backToInboundList">${this.t('cancel')}</button>
+          <button type="button" class="btn btn-primary" data-act="createInboundDoc">${this.t('pu_create_and_add')}</button>
         </div>
       </div>`));
     this.ibOnTypeChange();
@@ -1331,7 +1331,7 @@ Object.assign(App, {
     </div>`;
     if (!lines.length) {
       html += d && d.status === 'draft'
-        ? `<div class="ib-empty-draft"><b>${this.t('ibd_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('ibd_empty_draft_desc')}</div>${this.can('inbound', 'manage') ? `<button class="btn btn-primary btn-sm" data-ib="e-doc">${this.t('ibd_empty_draft_add')}</button>` : ''}</div>`
+        ? `<div class="ib-empty-draft"><b>${this.t('ibd_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('ibd_empty_draft_desc')}</div>${this.can('inbound', 'manage') ? `<button type="button" class="btn btn-primary btn-sm" data-ib="e-doc">${this.t('ibd_empty_draft_add')}</button>` : ''}</div>`
         : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       box.innerHTML = html; return;
     }
@@ -1970,19 +1970,19 @@ Object.assign(App, {
     if (btnBox) {
       // 批量添加只给「零星入库」草稿（含更正草稿）：采购入库的物料必须从来源采购行选、关联退货档来源行锁定，均不适用
       const batchBtn = (!linked && d.txn_type === '零星入库')
-        ? `<button class="btn btn-outline" data-act="showInboundBatchPicker">${this.t('obd_batch_add')}</button>` : '';
+        ? `<button type="button" class="btn btn-outline" data-act="showInboundBatchPicker">${this.t('obd_batch_add')}</button>` : '';
       if (this._ibCorrection) {
-        btnBox.innerHTML = `<button class="btn btn-outline" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button>
+        btnBox.innerHTML = `<button type="button" class="btn btn-outline" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button>
            ${batchBtn}
-           <button class="btn btn-outline" data-act="saveInboundDraft">${this.t('ibd_corr_save')}</button>
-           <button class="btn btn-primary" data-act="confirmCorrectionDoc">${this.t('ibd_corr_confirm')}</button>`;
+           <button type="button" class="btn btn-outline" data-act="saveInboundDraft">${this.t('ibd_corr_save')}</button>
+           <button type="button" class="btn btn-primary" data-act="confirmCorrectionDoc">${this.t('ibd_corr_confirm')}</button>`;
       } else {
         const editPermMod = isReturn ? 'returns' : 'inbound';
         btnBox.innerHTML = isDraft
-          ? `${(linked || (this._ibEditLines || []).length) ? '' : `<button class="btn btn-outline" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button>`}
+          ? `${(linked || (this._ibEditLines || []).length) ? '' : `<button type="button" class="btn btn-outline" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button>`}
              ${batchBtn}
-             ${this.can(editPermMod, 'manage') ? `<button class="btn btn-outline" data-act="saveInboundDraft">${this.t('ibd_save_draft')}</button>` : ''}
-             ${this.can(editPermMod, 'post') ? `<button class="btn btn-primary" data-act="confirmInboundDocFromEdit">${this.t(isReturn ? 'ibd_confirm_return' : 'ibd_confirm')}</button>` : ''}`
+             ${this.can(editPermMod, 'manage') ? `<button type="button" class="btn btn-outline" data-act="saveInboundDraft">${this.t('ibd_save_draft')}</button>` : ''}
+             ${this.can(editPermMod, 'post') ? `<button type="button" class="btn btn-primary" data-act="confirmInboundDocFromEdit">${this.t(isReturn ? 'ibd_confirm_return' : 'ibd_confirm')}</button>` : ''}`
           : '';
       }
     }
@@ -2178,7 +2178,7 @@ Object.assign(App, {
       tbody = this.emptyRow(colCount, `
         ${this.t('pu_no_lines')}
         ${isCorr ? `<div class="u-warning-mt-2">${this.t('ibd_corr_void_only_hint')}</div>` : ''}
-        ${isDraft && !linked ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button></div>` : ''}
+        ${isDraft && !linked ? `<div class="u-mt-10"><button type="button" class="btn btn-outline btn-sm" data-act="addInboundEditRow">+ ${this.t('ibd_add_line')}</button></div>` : ''}
       `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) =>

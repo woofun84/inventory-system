@@ -447,7 +447,7 @@ Object.assign(App, {
       acts += `<button type="button" class="btn btn-primary btn-sm" data-st="confirm">${this.t('st_confirm')}</button>`;
     }
     if (isDraft && this.can('stocktake', 'delete')) {
-      acts += `<button type="button" class="btn btn-danger btn-sm" data-st="del">${this.t('st_delete')}</button>`;
+      acts += `<button type="button" class="btn btn-danger" data-st="del">${this.t('st_delete')}</button>`;
     }
     // 盘点表打印：只读输出，详情卡已按查看权进入，不挂写权限
     acts += `<button type="button" class="btn btn-outline btn-sm" data-st="print">${this.t('doc_print')}</button>`;
@@ -514,7 +514,7 @@ Object.assign(App, {
     </div>`;
     if (!lines.length) {
       html += d && d.status === 'draft'
-        ? `<div class="ib-empty-draft"><b>${this.t('st_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('st_empty_draft_desc')}</div>${this.can('stocktake', 'manage') ? `<button class="btn btn-primary btn-sm" data-st="e-doc">${this.t('st_empty_draft_add')}</button>` : ''}</div>`
+        ? `<div class="ib-empty-draft"><b>${this.t('st_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('st_empty_draft_desc')}</div>${this.can('stocktake', 'manage') ? `<button type="button" class="btn btn-primary btn-sm" data-st="e-doc">${this.t('st_empty_draft_add')}</button>` : ''}</div>`
         : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       box.innerHTML = html; return;
     }
@@ -1254,11 +1254,11 @@ Object.assign(App, {
     if (btnBox) {
       const btns = [];
       if (this.can('stocktake', 'manage')) {
-        btns.push(`<button class="btn btn-outline" data-act="openStocktakeAddLinesModal">+ ${this.t('st_add_line')}</button>`);
-        btns.push(`<button class="btn btn-outline" data-act="saveStocktakeCounts">${this.t('st_save_count')}</button>`);
+        btns.push(`<button type="button" class="btn btn-outline btn-sm" data-act="openStocktakeAddLinesModal">+ ${this.t('st_add_line')}</button>`);
+        btns.push(`<button type="button" class="btn btn-outline" data-act="saveStocktakeCounts">${this.t('st_save_count')}</button>`);
       }
       if (this.can('stocktake', 'post')) {
-        btns.push(`<button class="btn btn-primary" data-act="stConfirmFromEdit">${this.t('st_confirm')}</button>`);
+        btns.push(`<button type="button" class="btn btn-primary" data-act="stConfirmFromEdit">${this.t('st_confirm')}</button>`);
       }
       btnBox.innerHTML = isDraft
         ? (btns.join('') || `<div class="pu-empty u-m-0">${this.t('no_perm_msg')}</div>`)

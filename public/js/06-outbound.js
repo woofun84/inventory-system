@@ -585,8 +585,8 @@ Object.assign(App, {
       badge: this.obdStatusBadge('draft'),
       formHtml,
       extraHtml: '<div id="ob-preload"></div>',
-      actions: `<button class="btn btn-outline" data-act="backToOutboundList">${this.t('cancel')}</button>
-          <button class="btn btn-primary" data-act="createOutboundDoc">${this.t('pu_create_and_add')}</button>`
+      actions: `<button type="button" class="btn btn-outline" data-act="backToOutboundList">${this.t('cancel')}</button>
+          <button type="button" class="btn btn-primary" data-act="createOutboundDoc">${this.t('pu_create_and_add')}</button>`
     });
     if (preset && originDocNo && !this._obNoOrigin) this.obLoadOriginPreview();
     // 根容器 click 委托（新建/编辑页共用 outbound-content）
@@ -1154,7 +1154,7 @@ Object.assign(App, {
 
     if (!lines.length) {
       box.innerHTML = d.status === 'draft'
-        ? `<div class="ib-empty-draft"><b>${this.t('obd_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('obd_empty_draft_desc')}</div>${this.can(this.obPermModule(d), 'manage') ? `<button class="btn btn-primary btn-sm" data-ob="edit">${this.t('obd_empty_draft_add')}</button>` : ''}</div>`
+        ? `<div class="ib-empty-draft"><b>${this.t('obd_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('obd_empty_draft_desc')}</div>${this.can(this.obPermModule(d), 'manage') ? `<button type="button" class="btn btn-primary btn-sm" data-ob="edit">${this.t('obd_empty_draft_add')}</button>` : ''}</div>`
         : `<div class="pu-empty">${this.t('pu_no_lines')}</div>`;
       return;
     }
@@ -1491,21 +1491,21 @@ Object.assign(App, {
       let btns = '';
       if (isDraft) {
         if (this._obCorrection) {
-          if (!(this._obEditLines || []).length) btns += `<button class="btn btn-outline" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>`;
-          btns += `<button class="btn btn-outline" data-act="showOutboundBatchPicker">${this.t('obd_batch_add')}</button>`;
-          btns += `<button class="btn btn-outline" data-act="saveOutboundDraft">${this.t('ibd_corr_save')}</button>`;
-          btns += `<button class="btn btn-primary" data-act="confirmOutboundCorrection">${this.t('ibd_corr_confirm')}</button>`;
+          if (!(this._obEditLines || []).length) btns += `<button type="button" class="btn btn-outline" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>`;
+          btns += `<button type="button" class="btn btn-outline" data-act="showOutboundBatchPicker">${this.t('obd_batch_add')}</button>`;
+          btns += `<button type="button" class="btn btn-outline" data-act="saveOutboundDraft">${this.t('ibd_corr_save')}</button>`;
+          btns += `<button type="button" class="btn btn-primary" data-act="confirmOutboundCorrection">${this.t('ibd_corr_confirm')}</button>`;
         } else {
           if (this._obIsReturn && !this._obNoOrigin) {
-            btns += `<button class="btn btn-outline" data-act="fillOutboundOriginLines">${this.t('ret_fill_origin')}</button>`;
+            btns += `<button type="button" class="btn btn-outline" data-act="fillOutboundOriginLines">${this.t('ret_fill_origin')}</button>`;
           } else {
             // 有明细时只留上方物料搜索框（选中即加行），避免「加空行」与「搜物料加行」两个入口并存
-            if (!(this._obEditLines || []).length) btns += `<button class="btn btn-outline" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>`;
-            btns += `<button class="btn btn-outline" data-act="showOutboundBatchPicker">${this.t('obd_batch_add')}</button>`;
+            if (!(this._obEditLines || []).length) btns += `<button type="button" class="btn btn-outline" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>`;
+            btns += `<button type="button" class="btn btn-outline" data-act="showOutboundBatchPicker">${this.t('obd_batch_add')}</button>`;
           }
-          btns += `<button class="btn btn-outline" data-act="saveOutboundDraft">${this.t('obd_save_draft')}</button>`;
+          btns += `<button type="button" class="btn btn-outline" data-act="saveOutboundDraft">${this.t('obd_save_draft')}</button>`;
           const editPermMod = this._obIsReturn ? 'returns' : 'outbound';
-          if (this.can(editPermMod, 'post')) btns += `<button class="btn btn-primary" data-act="confirmOutboundDocFromEdit">${this.t(this._obIsReturn ? 'obd_confirm_return' : 'obd_confirm')}</button>`;
+          if (this.can(editPermMod, 'post')) btns += `<button type="button" class="btn btn-primary" data-act="confirmOutboundDocFromEdit">${this.t(this._obIsReturn ? 'obd_confirm_return' : 'obd_confirm')}</button>`;
         }
       }
       btnBox.innerHTML = btns;
@@ -1548,7 +1548,7 @@ Object.assign(App, {
       tbody = this.emptyRow(headers.length, `
         ${this.t('pu_no_lines')}
         ${this._obCorrection ? `<div class="u-warning-mt-2">${this.t('ibd_corr_void_only_hint')}</div>` : ''}
-        <div class="u-mt-10">${isDraft ? `<button class="btn btn-primary btn-sm" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>` : ''}</div>
+        <div class="u-mt-10">${isDraft ? `<button type="button" class="btn btn-outline btn-sm" data-act="addOutboundEditRow">+ ${this.t('obd_add_line')}</button>` : ''}</div>
       `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) => {

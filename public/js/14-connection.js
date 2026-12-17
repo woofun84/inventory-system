@@ -191,8 +191,8 @@ Object.assign(App, {
         <p class="kicked-desc">${this.t('kicked_desc')}</p>${draftHtml}
       </div>
       <div class="modal-footer">
-        <button class="btn btn-outline" id="kicked-view">${this.t('kicked_view_page')}</button>
-        <button class="btn btn-primary" id="kicked-relogin">${this.t('kicked_relogin')}</button>
+        <button type="button" class="btn btn-outline" id="kicked-view">${this.t('kicked_view_page')}</button>
+        <button type="button" class="btn btn-primary" id="kicked-relogin">${this.t('kicked_relogin')}</button>
       </div>
     </div>`;
     document.body.appendChild(el);

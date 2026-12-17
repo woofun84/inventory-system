@@ -389,11 +389,11 @@
           <button type="button" class="btn btn-outline btn-sm" data-act="auditQuickRange" data-days="30">${this.t('audit_quick_30d')}</button>
         </span>
         <div class="audit-toolbar-actions">
-          <button class="btn btn-outline btn-sm" data-act="resetAuditFilter">${this.t('audit_reset')}</button>
-          <button class="btn btn-outline btn-sm" data-act="exportAuditLogs">${this.t('audit_export_btn')}</button>
-          <button class="btn btn-outline btn-sm" data-act="verifyAuditChain">${this.t('audit_verify_btn')}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="resetAuditFilter">${this.t('audit_reset')}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="exportAuditLogs">${this.t('audit_export_btn')}</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="verifyAuditChain">${this.t('audit_verify_btn')}</button>
           ${this.can('audit', 'delete')
-            ? `<span class="audit-danger-sep" aria-hidden="true"></span><button class="btn btn-outline btn-sm" data-act="confirmPruneAuditLogs">${this.t('audit_prune_btn')}</button><button class="btn btn-danger-outline btn-sm" data-act="confirmClearAuditLogs">${this.t('audit_clear_btn')}</button>`
+            ? `<span class="audit-danger-sep" aria-hidden="true"></span><button type="button" class="btn btn-outline btn-sm" data-act="confirmPruneAuditLogs">${this.t('audit_prune_btn')}</button><button type="button" class="btn btn-danger-outline btn-sm" data-act="confirmClearAuditLogs">${this.t('audit_clear_btn')}</button>`
             : ''}
         </div>
       </div>`;

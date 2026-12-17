@@ -175,9 +175,9 @@ Object.assign(App, {
     const s = this.puState();
     let html = '';
     if (s.tab === 'orders' && this.can('purchase', 'manage'))
-      html = `<button class="btn btn-primary" data-pu="n-order">+ ${this.t('pu_new_order')}</button>`;
+      html = `<button type="button" class="btn btn-primary" data-pu="n-order">+ ${this.t('pu_new_order')}</button>`;
     else if (s.tab === 'contracts' && this.can('purchase', 'manage'))
-      html = `<button class="btn btn-primary" data-pu="n-contract">+ ${this.t('pu_new_contract')}</button>`;
+      html = `<button type="button" class="btn btn-primary" data-pu="n-contract">+ ${this.t('pu_new_contract')}</button>`;
     box.innerHTML = html;
   },
 
@@ -570,30 +570,30 @@ Object.assign(App, {
 
     let foot = '';
     // 明细新增属于修改已有单据：草稿 manage / 已确认 modify
-    if (isPo && canEditDoc) foot += `<button class="btn btn-primary" data-pu="n-line">+ ${this.t('pu_add_line')}</button>`;
+    if (isPo && canEditDoc) foot += `<button type="button" class="btn btn-primary" data-pu="n-line">+ ${this.t('pu_add_line')}</button>`;
     // 收货：直接建一张采购入库单并带出未到货明细（数量留空待填写）
     if (this.can('inbound', 'manage') && lines.some(l => Number(l.unreceived_qty) > 0)) {
-      foot += `<button class="btn btn-primary" data-pu="receive">${this.t('pu_receive')}</button>`;
+      foot += `<button type="button" class="btn btn-primary" data-pu="receive">${this.t('pu_receive')}</button>`;
     }
     // 只读输出（打印/导出）排在写操作之前；删除作为高危操作固定在最右
-    foot += `<button class="btn btn-outline" data-pu="print">${this.t('doc_print')}</button>`;
-    foot += `<button class="btn btn-outline" data-pu="export">${this.t('doc_export')}</button>`;
+    foot += `<button type="button" class="btn btn-outline" data-pu="print">${this.t('doc_print')}</button>`;
+    foot += `<button type="button" class="btn btn-outline" data-pu="export">${this.t('doc_export')}</button>`;
     if (isPo && d.status === 'draft' && this.can('purchase', 'manage')) {
-      foot += `<button class="btn btn-outline" data-pu="e-entity">${this.t('edit')}</button>`;
+      foot += `<button type="button" class="btn btn-outline" data-pu="e-entity">${this.t('edit')}</button>`;
     }
     if (isPo && d.status !== 'draft' && this.can('purchase', 'modify')) {
-      foot += `<button class="btn btn-outline" data-pu="e-entity">${this.t('pu_modify')}</button>`;
+      foot += `<button type="button" class="btn btn-outline" data-pu="e-entity">${this.t('pu_modify')}</button>`;
     }
     if (!isPo && this.can('purchase', 'manage')) {
-      foot += `<button class="btn btn-outline" data-pu="e-entity">${this.t('edit')}</button>`;
+      foot += `<button type="button" class="btn btn-outline" data-pu="e-entity">${this.t('edit')}</button>`;
     }
     // 过账是独立动作：详情页直接确认草稿单，只有 post 权限可见
     if (isPo && d.status === 'draft' && this.can('purchase', 'post')) {
-      foot += `<button class="btn btn-primary" data-pu="p-confirm">${this.t('pu_confirm_order')}</button>`;
+      foot += `<button type="button" class="btn btn-primary" data-pu="p-confirm">${this.t('pu_confirm_order')}</button>`;
     }
     // 整单删除只对草稿开放：已确认（过账）的采购单不显示删除入口
     if (isPo && d.status === 'draft' && this.can('purchase', 'delete')) {
-      foot += `<button class="btn btn-danger" data-pu="d-entity">${this.t('delete')}</button>`;
+      foot += `<button type="button" class="btn btn-danger" data-pu="d-entity">${this.t('delete')}</button>`;
     }
 
     // 进度条（采购单专属）作为 bannerHtml 传入 docInspShell
@@ -702,7 +702,7 @@ Object.assign(App, {
     </div>`;
     if (!lines.length) {
       html += d && d.status === 'draft'
-        ? `<div class="ib-empty-draft"><b>${this.t('pu_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('pu_empty_draft_desc')}</div>${this.can('purchase', 'manage') ? `<button class="btn btn-primary btn-sm" data-pu="e-entity">${this.t('pu_empty_draft_add')}</button>` : ''}</div>`
+        ? `<div class="ib-empty-draft"><b>${this.t('pu_empty_draft_title')}</b><div class="u-muted-sm ib-empty-draft-desc">${this.t('pu_empty_draft_desc')}</div>${this.can('purchase', 'manage') ? `<button type="button" class="btn btn-primary btn-sm" data-pu="e-entity">${this.t('pu_empty_draft_add')}</button>` : ''}</div>`
         : `<div class="pu-empty">${isPo ? this.t('pu_add_first_line') : this.t('pu_no_lines')}</div>`;
       body.innerHTML = html; return;
     }
@@ -1241,14 +1241,14 @@ Object.assign(App, {
     const canEdit = status === 'draft' ? this.can('purchase', 'manage') : this.can('purchase', 'modify');
     const actions = isNew
       ? `<div class="pu-edit-actions">
-           <button class="btn btn-outline" data-act="puBackToList">${this.t('cancel')}</button>
-           <button class="btn btn-primary" data-act="puCreateOrder">${this.t('pu_create_and_add')}</button>
+           <button type="button" class="btn btn-outline" data-act="puBackToList">${this.t('cancel')}</button>
+           <button type="button" class="btn btn-primary" data-act="puCreateOrder">${this.t('pu_create_and_add')}</button>
          </div>`
       : `<div class="pu-edit-actions">
-           ${canEdit ? `${(this._puEditLines || []).length ? '' : `<button class="btn btn-outline" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button>`}
-           <button class="btn btn-outline" data-act="showPurchaseBatchPicker">${this.t('obd_batch_add')}</button>
-           <button class="btn btn-outline" data-act="puSaveOrderDraft">${this.t(status === 'draft' ? 'pu_save_draft' : 'save')}</button>` : ''}
-           ${status === 'draft' && this.can('purchase', 'post') ? `<button class="btn btn-primary" data-act="puConfirmOrder">${this.t('pu_confirm_order')}</button>` : ''}
+           ${canEdit ? `${(this._puEditLines || []).length ? '' : `<button type="button" class="btn btn-outline btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button>`}
+           <button type="button" class="btn btn-outline" data-act="showPurchaseBatchPicker">${this.t('obd_batch_add')}</button>
+           <button type="button" class="btn btn-outline" data-act="puSaveOrderDraft">${this.t(status === 'draft' ? 'pu_save_draft' : 'save')}</button>` : ''}
+           ${status === 'draft' && this.can('purchase', 'post') ? `<button type="button" class="btn btn-primary" data-act="puConfirmOrder">${this.t('pu_confirm_order')}</button>` : ''}
          </div>`;
     const title = isNew ? this.t('pu_new_order')
       : (status === 'draft' ? this.t('pu_edit_order') : this.t('pu_modify_order')) + ' · ' + this.docEsc(po.po_no);
@@ -1363,7 +1363,7 @@ Object.assign(App, {
     if (!lines.length) {
       tbody = this.emptyRow(colCount, `
         ${this.t('pu_no_lines')}
-        ${canEdit ? `<div class="u-mt-10"><button class="btn btn-primary btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
+        ${canEdit ? `<div class="u-mt-10"><button type="button" class="btn btn-primary btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
       `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) => {

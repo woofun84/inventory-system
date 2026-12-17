@@ -5,9 +5,9 @@ Object.assign(App, {
   // ========== 物料档案 ==========
   async renderMaterials() {
     const addBtn = this.can('materials','create')
-      ? `<button class="btn btn-primary" data-act="editMaterial">+ ${this.t('mat_add')}</button>
-         <button class="btn btn-outline" data-act="batchAddMaterials">${this.t('mat_batch_add')}</button>
-         <button class="btn btn-outline" data-act="openMaterialImport">${this.t('mat_batch_import')}</button>`
+      ? `<button type="button" class="btn btn-primary" data-act="editMaterial">+ ${this.t('mat_add')}</button>
+         <button type="button" class="btn btn-outline" data-act="batchAddMaterials">${this.t('mat_batch_add')}</button>
+         <button type="button" class="btn btn-outline" data-act="openMaterialImport">${this.t('mat_batch_import')}</button>`
       : '';
     const f = this._matFilters || (this._matFilters = { keyword: '', category: '', status: '', stock: '' });
     const catOpts = this.params.categories.map(c => `<option value="${this.matEsc(c.name)}"${c.name === f.category ? ' selected' : ''}>${this.matEsc(c.name)}</option>`).join('');

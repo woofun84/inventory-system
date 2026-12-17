@@ -4,7 +4,7 @@
 Object.assign(App, {
   // ========== 用户管理 ==========
   async renderUsers() {
-    const addBtn = this.can('users','create') ? `<button class="btn btn-primary" data-act="editUser">+ ${this.t('user_add')}</button>` : '';
+    const addBtn = this.can('users','create') ? `<button type="button" class="btn btn-primary" data-act="editUser">+ ${this.t('user_add')}</button>` : '';
     const toolbar = this.renderTableToolbar('user_filter', 'App.onUsersFilter()', addBtn);
     this.setMain(this.pageWrap(this.icon('user', 'icon--title') + ' ' + this.t('user_title'), this.t('user_desc'), '', `<div id="users-content" class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="users-scroll"></div><div class="pu-pager" id="users-pager"></div></div>`));
     try {
