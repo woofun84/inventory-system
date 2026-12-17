@@ -1364,7 +1364,7 @@ Object.assign(App, {
     if (!lines.length) {
       tbody = this.emptyRow(colCount, `
         ${this.t('pu_no_lines')}
-        ${canEdit ? `<div class="u-mt-10"><button type="button" class="btn btn-outline" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
+        ${canEdit ? `<div class="u-mt-10"><button type="button" class="btn btn-outline btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
       `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) => {
