@@ -297,11 +297,13 @@ ret_only AS (
   WHERE o.receiver IS NULL
 ),
 returned_map AS (
+  -- 复用 out_rows 的筛选结果（避免 __OUT_WHERE__ 被 replaceAll 复制两次导致参数数不匹配）
   SELECT od.receiver AS receiver, COALESCE(SUM(r.qty),0) AS total_qty
   FROM outbound r
   JOIN outbound origin ON origin.id = r.origin_line_id
   JOIN outbound_docs od ON od.doc_no = origin.doc_no
-  WHERE r.txn_type='领料退库' AND r.status='posted' AND origin.status='posted' AND __OUT_WHERE__
+  JOIN out_rows oor ON oor.receiver = od.receiver
+  WHERE r.txn_type='领料退库' AND r.status='posted' AND origin.status='posted'
   GROUP BY od.receiver
 ),
 all_rows AS MATERIALIZED (
