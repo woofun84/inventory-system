@@ -570,7 +570,7 @@ Object.assign(App, {
 
     let foot = '';
     // 明细新增属于修改已有单据：草稿 manage / 已确认 modify
-    if (isPo && canEditDoc) foot += `<button type="button" class="btn btn-primary" data-pu="n-line">+ ${this.t('pu_add_line')}</button>`;
+    if (isPo && canEditDoc) foot += `<button type="button" class="btn btn-outline btn-sm" data-pu="n-line">+ ${this.t('pu_add_line')}</button>`;
     // 收货：直接建一张采购入库单并带出未到货明细（数量留空待填写）
     if (this.can('inbound', 'manage') && lines.some(l => Number(l.unreceived_qty) > 0)) {
       foot += `<button type="button" class="btn btn-primary" data-pu="receive">${this.t('pu_receive')}</button>`;
@@ -1364,7 +1364,7 @@ Object.assign(App, {
     if (!lines.length) {
       tbody = this.emptyRow(colCount, `
         ${this.t('pu_no_lines')}
-        ${canEdit ? `<div class="u-mt-10"><button type="button" class="btn btn-primary btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
+        ${canEdit ? `<div class="u-mt-10"><button type="button" class="btn btn-outline btn-sm" data-act="puEditAddRow">+ ${this.t('pu_add_line')}</button></div>` : ''}
       `, { pad: 24 });
     } else {
       tbody = lines.map((l, i) => {
