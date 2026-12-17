@@ -347,7 +347,7 @@ Object.assign(App, {
     return `<div class="pu-card">
       <div class="pu-card-title"><span>04</span><div>${this.t('set_docno_title')}</div>${actions ? `<div class="set-docno-save">${actions}</div>` : ''}</div>
       <p class="u-muted u-mb-10">${this.t('set_docno_desc')}</p>
-      <div class="u-flex-wrap-end" style="gap:12px">${inputs}
+      <div class="u-flex-wrap-end u-flex-wrap-end--gap">${inputs}
         <div class="form-group u-min-w-110"><label>${this.t('set_docno_pad')}</label>
           <input id="docno_pad" type="number" min="1" max="8" value="${rules.pad}" ${dis}></div>
         <div class="form-group u-min-w-140"><label>${this.t('set_docno_date_style')}</label>

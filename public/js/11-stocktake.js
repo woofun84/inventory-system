@@ -1598,7 +1598,7 @@ Object.assign(App, {
     this.showModal(
       `<h3>${this.t('st_confirm')}</h3>`,
       `<div class="ui-note ui-note--info">${this.t('st_confirm_hint')}</div>
-      <div style="font-size:13px;margin-bottom:8px">${this.t('st_counted')}: ${s.counted_count || 0} · ${this.t('st_diff')}: ${s.diff_count || 0}</div>
+      <div class="u-confirm-summary">${this.t('st_counted')}: ${s.counted_count || 0} · ${this.t('st_diff')}: ${s.diff_count || 0}</div>
       <div class="u-muted-sm u-mb-1_5">${this.t('st_confirm_diff_title')}</div>
       ${table}`,
       this.t('st_confirm'), () => this.stConfirmWithDiffs(no), null, true);

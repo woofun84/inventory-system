@@ -66,7 +66,7 @@ Object.assign(App, {
     const grants = u.grants || catalog.roles[u.role] || {};
     const roleOpts = ['admin','manager','operator','viewer'].map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${this.roleLabel(r)}</option>`).join('');
     const statusOpts = [['active', this.t('status_active')], ['disabled', this.t('status_disabled')]].map(s => `<option value="${s[0]}" ${s[0] === u.status ? 'selected' : ''}>${s[1]}</option>`).join('');
-    this.showModal(`<h3>${id ? this.t('user_edit') : this.t('user_add')}</h3>`, `<div class="form-grid" style="max-width:560px">
+    this.showModal(`<h3>${id ? this.t('user_edit') : this.t('user_add')}</h3>`, `<div class="form-grid form-grid--mid">
       <div class="form-group"><label>${this.t('user_username')} *</label><input id="u_username" value="${this.docEsc(u.username)}" ${id ? 'readonly' : ''} autocapitalize="none" autocorrect="off" spellcheck="false"><div class="form-error" id="u_username_error"></div></div>
       <div class="form-group"><label>${this.t('user_name')}</label><input id="u_name" value="${this.docEsc(u.name || '')}"></div>
       <div class="form-group"><label>${this.t('user_role')} *</label><select id="u_role">${roleOpts}</select></div>

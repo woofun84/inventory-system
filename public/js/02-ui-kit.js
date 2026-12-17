@@ -1559,7 +1559,7 @@ Object.assign(App, {
         onChange: dateFilter.onChange, label: dateFilter.label || this.t('ledger_date')
       });
     }
-    return `<div class="u-flex-wrap-center" style="gap:12px;margin-bottom:12px">
+    return `<div class="u-flex-wrap-center u-flex-wrap-center--gap">
       <div>${addBtnHtml || ''}</div>
       <div class="form-group" style="flex:1;max-width:400px;margin:0;margin-right:auto">
         <input id="${filterId}" type="text" placeholder="${this.t('quick_filter_ph')}" oninput="${filterOnInput}" style="width:100%">

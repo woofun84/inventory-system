@@ -399,6 +399,26 @@ tbody tr:last-child td { border-bottom: none; }
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--space-3);
 }
+/* 密码弹窗等窄表单：居中 + 限宽 */
+.form-grid--center-narrow { max-width: 400px; margin: 0 auto; }
+/* 用户编辑弹窗：中等限宽 */
+.form-grid--mid { max-width: 560px; }
+
+/* flex-wrap 工具栏修饰：gap + 底部间距（替代 JS 里散落的内联 style） */
+.u-flex-wrap-center--gap       { gap: var(--space-3); margin-bottom: var(--space-3); }
+.u-flex-wrap-center--tight-gap { gap: var(--space-2_5); margin-bottom: var(--space-3); }
+.u-flex-wrap-end--gap          { gap: var(--space-3); }
+
+/* KPI 三列栅格（单据详情头区域） */
+.pu-kpis-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+/* 盘点确认汇总行：小字号 + 底部间距 */
+.u-confirm-summary { font-size: var(--fs-sm); margin-bottom: var(--space-2); }
 /* 用户权限矩阵（09-admin.js renderPermMatrix）：密集多选清单。
    样式统一收敛在这里，模板内不再写内联 style */
 .perm-matrix { border: 1px solid var(--border); border-radius: var(--radius-sm); max-height: 250px; overflow: auto; }

@@ -793,7 +793,7 @@ Object.assign(App, {
     catch (e) { this.toast(e.message, 'error'); return; }
     this._matImport = { rows: [], errors: [], fileName: '', submitting: false };
     const body = `<div class="u-muted-xs-mb-10">${this.t('mat_import_hint')}</div>
-      <div class="u-flex-wrap-center" style="gap:10px;margin-bottom:12px">
+      <div class="u-flex-wrap-center u-flex-wrap-center--tight-gap">
         <input type="file" id="mat-import-file" accept=".csv,.xlsx,.xls,text/csv" onchange="App.matImportFilePicked(this)">
         <button type="button" class="btn btn-outline btn-sm" data-act="downloadMaterialTemplate">${this.t('mat_import_download_tpl')}</button>
       </div>

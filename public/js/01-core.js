@@ -816,7 +816,7 @@ const App = {
   },
 
   showChangePwdModal(force) {
-    const body = `<div class="form-grid" style="max-width:400px;margin:0 auto">
+    const body = `<div class="form-grid form-grid--center-narrow">
       <div class="form-group u-full">
         <label>${this.t('old_password')} *</label>
         <input id="cp_old" type="password">

@@ -1130,7 +1130,7 @@ Object.assign(App, {
     // 履历单价：有履历看首行是否带 price，无履历看行本身是否带 order_price
     const vp = (d.history || []).length > 0 ? this.hasField(d.history[0], 'price') : this.hasField(d.line || {}, 'order_price');
     const l = d.line || {}, sm = d.summary || {};
-    const head = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px">
+    const head = `<div class="pu-kpis-3">
       <div class="pu-kpi"><small>${this.t('pu_order_qty')}</small><strong>${this.fmtQty(sm.order_qty)}</strong></div>
       <div class="pu-kpi"><small>${this.t('pu_received_qty')}</small><strong>${this.fmtQty(sm.received_qty)}</strong></div>
       <div class="pu-kpi"><small>${this.t('pu_unreceived_qty')}</small><strong>${this.fmtQty(sm.unreceived_qty)}</strong></div>
