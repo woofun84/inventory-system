@@ -628,8 +628,9 @@ router.get('/api/analysis/stagnant', requirePerm('query', 'view'), (req, res) =>
     summary: vp
       ? {
         count: Number(summaryRows.cnt || 0),
-        stock_value: r2(summaryRows.stock_value),
-        share: totalStockAmount > 0 ? r2(Number(summaryRows.stock_value || 0) / totalStockAmount * 10000) / 100 : 0,
+        // scaled-db 不处理 CTE 里的聚合别名，SUM(stock_amount) 返回的是「分」定点整数值
+        stock_value: r2(Number(summaryRows.stock_value || 0) / 100),
+        share: totalStockAmount > 0 ? r2(Number(summaryRows.stock_value || 0) / 100 / totalStockAmount * 10000) / 100 : 0,
         total_stock_value: r2(totalStockAmount),
       }
       : { count: Number(summaryRows.cnt || 0) },
