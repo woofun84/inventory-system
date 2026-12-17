@@ -52,18 +52,20 @@ router.get('/api/params', (req, res) => {
 });
 
 router.post('/api/params/:type', requirePerm('settings', 'create'), (req, res) => {
-  const { name, prefix } = req.body;
+  const rawName = String(req.body?.name || '');
+  const cleanName = rawName.trim();
   const type = req.params.type;
   const tableMap = { categories: 'categories', units: 'units', destinations: 'destinations' };
   const table = tableMap[type];
   if (!table) return res.status(400).json({ error: '无效类型' });
+  if (!cleanName) return res.status(400).json({ error: '名称不能为空', code: 'PARAM_NAME_REQUIRED' });
   try {
     if (table === 'categories') {
-      db.prepare("INSERT INTO categories (name, prefix) VALUES (?, ?)").run(name, prefix || '');
+      db.prepare("INSERT INTO categories (name, prefix) VALUES (?, ?)").run(cleanName, (req.body?.prefix || '').trim());
     } else {
-      db.prepare(`INSERT INTO ${table} (name) VALUES (?)`).run(name);
+      db.prepare(`INSERT INTO ${table} (name) VALUES (?)`).run(cleanName);
     }
-    req.auditTarget = '参数：' + PARAM_LABELS[type] + (String(name || '').trim() ? '-' + String(name).trim() : '');
+    req.auditTarget = '参数：' + PARAM_LABELS[type] + '-' + cleanName;
     res.json({ success: true });
   } catch (e) {
     // 唯一约束转成可读的 409，其余驱动异常不回显原文（含表名/列名）
