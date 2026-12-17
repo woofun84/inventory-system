@@ -109,22 +109,35 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allo
 .u-ro-empty        { color: var(--placeholder); font-size: var(--fs-sm); }
 
 /* ========== 卡片 ========== */
+/* 与 .pu-card（业务编辑页）统一：边框 + 主色轨道底边线；结构不同（.card 无编号徽章 span），
+   视觉效果保持同一套设计语言 */
 .card {
   background: var(--card-bg);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  border-radius: 10px;
   padding: var(--space-4);
   margin-bottom: 14px;
 }
 .card-title {
   font-size: var(--fs-md);
-  font-weight: 600;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2_5);
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
   display: flex;
   align-items: center;
-  gap: var(--space-1_5);
+  gap: var(--space-2);
+  position: relative;
+}
+.card-title::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: calc(-1 * var(--space-2_5) - 1px);
+  height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--primary);
+  pointer-events: none;
 }
 
 /* ========== 按钮 ========== */
