@@ -95,3 +95,20 @@
 6. 按钮文字尽量控制在 1–3 个单词，说明文字尽量控制在 1–2 行内。
 7. 同一业务概念在看板、列表、详情、审计日志中必须使用相同英文术语。
 
+## 七、复核后新增问题
+
+第二轮检查确认 key、占位符均完全一致，但发现以下英文仍值得调整：
+
+| Key | 原英文 | 建议改为 | 问题 |
+|---|---|---|---|
+| `set_restore_ok_legacy` | `The legacy .db backup contains no material images: the database has been restored, material images were cleared, please re-upload them in Material Records. Automatic backup before restore: {name}` | `The legacy .db backup contains no material images. The database was restored, but material images were cleared. Please re-upload them in Material Records. Automatic backup: {name}` | 冒号后连接多个独立句，存在 comma splice；整体过长。 |
+| `kicked_desc` | `Your account was just signed in on another device, so this session has ended.` | `Your account was signed in on another device. This session has ended.` | `was just signed in` 不自然，容易误解为系统替用户执行登录。 |
+| `mat_opening_locked` | `This material already has stock movements, so opening qty/price are locked...` | `This material has stock movements, so opening quantity and price are locked...` | `qty` 出现在说明句中偏缩写；`quantity` 更专业清晰。 |
+| `ibd_corr_prefill_hint` | `Only misc inbound allows price edits...` | `Only miscellaneous receipts allow price edits...` | `misc inbound` 与前文推荐的 `Misc. Receipt` 不一致。 |
+| `ibd_create_gate_hint` | `Fill in the source unit or remarks...` | `Enter the source organization or remarks...` | 应与 `Source Organization` 字段名称一致。 |
+| `obd_ref_hint` | `Reference price is estimated from the current weighted average / source line...` | `Reference price is estimated from the current weighted average or source-line price...` | 斜杠不够正式；`source line` 缺少价格对象。 |
+| `st_scope_mode_all_hint` | `Full warehouse count: generate every material with stock history...` | `Full warehouse count: include all materials with stock history...` | `generate every material` 不够自然；`include` 更符合列表生成语义。 |
+| `set_cv_op_desc` | `...new variances accumulate from zero.` | `...new variances are accumulated from zero.` | 被动语态更准确，避免误解为手工累加。 |
+
+复核结果：中英文均为 **1599 个 key**，缺失 key 为 0，变量占位符不一致为 0。当前主要剩余工作是按本表统一英文术语并压缩超长说明文案。
+
