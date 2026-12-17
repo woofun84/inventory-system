@@ -446,11 +446,11 @@ Object.assign(App, {
     if (isDraft && lines.length && this.can('stocktake', 'post')) {
       acts += `<button type="button" class="btn btn-primary btn-sm" data-st="confirm">${this.t('st_confirm')}</button>`;
     }
+    // 盘点表打印：只读输出，详情卡已按查看权进入，不挂写权限；排在确认之后、删除之前
+    acts += `<button type="button" class="btn btn-outline btn-sm" data-st="print">${this.t('doc_print')}</button>`;
     if (isDraft && this.can('stocktake', 'delete')) {
       acts += `<button type="button" class="btn btn-danger" data-st="del">${this.t('st_delete')}</button>`;
     }
-    // 盘点表打印：只读输出，详情卡已按查看权进入，不挂写权限
-    acts += `<button type="button" class="btn btn-outline btn-sm" data-st="print">${this.t('doc_print')}</button>`;
 
     // —— 详情卡结构：docInspShell（ui-kit 公共骨架）——
     box.innerHTML = this.docInspShell({

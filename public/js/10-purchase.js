@@ -575,9 +575,7 @@ Object.assign(App, {
     if (this.can('inbound', 'manage') && lines.some(l => Number(l.unreceived_qty) > 0)) {
       foot += `<button type="button" class="btn btn-primary" data-pu="receive">${this.t('pu_receive')}</button>`;
     }
-    // 只读输出（打印/导出）排在写操作之前；删除作为高危操作固定在最右
-    foot += `<button type="button" class="btn btn-outline" data-pu="print">${this.t('doc_print')}</button>`;
-    foot += `<button type="button" class="btn btn-outline" data-pu="export">${this.t('doc_export')}</button>`;
+    // 编辑/修改 —— 业务处理，写操作
     if (isPo && d.status === 'draft' && this.can('purchase', 'manage')) {
       foot += `<button type="button" class="btn btn-outline" data-pu="e-entity">${this.t('edit')}</button>`;
     }
@@ -587,10 +585,13 @@ Object.assign(App, {
     if (!isPo && this.can('purchase', 'manage')) {
       foot += `<button type="button" class="btn btn-outline" data-pu="e-entity">${this.t('edit')}</button>`;
     }
-    // 过账是独立动作：详情页直接确认草稿单，只有 post 权限可见
+    // 确认 —— 业务处理，写操作
     if (isPo && d.status === 'draft' && this.can('purchase', 'post')) {
       foot += `<button type="button" class="btn btn-primary" data-pu="p-confirm">${this.t('pu_confirm_order')}</button>`;
     }
+    // 只读输出（打印/导出） —— 不改变数据，排在写操作之后
+    foot += `<button type="button" class="btn btn-outline" data-pu="print">${this.t('doc_print')}</button>`;
+    foot += `<button type="button" class="btn btn-outline" data-pu="export">${this.t('doc_export')}</button>`;
     // 整单删除只对草稿开放：已确认（过账）的采购单不显示删除入口
     if (isPo && d.status === 'draft' && this.can('purchase', 'delete')) {
       foot += `<button type="button" class="btn btn-danger" data-pu="d-entity">${this.t('delete')}</button>`;
