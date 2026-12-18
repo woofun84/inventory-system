@@ -691,10 +691,11 @@ tbody tr:last-child td { border-bottom: none; }
 /* ========== 图表 ========== */
 .chart-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
   margin-bottom: 14px;
 }
+.chart-card--trend { grid-column: 1 / -1; }
 .chart-container {
   position: relative;
   height: 260px;
