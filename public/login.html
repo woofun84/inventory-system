@@ -12,7 +12,8 @@
   /* 品牌区配色令牌已迁入 base.css :root（暗色覆盖在 theme-dark.css），本页只引用 var() */
   /* 桌面：左品牌 / 右表单分栏；窄屏回落单卡（品牌栏信息在卡片内已有重复项，直接隐藏） */
   body { margin: 0; background: var(--bg); min-height: 100vh; overflow: auto; }
-  .login-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 520px); min-height: 100vh; }
+  /* 右侧表单栏保持稳定宽度，避免卡片宽度与列内边距在窄桌面下互相挤压。 */
+  .login-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(440px, 500px); min-height: 100vh; }
   .login-brand {
     position: relative; overflow: hidden;
     display: flex; flex-direction: column; justify-content: center;
@@ -36,8 +37,8 @@
   .login-points b { display: block; color: var(--brand-point-b); font-weight: 600; margin-bottom: 2px; }
   .login-points .dot { flex: 0 0 auto; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: var(--brand-dot); }
   /* check-tokens-on */
-  .login-main { display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
-  .login-wrap { width: 380px; max-width: 100%; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--elev-3); padding: var(--space-6); margin: 0; position: relative; }
+  .login-main { display: flex; align-items: center; justify-content: center; padding: var(--space-6) var(--space-5); }
+  .login-wrap { width: 360px; max-width: 100%; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--elev-3); padding: var(--space-6); margin: 0; position: relative; }
   /* 登录页偏好按钮：与主应用右上角工具栏同款，定义已迁入 components.css（login.html 已加载） */
   .login-tools { position: absolute; top: 12px; right: 12px; }
   .login-logo { text-align: center; margin-bottom: 10px; }
@@ -60,17 +61,18 @@
     background: transparent; color: var(--text-muted); cursor: pointer;
   }
   .login-pass-toggle:hover { background: var(--bg-muted); color: var(--text); }
+  .login-pass-toggle[aria-pressed="true"] { background: var(--primary-light); color: var(--primary); }
   .login-pass-toggle .icon { width: 17px; height: 17px; }
   .login-btn { width: 100%; padding: var(--space-3); font-size: var(--fs-lg); margin-top: 8px; }
   .login-error { color: var(--danger); font-size: 13px; text-align: center; min-height: 18px; margin-top: 12px; }
   .login-hint { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
-  .login-notice { display: none; margin-bottom: 16px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); font-size: 13px; line-height: 1.6; text-align: center; }
-  @media (min-width: 901px) {
+  .login-notice { display: none; margin-bottom: 16px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); font-size: 13px; line-height: 1.6; text-align: center; overflow-wrap: anywhere; word-break: break-word; }
+  @media (min-width: 961px) {
     /* 分栏形态下品牌区已承担品名与副标题，卡片内收敛为表单标题，避免两处大字互相竞争 */
     .login-title { font-size: var(--fs-lg); }
     .login-sub { display: none; }
   }
-  @media (max-width: 900px) {
+  @media (max-width: 960px) {
     .login-page { grid-template-columns: minmax(0, 1fr); }
     .login-brand { display: none; }
   }
@@ -101,10 +103,10 @@
     <button id="login-theme-btn" class="tool-btn" type="button" data-act="switchTheme"></button>
   </div>
   <div class="login-logo" id="login-logo"></div>
-  <div class="login-title" id="title">库存进出库管理系统</div>
+  <div class="login-title" id="title">欢迎登录</div>
   <div class="login-sub" id="subtitle">进出库跟踪</div>
   <div class="login-notice" id="login-notice"></div>
-  <div class="login-form">
+  <form class="login-form" id="login-form">
     <div class="form-group">
       <label id="lbl-user" for="username">用户名</label>
       <input id="username" type="text" autocomplete="username" autofocus autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="请输入用户名">
@@ -116,9 +118,9 @@
         <button class="login-pass-toggle" id="pw-toggle" type="button" data-act="togglePw"></button>
       </div>
     </div>
-    <button class="btn btn-primary login-btn" id="btn-login" data-act="doLogin">登 录</button>
-    <div class="login-error" id="err" role="alert" aria-live="polite"></div>
-  </div>
+    <button class="btn btn-primary login-btn" id="btn-login" type="submit">登录</button>
+    <div class="login-error" id="err" role="alert" aria-live="polite" tabindex="-1"></div>
+  </form>
   <div class="login-hint" id="hint">初始管理员账号由部署环境配置，请联系系统管理员获取</div>
 </div>
   </main>
@@ -132,8 +134,8 @@
   var lang = localStorage.getItem('lang') || 'zh';
   var theme = localStorage.getItem('theme') || 'light';
   var i18n = {
-    zh: { title: '库存进出库管理系统', sub: '每一笔流转，都清晰可查', bt: '每一笔流转，都清晰可查', p1t: '单据全流程留痕', p1d: '入库、出库、退货、盘点逐张可追溯', p2t: '库存与成本同步', p2d: '过账即更新结存与加权平均成本', p3t: '权限到字段', p3d: '价格、成本等敏感信息按角色控制', user: '用户名', pass: '密码', btn: '登 录', loading: '登录中…', hint: '初始管理员账号由部署环境配置，请联系系统管理员获取', fail: '登录失败', netfail: '无法连接到服务器，请确认服务已启动', empty: '请输入用户名和密码', notice: '系统已重置，请使用默认管理员登录：{user} / {pass}', kicked: '该账号已在其它终端登录，当前终端已退出，请重新登录', ph_user: '请输入用户名', ph_pass: '请输入密码', lang_tip: '切换语言', theme_tip: '切换主题', show_pw: '显示密码', hide_pw: '隐藏密码', attempts_left: '用户名或密码错误，还可尝试 {n} 次', locked: '账号已锁定，请 {wait}后重试', too_many: '尝试过于频繁，请 {wait}后重试', u_sec: '秒', u_min: '分', u_hour: '小时' },
-    en: { title: 'Inventory Management System', sub: 'Every movement, clearly traced', bt: 'Every movement, clearly traced', p1t: 'Full document trail', p1d: 'Inbound, outbound, returns and stocktakes are traceable document by document', p2t: 'Stock and cost in sync', p2d: 'Posting updates balances and weighted average cost immediately', p3t: 'Field-level permissions', p3d: 'Prices and costs are gated by role', user: 'Username', pass: 'Password', btn: 'Log In', loading: 'Signing in…', hint: 'The initial administrator account is configured at deployment. Contact your system administrator for credentials.', fail: 'Login failed', netfail: 'Cannot reach the server. Make sure the service is running.', empty: 'Please enter username and password', notice: 'The system has been reset. Log in with the default administrator: {user} / {pass}', kicked: 'This account was signed in on another device, so this session ended. Please log in again.', ph_user: 'Enter username', ph_pass: 'Enter password', lang_tip: 'Switch language', theme_tip: 'Switch theme', show_pw: 'Show password', hide_pw: 'Hide password', attempts_left: 'Invalid username or password. {n} attempt(s) left', locked: 'Account locked. Try again in {wait}.', too_many: 'Too many attempts. Try again in {wait}.', u_sec: 's', u_min: 'm', u_hour: 'h' }
+    zh: { title: '库存进出库管理系统', welcome: '欢迎登录', sub: '每一笔库存流转，清晰可追溯', bt: '每一笔库存流转，清晰可追溯', p1t: '单据全流程留痕', p1d: '入库、出库、退货、盘点均可追溯', p2t: '库存与成本同步', p2d: '单据过账后立即更新库存结存与加权平均成本', p3t: '字段级权限控制', p3d: '价格、成本等敏感信息按角色授权', user: '用户名', pass: '密码', btn: '登录', loading: '正在登录…', hint: '初始管理员账号由部署环境配置，请联系系统管理员获取登录凭据', fail: '登录失败', netfail: '无法连接服务器，请确认服务已启动', empty: '请输入用户名和密码', notice: '系统已重置，请使用默认管理员账号登录：{user} / {pass}', kicked: '该账号已在其他终端登录，当前会话已失效，请重新登录', ph_user: '请输入用户名', ph_pass: '请输入密码', lang_tip: '切换语言', theme_tip: '切换主题', show_pw: '显示密码', hide_pw: '隐藏密码', attempts_left: '用户名或密码错误，还可尝试 {n} 次', locked: '账号已锁定，请在 {wait} 后重试', too_many: '请求过于频繁，请在 {wait} 后重试', u_sec: '秒', u_min: '分', u_hour: '小时' },
+    en: { title: 'Inventory Management System', welcome: 'Sign in', sub: 'Every inventory movement, clearly traceable', bt: 'Every inventory movement, clearly traceable', p1t: 'Complete document trail', p1d: 'Inbound, outbound, returns and stocktakes are fully traceable', p2t: 'Synchronized stock and costing', p2d: 'Posting immediately updates stock balances and weighted average cost', p3t: 'Field-level access control', p3d: 'Prices and costs are restricted by role', user: 'Username', pass: 'Password', btn: 'Sign in', loading: 'Signing in…', hint: 'The initial administrator account is configured at deployment. Contact your system administrator for login credentials.', fail: 'Sign-in failed', netfail: 'Cannot connect to the server. Make sure the service is running.', empty: 'Enter your username and password', notice: 'The system has been reset. Sign in with the default administrator account: {user} / {pass}', kicked: 'This account was signed in on another device. This session has ended; please sign in again.', ph_user: 'Enter username', ph_pass: 'Enter password', lang_tip: 'Switch language', theme_tip: 'Switch theme', show_pw: 'Show password', hide_pw: 'Hide password', attempts_left: 'Invalid username or password. {n} attempt(s) remaining', locked: 'Account locked. Try again in {wait}.', too_many: 'Too many requests. Try again in {wait}.', u_sec: 's', u_min: 'm', u_hour: 'h' }
   };
   var t = i18n[lang] || i18n.zh;
 
@@ -195,7 +197,7 @@
     t = i18n[lang];
     document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-CN' : 'en');
     document.title = t.title;
-    document.getElementById('title').textContent = t.title;
+    document.getElementById('title').textContent = window.matchMedia('(min-width: 901px)').matches ? t.welcome : t.title;
     document.getElementById('subtitle').textContent = t.sub;
     document.getElementById('brand-name').textContent = t.title;
     document.getElementById('brand-tag').textContent = t.bt;
@@ -309,7 +311,7 @@
     var p = document.getElementById('password').value;
     var err = document.getElementById('err');
     if (lockEndsAt > Date.now()) { paintLock(); return; }
-    if (!u || !p) { err.textContent = t.empty; return; }
+    if (!u || !p) { err.textContent = t.empty; (u ? document.getElementById('password') : document.getElementById('username')).focus(); return; }
     err.textContent = '';
     var btn = document.getElementById('btn-login');
     var restoreBtn = function() {
@@ -342,6 +344,7 @@
           return;
         }
         err.textContent = d.error || t.fail;
+        document.getElementById('password').focus();
         return;
       }
       // 登录态只存当前会话：关闭浏览器窗口后需要重新登录
@@ -356,11 +359,9 @@
     });
   };
 
-  document.getElementById('password').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') doLogin();
-  });
-  document.getElementById('username').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') document.getElementById('password').focus();
+  document.getElementById('login-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    doLogin();
   });
 })();
 </script>
