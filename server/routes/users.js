@@ -188,19 +188,27 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, async (
       }
     })();
 
-    // P2-1: 权限/角色变更后立即让目标账号重新登录，防止缓存窗口或旧会话持有高风险权限继续操作。
-    // 仅对权限收缩方向 revoke（role 降权、permissions 收窄）；升级只清缓存让新权限立即生效。
+    // P2-1: 权限变更后立即让目标账号重新登录，防止其它进程的授权缓存或旧会话
+    // 继续持有已被收回的高风险权限。触发条件按「收缩」判定：
+    //   - 角色降权；或
+    //   - 授权表里任何一项动作被移除（直接取消 settings:ops / audit:delete / price:edit 也算）。
+    // 单纯新增权限只清缓存，让新权限立即生效，不影响在线会话。
     const roleDowngraded = roleChanged && (effectiveRole === 'viewer' || effectiveRole === 'operator' || effectiveRole === 'manager');
-    if (roleDowngraded) {
-      revokeAllSessions(id);
-    }
     invalidateGrantsCache(id);
     const out = db.prepare(`SELECT ${USER_COLS} FROM users WHERE id=?`).get(id);
+    const afterGrants = grantsForUser(out);
+    const grantsShrunk = Object.keys(before.grants).some(m => {
+      const prev = before.grants[m] || [];
+      const next = afterGrants[m] || [];
+      return prev.some(a => !next.includes(a));
+    });
+    if (roleDowngraded || grantsShrunk) {
+      revokeAllSessions(id);
+    }
     // 逐项写「旧值 → 新值」：角色、状态、权限、密码（只记是否被重置，绝不记值）
     if (roleChanged) userAudit(req, 'role-change', { key: 'audit_detail_user_role', params: { target: u.username, old: u.role, new: effectiveRole } }, u.username);
     if (status && status !== before.status) userAudit(req, 'status-change', { key: 'audit_detail_user_status', params: { target: u.username, old: before.status, new: status } }, u.username);
     if (password) userAudit(req, 'password-reset', { key: 'audit_detail_user_pwd_reset', params: { target: u.username } }, u.username);
-    const afterGrants = userOut(out).grants;
     if (JSON.stringify(before.grants) !== JSON.stringify(afterGrants)) {
       const changed = [];
       Object.keys({ ...before.grants, ...afterGrants }).forEach(m => {

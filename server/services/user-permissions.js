@@ -85,18 +85,21 @@ function seedGrants(user) {
 
 function grantsForUser(user) {
   if (!user) return {};
+  // admin 恒定全量：不读授权表。
+  // 授权表只写入「当时已定义的动作」，后续新增的动作（如 settings:security）不会回填到已初始化的行；
+  // 一旦管理员改读授权表，就会永久缺失这些后加的动作；若被裁掉的是 users 模块则直接自锁
+  // （进不了用户管理，也就无法在矩阵里恢复自己）。因此 admin 一律返回角色矩阵全量，
+  // 授权表里的 admin 行只作为历史残留，不参与鉴权。
+  if (user.role === 'admin') return grantsOf('admin');
   const uid = Number(user.id);
   const cached = grantsCache.get(uid);
   if (cached && Date.now() - cached.at < GRANTS_TTL_MS) return cached.grants;
   const rows = db.prepare('SELECT module, action FROM user_permissions WHERE user_id=?').all(uid);
   let grants;
   if (rows.length) {
-    // P2-2: admin 账号也尊重授权表 —— 允许临时关闭某一项高风险权限（如 settings:ops）。
-    // 但如果 admin 从未在权限矩阵做过任何修改（rows 为空），则默认全量，
-    // 防止「刚部署完突然 admin 什么权限都没有」的误伤。
     grants = rowsToGrants(rows);
   } else if (!db.prepare('SELECT 1 FROM user_perm_state WHERE user_id=?').get(uid)) {
-    // 从未初始化：返回角色默认授权（admin → grantsOf('admin') 全量），但**不在读路径写库**。
+    // 从未初始化：返回角色默认授权，但**不在读路径写库**。
     grants = grantsOf(user.role);
   } else {
     // 已初始化且当前为空 = 管理员把权限全部取消了
