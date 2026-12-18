@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-15
+### 2026-12-18
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `93ab967` | P2 前端一致性收敛：微交互动效时长统一走 --dur-fast/--dur-motion（消除 0.18s 非档位值）；ui-kit 新增 msInputAttrs 收敛 6 处物料即时搜索接线、删除冗余内联 composition 事件；新增 matCategoryOptions/matFilterBar 收敛采购/入库/出库三处物料过滤条；11 处手写放大镜 SVG 统一为 this.icon('search') | `npm run check` 全绿（语法 70、tokens 零违规、i18n 1599 成对、CSS 747 类零死类）；e2e 源码 + 构建双模式各 18/18；构建模式部署，服务 active，index 200、/api/health 200 |
+| `8ef5dd1` + `44bce08` | 文档整理 + 登录页布局调整。README 重写为项目总入口，6 份 docs/ 文档统一添加读者导言，删除过时审查报告与历史技术笔记；登录页表单栏宽度从 minmax(420px,520px) 调为 minmax(440px,500px)，卡片收窄至 360px，分栏/单栏断点从 900px 调到 960px，标题改为"欢迎登录"，表单补全真正的 `<form>` 标签 | `npm run check` 全绿（语法 70、tokens 零违规、i18n 1599 成对、CSS 556 类零死类）；构建模式部署，删除 2 个过期文件、同步 78 个文件、上传 dist 产物，服务 active，index 200、/api/health 200 |
