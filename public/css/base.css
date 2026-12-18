@@ -201,6 +201,20 @@
   /* 断点约定见 breakpoints.css：1400 / 1024 / 768 / 640 / 480。
      CSS 自定义媒体查询兼容性不足，断点值仍写在 @media 中，
      但新增响应式规则只允许使用上述五档，避免碎片化。 */
+  /* ===== 登录页品牌区（左侧独立视觉主题） =====
+     品牌区底色恒为深色渐变，不随明暗主题反转；暗色主题只换一套更沉的工业色
+     （覆盖见 theme-dark.css）。颜色必须定义在令牌区，login.html 只引用 var()。 */
+  --brand-text: #ffffff;
+  --brand-bg: radial-gradient(120% 100% at 0% 0%, var(--primary) 0%, var(--primary-dark) 60%, #0f2b4a 100%);
+  --brand-sub: rgba(255, 255, 255, 0.85);
+  --brand-point: rgba(255, 255, 255, 0.88);
+  --brand-point-b: #ffffff;
+  --brand-dot: #ffffff;
+  --brand-grid: rgba(255, 255, 255, 0.08);
+  --brand-mark: #ffffff;
+  /* 网格纹理遮罩：黑色 = 保留，透明 = 淡出 */
+  --brand-grid-mask: radial-gradient(90% 80% at 20% 30%, #000 30%, transparent 100%);
+
   --hover-bg: #f1f5f9;
 }
 

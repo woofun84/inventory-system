@@ -29,7 +29,10 @@
     "cssClasses.st-count-input": "11-stocktake.js 盘点实盘 input 类，运行时 querySelectorAll + oninput；样式由 .table-wrap input 通用继承覆盖。",
     "cssClasses.st-cf-count": "11-stocktake.js 盘点差异调整 input 类，运行时 querySelectorAll + querySelector；样式同 st-count-input。",
     "cssClasses.q-ins-doc": "07-stock.js 查询中心单据详情卡 aside 的结构钩类（区分 q-ins-main 主卡）；pu-insp 已有通用样式，不需要单独 CSS 规则。",
-    "tokenViolations.components.css|.perm-row-name": "权限矩阵模块名列的 padding-top:2px 用于与右侧勾选框文字基线对齐，属视觉对齐微调（与既有 margin-top: 2px 等条目同类）。"
+    "tokenViolations.components.css|.perm-row-name": "权限矩阵模块名列的 padding-top:2px 用于与右侧勾选框文字基线对齐，属视觉对齐微调（与既有 margin-top: 2px 等条目同类）。",
+    "tokenViolations.public/login.html|padding: 56px 64px;": "登录页左侧品牌区的留白是整块视觉区域的版式尺寸（非内容节奏间距），与 --sidebar-w / --head-h 同类；落到八档会明显压缩品牌栏版式。",
+    "tokenViolations.public/login.html|margin: 36px 0 0;": "品牌区副标题与卖点列表之间的 36px 间距，同属品牌区独立视觉主题的版式留白，收敛到 --space-6(24px) 会破坏与标题的字号比例。",
+    "tokenViolations.public/login.html|margin-bottom: 2px;": "卖点小标题与其说明文字之间的 2px 微调，用于让两行文字贴紧成一组的视觉分组（与既有 margin-bottom: 2px 条目同类）。"
   },
   "i18nPrefixes": [
     "audit_act_",
@@ -140,6 +143,9 @@
     "pages.css|padding: 3px;",
     "pages.css|padding: 7px var(--space-2);",
     "components.css|.table-empty-row { text-align: center; padding: 40px",
-    "components.css|.perm-row-name"
+    "components.css|.perm-row-name",
+    "public/login.html|padding: 56px 64px;",
+    "public/login.html|margin: 36px 0 0;",
+    "public/login.html|margin-bottom: 2px;"
   ]
 }

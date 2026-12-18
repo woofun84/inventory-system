@@ -117,6 +117,16 @@
   --num-neg: #f87171;
   --num-zero: #fbbf24;
   --num-warn: #fbbf24;
+
+  /* ===== 登录页品牌区：暗色下换更沉的工业渐变 ===== */
+  --brand-text: #e8eef7;
+  --brand-bg: radial-gradient(120% 100% at 0% 0%, #17324e 0%, #0b1a2b 58%, #08131f 100%);
+  --brand-sub: #9fb3c8;
+  --brand-point: #c8d6e5;
+  --brand-point-b: #ffffff;
+  --brand-dot: #4da3ff;
+  --brand-grid: rgba(255, 255, 255, 0.05);
+  --brand-mark: #ffffff;
 }
 
 /* 表格与徽标颜色全部由语义 token 驱动，暗色无需再单独覆盖 */

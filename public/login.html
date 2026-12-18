@@ -9,27 +9,7 @@
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/theme-dark.css">
 <style>
-  /* 登录页品牌区主题变量：:root 浅色渐变；[data-theme="dark"] 深色工业质感 */
-  :root {
-    --brand-text: #ffffff;
-    --brand-bg: radial-gradient(120% 100% at 0% 0%, var(--primary) 0%, var(--primary-dark) 60%, #0f2b4a 100%);
-    --brand-sub: rgba(255,255,255,.85);
-    --brand-point: rgba(255,255,255,.88);
-    --brand-point-b: #ffffff;
-    --brand-dot: #ffffff;
-    --brand-grid: rgba(255,255,255,.08);
-    --brand-mark: #ffffff;
-  }
-  [data-theme="dark"] {
-    --brand-text: #e8eef7;
-    --brand-bg: radial-gradient(120% 100% at 0% 0%, #17324e 0%, #0b1a2b 58%, #08131f 100%);
-    --brand-sub: #9fb3c8;
-    --brand-point: #c8d6e5;
-    --brand-point-b: #fff;
-    --brand-dot: #4da3ff;
-    --brand-grid: rgba(255,255,255,.05);
-    --brand-mark: #ffffff;
-  }
+  /* 品牌区配色令牌已迁入 base.css :root（暗色覆盖在 theme-dark.css），本页只引用 var() */
   /* 桌面：左品牌 / 右表单分栏；窄屏回落单卡（品牌栏信息在卡片内已有重复项，直接隐藏） */
   body { margin: 0; background: var(--bg); min-height: 100vh; overflow: auto; }
   .login-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 520px); min-height: 100vh; }
@@ -45,11 +25,11 @@
     background-image: linear-gradient(var(--brand-grid) 1px, transparent 1px),
                       linear-gradient(90deg, var(--brand-grid) 1px, transparent 1px);
     background-size: 34px 34px;
-    mask-image: radial-gradient(90% 80% at 20% 30%, #000 30%, transparent 100%);
+    mask-image: var(--brand-grid-mask);
   }
   .login-brand-mark { position: absolute; right: -70px; bottom: -80px; opacity: .08; color: var(--brand-mark); }
   .login-brand-mark svg { width: 360px; height: 360px; stroke: currentColor; }
-  .login-brand-name { position: relative; font-size: 26px; font-weight: 700; letter-spacing: .02em; }
+  .login-brand-name { position: relative; font-size: var(--fs-display); font-weight: 700; letter-spacing: .02em; }
   .login-brand-tag { position: relative; margin-top: 8px; color: var(--brand-sub); font-size: 14px; }
   .login-points { position: relative; list-style: none; margin: 36px 0 0; padding: 0; display: grid; gap: 16px; }
   .login-points li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--brand-point); line-height: 1.55; }
