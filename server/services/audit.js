@@ -140,11 +140,15 @@ function record(entry) {
       detail: d.text,
       detail_json: d.json,
     };
-    const last = lastHashStmt().get();
-    const prevHash = last && last.hash ? last.hash : '';
-    base.prev_hash = prevHash;
-    base.hash = computeHash(base, prevHash);
-    insertLogStmt().run(base);
+    // 读链尾 → 计算 hash → 插入新行 放在同一事务内，并发写入时避免链分叉
+    const tx = db.transaction(() => {
+      const last = lastHashStmt().get();
+      const prevHash = last && last.hash ? last.hash : '';
+      base.prev_hash = prevHash;
+      base.hash = computeHash(base, prevHash);
+      insertLogStmt().run(base);
+    });
+    tx.immediate();
   } catch (e) {
     // 审计失败不能影响主流程
     console.error('审计日志写入失败:', e.message);

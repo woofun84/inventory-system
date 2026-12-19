@@ -26,7 +26,7 @@ const time = require('../services/time');
 const sign = require('../services/sign');
 const audit = require('../services/audit');
 const { packDetail } = require('../services/logdetail');
-const { maskRows } = require('../services/price-mask');
+const { maskRows, requirePriceEdit } = require('../services/price-mask');
 const { isBusy, busyBody, businessError, withEn, stockBody, bizBody } = require('../services/errors');
 
 const router = express.Router();
@@ -448,7 +448,7 @@ function assertDraftInTx(docNo) {
 }
 
 // 保存出库单据明细行（草稿态可操作）—— 整体替换
-router.put('/api/outbound-docs/:docNo/lines', requireDocEditOrCorrect, (req, res) => {
+router.put('/api/outbound-docs/:docNo/lines', requireDocEditOrCorrect, requirePriceEdit, (req, res) => {
   const docNo = req.params.docNo;
   const doc = db.prepare("SELECT * FROM outbound_docs WHERE doc_no=?").get(docNo);
   if (!doc) return res.status(404).json({ error: '出库单据不存在' });

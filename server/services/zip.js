@@ -126,67 +126,112 @@ function findEocd(buf) {
 }
 
 /**
+ * 从文件描述符按位置读取指定长度
+ */
+function readAt(fd, offset, length) {
+  const buf = Buffer.alloc(length);
+  let total = 0;
+  while (total < length) {
+    const n = fs.readSync(fd, buf, total, length - total, offset + total);
+    if (n === 0) break;
+    total += n;
+  }
+  if (total !== length) throw new Error('ZIP 读取不完整，文件可能已损坏');
+  return buf;
+}
+
+/**
  * 读取 zip：返回 [{ name, data, size }]
  * isAllowed(name) 返回 false 的条目直接拒绝（防止路径穿越/意外文件）
+ *
+ * 用 fs.readSync 按范围读取，避免 readFileSync 把整个文件一次性加载进内存
+ * （上限 512MB 的 ZIP，readFileSync 高峰值接近 1GB，范围读恒定保持 ≤512MB）
  */
 function readZip(file, isAllowed) {
-  const buf = fs.readFileSync(file);
-  if (buf.length < 22) throw new Error('文件不是有效的 ZIP 包（体积过小）');
-  const eocd = findEocd(buf);
-  if (eocd < 0) throw new Error('文件不是有效的 ZIP 包（未找到目录结尾）');
-  const count = buf.readUInt16LE(eocd + 10);
-  const cdSize = buf.readUInt32LE(eocd + 12);
-  const cdOffset = buf.readUInt32LE(eocd + 16);
-  if (count > MAX_ENTRIES) throw new Error('备份包条目过多，已拒绝');
-  if (cdOffset + cdSize > buf.length) throw new Error('ZIP 中央目录越界，文件可能已损坏');
+  const stat = fs.statSync(file);
+  if (stat.size < 22) throw new Error('文件不是有效的 ZIP 包（体积过小）');
 
-  const entries = [];
-  let total = 0;
-  let p = cdOffset;
-  for (let i = 0; i < count; i++) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('ZIP 中央目录损坏');
-    const method = buf.readUInt16LE(p + 10);
-    const crc = buf.readUInt32LE(p + 16);
-    const compSize = buf.readUInt32LE(p + 20);
-    const uncompSize = buf.readUInt32LE(p + 24);
-    const nameLen = buf.readUInt16LE(p + 28);
-    const extraLen = buf.readUInt16LE(p + 30);
-    const commentLen = buf.readUInt16LE(p + 32);
-    const localOffset = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
-    p += 46 + nameLen + extraLen + commentLen;
+  const fd = fs.openSync(file, 'r');
+  try {
+    // 1. 读文件尾部区域找 EOCD（EOCD 一定在最后 64KB 内，最大 comment 长度 0xFFFF）
+    const tailSize = Math.min(stat.size, 22 + 0xFFFF);
+    const tail = readAt(fd, stat.size - tailSize, tailSize);
+    const eocdRel = findEocd(tail);
+    if (eocdRel < 0) throw new Error('文件不是有效的 ZIP 包（未找到目录结尾）');
+    const eocd = stat.size - tailSize + eocdRel;
 
-    if (uncompSize > MAX_ENTRY_SIZE) throw new Error(`备份包内文件过大：${name}`);
-    total += uncompSize;
-    if (total > MAX_TOTAL_SIZE) throw new Error('备份包解压后体积超限，已拒绝');
+    const count = tail.readUInt16LE(eocdRel + 10);
+    const cdSize = tail.readUInt32LE(eocdRel + 12);
+    const cdOffset = tail.readUInt32LE(eocdRel + 16);
+    if (count > MAX_ENTRIES) throw new Error('备份包条目过多，已拒绝');
+    if (cdOffset + cdSize > stat.size) throw new Error('ZIP 中央目录越界，文件可能已损坏');
 
-    const safe = !name.startsWith('/') && !name.includes('\\') && !name.split('/').includes('..');
-    if (!safe || (typeof isAllowed === 'function' && !isAllowed(name))) {
-      throw new Error(`备份包包含不允许的文件：${name}`);
+    // 2. 按需读中央目录
+    const cdBuf = readAt(fd, cdOffset, cdSize);
+
+    // 3. 第一次遍历中央目录：校验条目安全、收集本地头位置，暂不读数据（数据在第二步按需读）
+    const cdEntries = [];
+    let totalUncomp = 0;
+    let p = 0;
+    for (let i = 0; i < count; i++) {
+      if (p + 46 > cdBuf.length || cdBuf.readUInt32LE(p) !== 0x02014b50) {
+        throw new Error('ZIP 中央目录损坏');
+      }
+      const method = cdBuf.readUInt16LE(p + 10);
+      const crc = cdBuf.readUInt32LE(p + 16);
+      const compSize = cdBuf.readUInt32LE(p + 20);
+      const uncompSize = cdBuf.readUInt32LE(p + 24);
+      const nameLen = cdBuf.readUInt16LE(p + 28);
+      const extraLen = cdBuf.readUInt16LE(p + 30);
+      const commentLen = cdBuf.readUInt16LE(p + 32);
+      const localOffset = cdBuf.readUInt32LE(p + 42);
+      const name = cdBuf.toString('utf8', p + 46, p + 46 + nameLen);
+      p += 46 + nameLen + extraLen + commentLen;
+
+      if (uncompSize > MAX_ENTRY_SIZE) throw new Error(`备份包内文件过大：${name}`);
+      totalUncomp += uncompSize;
+      if (totalUncomp > MAX_TOTAL_SIZE) throw new Error('备份包解压后体积超限，已拒绝');
+
+      const safe = !name.startsWith('/') && !name.includes('\\') && !name.split('/').includes('..');
+      if (!safe || (typeof isAllowed === 'function' && !isAllowed(name))) {
+        throw new Error(`备份包包含不允许的文件：${name}`);
+      }
+
+      cdEntries.push({ name, method, crc, compSize, uncompSize, localOffset });
     }
 
-    if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) {
-      throw new Error(`ZIP 条目损坏：${name}`);
-    }
-    const lNameLen = buf.readUInt16LE(localOffset + 26);
-    const lExtraLen = buf.readUInt16LE(localOffset + 28);
-    const dataStart = localOffset + 30 + lNameLen + lExtraLen;
-    if (dataStart + compSize > buf.length) throw new Error(`ZIP 条目越界：${name}`);
-    const raw = buf.subarray(dataStart, dataStart + compSize);
+    // 4. 第二次遍历：按需读每个条目的数据，解压 + 校验
+    const entries = [];
+    for (const e of cdEntries) {
+      // 读本地头（30 字节固定）
+      const localHeader = readAt(fd, e.localOffset, 30);
+      if (localHeader.readUInt32LE(0) !== 0x04034b50) {
+        throw new Error(`ZIP 条目损坏：${e.name}`);
+      }
+      const lNameLen = localHeader.readUInt16LE(26);
+      const lExtraLen = localHeader.readUInt16LE(28);
+      const dataStart = e.localOffset + 30 + lNameLen + lExtraLen;
+      if (dataStart + e.compSize > stat.size) throw new Error(`ZIP 条目越界：${e.name}`);
 
-    let data;
-    if (method === 0) data = Buffer.from(raw);
-    else if (method === 8) {
-      try { data = zlib.inflateRawSync(raw, { maxOutputLength: MAX_ENTRY_SIZE }); }
-      catch (e) { throw new Error(`ZIP 条目解压失败：${name}`); }
-    } else {
-      throw new Error(`不支持的压缩方式（${method}）：${name}`);
+      // 按需读数据段
+      const raw = e.compSize > 0 ? readAt(fd, dataStart, e.compSize) : Buffer.alloc(0);
+
+      let data;
+      if (e.method === 0) data = Buffer.from(raw);
+      else if (e.method === 8) {
+        try { data = zlib.inflateRawSync(raw, { maxOutputLength: MAX_ENTRY_SIZE }); }
+        catch (err) { throw new Error(`ZIP 条目解压失败：${e.name}`); }
+      } else {
+        throw new Error(`不支持的压缩方式（${e.method}）：${e.name}`);
+      }
+      if (data.length !== e.uncompSize) throw new Error(`ZIP 条目体积不符：${e.name}`);
+      if (crc32(data) !== e.crc) throw new Error(`ZIP 条目校验失败（CRC32）：${e.name}`);
+      entries.push({ name: e.name, data, size: data.length });
     }
-    if (data.length !== uncompSize) throw new Error(`ZIP 条目体积不符：${name}`);
-    if (crc32(data) !== crc) throw new Error(`ZIP 条目校验失败（CRC32）：${name}`);
-    entries.push({ name, data, size: data.length });
+    return entries;
+  } finally {
+    fs.closeSync(fd);
   }
-  return entries;
 }
 
 module.exports = { writeZip, readZip };

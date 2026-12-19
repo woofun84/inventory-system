@@ -61,8 +61,10 @@ function createDocPermissions({ docTable, lineTable, defaultTxnType, moduleOfTxn
     next();
   }
 
-  // 更正草稿的明细保存与普通草稿共用同一张表：更正草稿按 correct 或 void 放行
-  // （void-only 用户需先删空全部明细），普通草稿仍要求 manage，与前端判定一致。
+  // 更正草稿的明细保存与普通草稿共用同一张表：
+  //   - manage / correct 用户：更正草稿可修改明细、改单头；普通草稿仍要求 manage
+  //   - void-only 用户：更正草稿只允许删空全部明细（body.lines 过滤后必须为空），
+  //     最终由 requireCorrectionAction 根据明细行数判定走 void 还是 correct
   function requireDocEditOrCorrect(req, res, next) {
     if (!checkLogin(req, res)) return;
     const doc = db.prepare(`SELECT txn_type, corrects_doc_no FROM ${docTable} WHERE doc_no=?`)
@@ -70,8 +72,19 @@ function createDocPermissions({ docTable, lineTable, defaultTxnType, moduleOfTxn
     if (!doc) return next();
     const mod = moduleOfDoc(doc);
     const isCorrDraft = !!String(doc.corrects_doc_no || '').trim();
+
+    // void-only 用户的更正草稿：只允许空行（删空全部明细）
+    if (isCorrDraft && !hasGrant(req.grants, mod, 'manage')
+        && !hasGrant(req.grants, mod, 'correct')
+        && hasGrant(req.grants, mod, 'void')) {
+      const bodyLines = Array.isArray(req.body && req.body.lines) ? req.body.lines : [];
+      const nonEmpty = bodyLines.filter(l => l && l.code);
+      if (nonEmpty.length > 0) return permDenied(res, 'VOID_CORRECT_ONLY_EMPTY');
+      return next();
+    }
+
     const ok = hasGrant(req.grants, mod, 'manage')
-      || (isCorrDraft && (hasGrant(req.grants, mod, 'correct') || hasGrant(req.grants, mod, 'void')));
+      || (isCorrDraft && hasGrant(req.grants, mod, 'correct'));
     if (!ok) return permDenied(res);
     next();
   }

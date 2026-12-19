@@ -39,8 +39,8 @@ const app = express();
 // ==================== 基础安全响应头 ====================
 // 本系统是同源 SPA，脚本/样式/图表全部来自本站，因此 CSP 可以收得比较紧。
 // 不引入 helmet：只有这几条头，自己写更可控，也少一个依赖。
-// 注意：前端大量使用内联 onclick 与打印页内联 <style>，所以必须保留 'unsafe-inline'；
-// 真正防 XSS 靠的是转义（见 users.js 的字符白名单与各处 docEsc），CSP 是第二道防线。
+// 前端已迁移到 data-act 事件委托，残留内联 onchange 仅一处；
+// 'unsafe-inline' 保留为兜底，打印页 <style> 内联属合法例外。
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');

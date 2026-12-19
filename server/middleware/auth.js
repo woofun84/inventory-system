@@ -26,7 +26,7 @@ function requireAuth(req, res, next) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) return res.status(401).json({ error: '未登录或登录已过期' });
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
+    const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
     const u = db.prepare('SELECT id,username,name,role,status,must_change_pwd FROM users WHERE id=?').get(payload.id);
     if (!u) return res.status(401).json({ error: '用户不存在' });
     if (u.status !== 'active') return res.status(403).json({ error: '账号已被停用' });
@@ -46,7 +46,11 @@ function requireAuth(req, res, next) {
     // 首次登录强制改密必须由服务端拦截：只放行读取自身信息、改密与登出，
     // 否则直接调接口即可绕过前端弹窗使用全部管理能力
     if (u.must_change_pwd) {
-      const p = String(req.originalUrl || req.url || '').split('?')[0];
+      // 路径规范化：去查询串 → 解码 → 统一小写 → 去尾斜杠，避免大小写/编码/尾斜杠绕过
+      const rawP = String(req.originalUrl || req.url || '').split('?')[0];
+      let p;
+      try { p = decodeURIComponent(rawP); } catch (_) { p = rawP; }
+      p = p.toLowerCase().replace(/\/+$/, '');
       const allowed = p === '/api/auth/me' || p === '/api/auth/session'
         || p === '/api/auth/logout' || p === '/api/auth/change-password';
       if (!allowed) {

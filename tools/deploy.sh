@@ -26,7 +26,8 @@ set -euo pipefail
 HOST=${DEPLOY_HOST:-woo@192.168.100.10}
 APP_DIR=${DEPLOY_DIR:-/home/woo/inventory-system}
 HEALTH_URL=${DEPLOY_HEALTH:-https://192.168.100.10}
-MANIFEST=/home/woo/.deploy-manifest        # 放在代码目录外，避免被清理逻辑误删
+DEPLOY_HOME=${DEPLOY_HOME:-$(dirname "$APP_DIR")}
+MANIFEST=${DEPLOY_HOME}/.deploy-manifest        # 放在代码目录外，避免被清理逻辑误删
 DRY_RUN=${DRY_RUN:-0}
 NO_RESTART=${NO_RESTART:-0}
 
@@ -43,7 +44,10 @@ printf '#!/bin/sh\nprintf "%%s\\n" %s\n' "$(printf '%q' "$DEPLOY_PASS")" > "$ASK
 chmod +x "$ASKPASS"
 trap 'command rm -f "$ASKPASS" "${PKG:-}" "${DISTPKG:-}" 2>/dev/null || true' EXIT
 export SSH_ASKPASS="$ASKPASS" SSH_ASKPASS_REQUIRE=force DISPLAY="${DISPLAY:-:0}"
-SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
+# 专用 known_hosts：首次连接用 accept-new 接受新主机，之后密钥变更会拒绝（防中间人攻击）
+SSH_KNOWN_HOSTS="${DEPLOY_HOME}/.ssh-known_hosts"
+mkdir -p "$(dirname "$SSH_KNOWN_HOSTS")"
+SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$SSH_KNOWN_HOSTS")
 
 # ---------- 1. 前置检查 ----------
 cd "$(git rev-parse --show-toplevel)"
@@ -59,7 +63,7 @@ echo "▶ 部署 $REV"
 # 源码目录（public/js、public/css）不再上传 —— 服务器磁盘上不留明文源码，
 # 且上面「先删后解压」会把上一轮部署过的源文件一并清掉。回滚源码模式时删掉标记再部署即可。
 BUILD_MODE=0
-if [ "$(ssh "${SSH_OPTS[@]}" "$HOST" 'test -f /home/woo/.use-build && echo 1 || echo 0')" = "1" ]; then
+if [ "$(ssh "${SSH_OPTS[@]}" "$HOST" "test -f \"${DEPLOY_HOME}/.use-build\" && echo 1 || echo 0")" = "1" ]; then
   BUILD_MODE=1
 fi
 PKG=$(mktemp -t deploy-XXXXXX.tar.gz)

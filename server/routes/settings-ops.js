@@ -481,12 +481,15 @@ router.post('/api/settings/backup/restore', requireAdmin, receiveBackupFile,
       });
     } catch (e) {
       // 事务失败/图片切换失败都会回滚；备份结构一致但数据不合法（唯一约束）也走这里
+      console.error('[restore] failed:', e.stack || e.message);
       const isUnique = /UNIQUE constraint failed/i.test(String(e.message || ''));
       res.status(500).json({
-        error: '恢复失败，已回滚，当前数据未受影响：' + e.message
-          + (isUnique ? '（备份中存在违反唯一约束的记录，请先在来源库中合并重复数据）' : ''),
-        error_en: 'Restore failed and was rolled back; the current data is unchanged: ' + e.message
-          + (isUnique ? ' (the backup contains records that violate a unique constraint; merge the duplicates in the source database first)' : ''),
+        error: isUnique
+          ? '恢复失败，已回滚，当前数据未受影响（备份中存在违反唯一约束的记录，请先在来源库中合并重复数据）'
+          : '恢复失败，已回滚，当前数据未受影响',
+        error_en: isUnique
+          ? 'Restore failed and was rolled back; the current data is unchanged (the backup contains records that violate a unique constraint; merge duplicates in the source database first)'
+          : 'Restore failed and was rolled back; the current data is unchanged',
         code: 'RESTORE_FAILED',
       });
     } finally {

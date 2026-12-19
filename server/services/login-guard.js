@@ -100,6 +100,7 @@ function lockState(username) {
 
 /**
  * 记一次密码错误。调用方必须已确认「当前未锁定」——锁定期内不调用本函数。
+ * 计数自增、阈值判断、阶梯锁定放在同一事务里，并发写入时 SQLite 串行化避免档位错乱。
  * @returns {{failed:number, locked:boolean, retryAfter:number, attemptsLeft:number}}
  */
 function registerFailure(username) {
@@ -107,9 +108,11 @@ function registerFailure(username) {
   if (!p.enabled) return { failed: 0, locked: false, retryAfter: 0, attemptsLeft: 0 };
   const key = normUser(username);
 
-  // 自增 + 自然衰减放在同一条语句里：距上次失败超过 resetHours 就从 1 重新数，
-  // 避免「上个月错三次，今天手滑一次直接锁一小时」。
-  const failed = db.transaction(() => {
+  // 整个流程放在一个事务内：自增计数 → 判断阈值 → 设置锁定时间
+  // 并发错误登录时 SQLite 写锁串行化，避免两个请求读到同一 failed 值后各自设锁
+  return db.transaction(() => {
+    // 自增 + 自然衰减放在同一条语句里：距上次失败超过 resetHours 就从 1 重新数，
+    // 避免「上个月错三次，今天手滑一次直接锁一小时」。
     const info = db.prepare(`UPDATE login_attempts
         SET failed = CASE
               WHEN last_failed <> '' AND julianday('now') - julianday(last_failed) >= ?
@@ -122,17 +125,18 @@ function registerFailure(username) {
       db.prepare(`INSERT INTO login_attempts (username, failed, last_failed)
         VALUES (?, 1, datetime('now'))`).run(key);
     }
-    return db.prepare('SELECT failed FROM login_attempts WHERE username=?').get(key).failed;
-  })();
+    const row = db.prepare('SELECT failed FROM login_attempts WHERE username=?').get(key);
+    const failed = row.failed;
 
-  if (failed < p.threshold) {
-    return { failed, locked: false, retryAfter: 0, attemptsLeft: p.threshold - failed };
-  }
-  const step = Math.min(failed - p.threshold, p.ladder.length - 1);
-  const seconds = p.ladder[step];
-  db.prepare(`UPDATE login_attempts SET locked_until = datetime('now', ?) WHERE username=?`)
-    .run(`+${seconds} seconds`, key);
-  return { failed, locked: true, retryAfter: seconds, attemptsLeft: 0 };
+    if (failed < p.threshold) {
+      return { failed, locked: false, retryAfter: 0, attemptsLeft: p.threshold - failed };
+    }
+    const step = Math.min(failed - p.threshold, p.ladder.length - 1);
+    const seconds = p.ladder[step];
+    db.prepare(`UPDATE login_attempts SET locked_until = datetime('now', ?) WHERE username=?`)
+      .run(`+${seconds} seconds`, key);
+    return { failed, locked: true, retryAfter: seconds, attemptsLeft: 0 };
+  })();
 }
 
 /** 登录成功 / 管理员解锁：计数清零 */
@@ -188,9 +192,27 @@ function noteIpFailure(ip) {
   const hit = ipHits.get(ip);
   if (!hit || now - hit.t > windowMs) ipHits.set(ip, { t: now, n: 1 });
   else hit.n++;
-  // 防止 Map 无界增长：超过阈值时清掉过期项
-  if (ipHits.size > 5000) sweepIpHits(windowMs);
+  // 防止 Map 无界增长：超过阈值时清掉过期项 + 压缩到合理规模
+  if (ipHits.size > 5000) {
+    sweepIpHits(windowMs);
+    // 清完过期项后如果还大，只保留最近 2000 条（按时间降序删最旧的）
+    if (ipHits.size > 2000) {
+      const sorted = [...ipHits.entries()].sort((a, b) => b[1].t - a[1].t);
+      ipHits.clear();
+      sorted.slice(0, 2000).forEach(([k, v]) => ipHits.set(k, v));
+    }
+  }
 }
+
+// 定时清理：每 60 秒扫一次过期 IP 记录，避免无活跃流量时 Map 长期滞留无效条目
+const IP_SWEEP_INTERVAL_MS = 60_000;
+const _ipSweepTimer = setInterval(() => {
+  try {
+    const p = getPolicy();
+    sweepIpHits(p.ipWindowMin * 60000);
+  } catch (e) { /* 清理失败不影响主流程 */ }
+}, IP_SWEEP_INTERVAL_MS);
+_ipSweepTimer.unref(); // 不阻止进程退出
 
 module.exports = {
   getPolicy, setPolicy, normUser,

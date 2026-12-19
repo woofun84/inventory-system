@@ -39,7 +39,9 @@ function findPriceWrite(value, path, depth) {
     const p = path ? `${path}.${k}` : k;
     if (PRICE_WRITE_KEYS.has(k)) {
       const n = Number(v);
-      if (v !== '' && v !== null && Number.isFinite(n) && Math.abs(n) > 0) return p;
+      // 只要字段存在且是有限数（含 0），都视为"试图写价格"；
+      // 0 不能作为"未填"——编辑/更正接口里用户提交 0 等于把已有单价清零，同样要拦截
+      if (v !== '' && v !== null && Number.isFinite(n)) return p;
     }
     const hit = findPriceWrite(v, p, depth + 1);
     if (hit) return hit;
