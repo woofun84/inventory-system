@@ -73,7 +73,18 @@ router.get('/api/users', requirePerm('users', 'view'), requireAdmin, (req, res) 
   // 登录锁定剩余秒数（0 = 未锁定）：列表直接显示「锁定至 HH:mm」，避免再点开详情
   // 计数键统一小写（Admin 与 admin 是同一份计数），取用时同步规范化
   const locks = loginGuard.lockRemainMap();
-  res.json(rows.map(u => ({ ...userOut(u), lock_remain: locks.get(loginGuard.normUser(u.username)) || 0 })));
+  // 多租户：给每个用户挂上所属项目（按用户名映射中央库用户 id）
+  const controlDb = require('../control-db');
+  const userProjectsMap = {};
+  for (const u of rows) {
+    const cu = controlDb.prepare('SELECT id FROM control_users WHERE username=? COLLATE NOCASE').get(u.username);
+    userProjectsMap[u.id] = cu ? controlUsers.getUserProjects(cu.id) : [];
+  }
+  res.json(rows.map(u => ({
+    ...userOut(u),
+    lock_remain: locks.get(loginGuard.normUser(u.username)) || 0,
+    projects: userProjectsMap[u.id] || [],
+  })));
 });
 
 // 解除登录锁定：清空失败计数与 locked_until，不动密码与会话
