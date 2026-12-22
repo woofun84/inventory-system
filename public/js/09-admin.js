@@ -27,6 +27,7 @@ Object.assign(App, {
     const pageData = this.paginate(sorted, st.page, st.pageSize);
     const headers = [
       ['username', this.t('user_username')], ['name', this.t('user_name')], ['role', this.t('user_role')],
+      ['projects', this.t('user_projects')],
       ['status', this.t('user_status'), 'center'], ['lock_remain', this.t('user_login_state'), 'center'],
       ['last_login', this.t('user_last_login')], ['created_at', this.t('ledger_date')]
     ];
@@ -43,9 +44,13 @@ Object.assign(App, {
       const lockCell = u.lock_remain > 0
         ? this.badgeHtml('badge-warning', this.t('user_locked_until').replace('{time}', this.lockUntilText(u.lock_remain)))
         : `<span class="u-muted">${this.t('user_normal')}</span>`;
+      // 所属项目：显示项目名称徽章，无项目时提示（无法登录任何项目）
+      const projCell = (u.projects && u.projects.length)
+        ? u.projects.map(p => this.badgeHtml('badge-info', this.docEsc(p.project_name))).join(' ')
+        : `<span class="u-muted">${this.t('user_no_project')}</span>`;
       const unlock = (u.lock_remain > 0 && this.can('users', 'edit'))
         ? `<span class="action-link" data-act="unlockUser" data-id="${u.id}">${this.t('user_unlock')}</span>` : '';
-      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td>${this.roleLabel(u.role)}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', 'editUser', 'id', u.id, 'deleteUser', 'id', u.id)}</td></tr>`;
+      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td>${this.roleLabel(u.role)}</td><td>${projCell}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', 'editUser', 'id', u.id, 'deleteUser', 'id', u.id)}</td></tr>`;
     }).join(''); }
     document.getElementById('users-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('users-pager').innerHTML = this.renderPager(tid, sorted.length);
@@ -200,6 +205,84 @@ Object.assign(App, {
     this.confirmDialog(this.t('cf_delete_user'), this.t('cf_delete_user_msg'), async () => {
       try { await this.api('/api/users/' + id, 'DELETE'); this.toast(this.t('deleted')); this.renderUsers(); }
       catch (e) { this.toast(e.message, 'error'); }
+    });
+  },
+
+  // ========== 项目管理（多租户，仅平台管理员可见） ==========
+  async renderProjects() {
+    const addBtn = `<button type="button" class="btn btn-primary" data-act="editProject">+ ${this.t('proj_add')}</button>`;
+    const toolbar = this.renderTableToolbar('proj_filter', 'App.onProjectsFilter()', addBtn);
+    this.setMain(this.pageWrap(this.icon('settings', 'icon--title') + ' ' + this.t('proj_title'), this.t('proj_desc'), '', `<div id="projects-content" class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="projects-scroll"></div></div>`));
+    try {
+      this._projectsData = await this.api('/api/projects');
+      this.renderProjectsTable();
+    } catch (e) { document.getElementById('projects-scroll').innerHTML = this.emptyState(this.docEsc(e.message)); }
+  },
+
+  renderProjectsTable() {
+    const data = this._projectsData || [];
+    const kw = (document.getElementById('proj_filter') || {}).value || '';
+    let filtered = data;
+    if (kw.trim()) filtered = this.filterByKeywords(data, kw, ['project_code','project_name']);
+    const headers = [
+      ['project_code', this.t('proj_code')], ['project_name', this.t('proj_name')],
+      ['status', this.t('user_status'), 'center'], ['created_at', this.t('ledger_date')]
+    ];
+    const thHtml = headers.map(h => this.sortTh(h[1], h[0], 'projects', h[2])).join('') + `<th class="text-center"></th>`;
+    let tbody;
+    if (filtered.length === 0) {
+      tbody = this.emptyRow(headers.length + 1, null, { actionLabel: this.t('proj_add'), action: 'App.editProject()' });
+    } else {
+      tbody = filtered.map(p => {
+        const stBadge = this.badgeHtml(p.status === 'active' ? 'badge-success' : (p.status === 'archived' ? 'badge-muted' : 'badge-warning'), this.t(p.status === 'active' ? 'status_active' : (p.status === 'archived' ? 'proj_archived' : 'status_disabled')));
+        const toggle = p.status === 'archived' ? '' : `<span class="action-link" data-act="toggleProject" data-id="${p.id}">${this.t(p.status === 'active' ? 'proj_disable' : 'proj_enable')}</span>`;
+        return `<tr><td class="cell-code">${this.docEsc(p.project_code)}</td><td>${this.docEsc(p.project_name)}</td><td class="text-center">${stBadge}</td><td>${this.fmtDateTime(p.created_at)}</td><td class="text-center">${toggle}</td></tr>`;
+      }).join('');
+    }
+    document.getElementById('projects-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
+  },
+
+  onProjectsFilter() { this.renderProjectsTable(); },
+
+  async toggleProject(idOrEl) {
+    const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
+    const p = (this._projectsData || []).find(d => d.id === id);
+    if (!p) return;
+    const next = p.status === 'active' ? 'disabled' : 'active';
+    this.confirmDialog(this.t('proj_toggle_title'), this.t(next === 'disabled' ? 'proj_disable_msg' : 'proj_enable_msg').replace('{name}', this.docEsc(p.project_name)), async () => {
+      try {
+        await this.api('/api/projects/' + id + '/status', 'POST', { status: next });
+        this.toast(this.t('updated'));
+        this.renderProjects();
+      } catch (e) { this.toast(e.message, 'error'); }
+    });
+  },
+
+  editProject(idOrEl) {
+    const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
+    const p = id ? (this._projectsData || []).find(d => d.id === id) : null;
+    // 项目编码创建后不可改（库路径由编码决定），只允许改名称
+    const codeField = p
+      ? `<div class="form-group"><label>${this.t('proj_code')}</label><input value="${this.docEsc(p.project_code)}" readonly><div class="u-fs-11 u-muted">${this.t('proj_code_locked')}</div></div>`
+      : `<div class="form-group"><label>${this.t('proj_code')} *</label><input id="pj_code" placeholder="如 shop-01" autocapitalize="none" autocorrect="off" spellcheck="false"><div class="u-fs-11 u-muted">${this.t('proj_code_hint')}</div><div class="form-error" id="pj_code_error"></div></div>`;
+    this.showModal(`<h3>${id ? this.t('proj_edit') : this.t('proj_add')}</h3>`, `<div class="form-grid form-grid--mid">
+      ${codeField}
+      <div class="form-group"><label>${this.t('proj_name')} *</label><input id="pj_name" value="${this.docEsc((p && p.project_name) || '')}"><div class="form-error" id="pj_name_error"></div></div>
+    </div>`, this.t('save'), async () => {
+      const name = document.getElementById('pj_name').value.trim();
+      if (!name) { this.setFieldError('pj_name', this.t('field_required')); return; }
+      if (id) {
+        try { await this.api('/api/projects/' + id, 'PUT', { project_name: name }); this.toast(this.t('updated')); this.closeModal(); this.renderProjects(); }
+        catch (e) { this.toast(e.message, 'error'); }
+      } else {
+        const code = (document.getElementById('pj_code').value || '').trim().toLowerCase();
+        if (!code) { this.setFieldError('pj_code', this.t('field_required')); return; }
+        if (!/^[a-z0-9][a-z0-9-]{1,31}$/.test(code)) { this.setFieldError('pj_code', this.t('proj_code_invalid')); return; }
+        try {
+          await this.api('/api/projects', 'POST', { project_code: code, project_name: name });
+          this.toast(this.t('added')); this.closeModal(); this.renderProjects();
+        } catch (e) { this.toast(e.message, 'error'); }
+      }
     });
   },
 

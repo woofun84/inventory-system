@@ -66,6 +66,18 @@ router.post('/api/projects', requirePlatformAdmin, (req, res) => {
   res.json({ id: info.lastInsertRowid, project_code: projectCode, project_name: projectName, db_path: dbPath });
 });
 
+// 修改项目名称（编码/库路径不可改，避免破坏已建的独立数据库文件）
+router.put('/api/projects/:id', requirePlatformAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const projectName = String((req.body || {}).project_name || '').trim();
+  if (!projectName || projectName.length > 64) {
+    return res.status(400).json({ error: '项目名称必填，长度不超过 64' });
+  }
+  const info = controlDb.prepare("UPDATE projects SET project_name=? WHERE id=? AND deleted_at=''").run(projectName, id);
+  if (!info.changes) return res.status(404).json({ error: '项目不存在' });
+  res.json({ ok: true, id, project_name: projectName });
+});
+
 // 停用 / 启用项目：停用后登录与业务接口拒绝访问（阶段四起生效），数据库文件保留
 router.post('/api/projects/:id/status', requirePlatformAdmin, (req, res) => {
   const id = Number(req.params.id);

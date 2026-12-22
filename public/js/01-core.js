@@ -22,7 +22,7 @@ const App = {
 
   // 合法页面键：无法识别的 hash（含已下线旧地址）统一落到查询中心默认板块
   pageKeys: ['dashboard', 'materials', 'inbound', 'outbound', 'returns', 'query',
-    'stocktake', 'purchase', 'suppliers', 'settings', 'users', 'audit'],
+    'stocktake', 'purchase', 'suppliers', 'settings', 'users', 'audit', 'projects'],
 
   // 取文案；可传 vars 做 {name} 占位符插值，如 t('st_line_count', {n: 5})
   t(key, vars) {
@@ -1107,6 +1107,7 @@ const App = {
       purchase: () => this.renderPurchase(), suppliers: () => this.renderSuppliers(),
       settings: () => this.renderSettings(),
       users: () => this.renderUsers(), audit: () => this.renderAuditLogs(),
+      projects: () => this.renderProjects(),
     };
     return (pages[this.currentPage] || pages.dashboard).call(this);
   },
@@ -1225,6 +1226,7 @@ const App = {
       ]},
       { section: this.t('nav_sec_system'), items: [
         { key: 'users', icon: 'user', label: this.t('nav_users') },
+        { key: 'projects', icon: 'settings', label: this.t('nav_projects'), adminOnly: true },
         { key: 'settings', icon: 'settings', label: this.t('nav_settings') },
         { key: 'audit', icon: 'audit', label: this.t('nav_audit') },
       ]}
@@ -1235,8 +1237,9 @@ const App = {
     const nav = this.navDefs();
     let html = `<div class="sidebar"><div class="sidebar-header"><div class="sidebar-brand"><span class="sidebar-brand-logo">${this.icon('brand', 'icon--logo')}</span><span class="sidebar-brand-text"><span class="sidebar-brand-name">${this.t('appName')}</span><span class="sidebar-brand-sub">${this.t('nav_header_sub')}</span></span></div></div><div class="sidebar-nav">`;
     nav.forEach(s => {
-      // 按权限过滤
-      const visibleItems = s.items.filter(item => this.can(item.key, 'view'));
+      // 按权限过滤：adminOnly 项用平台管理员标记，其余用业务授权表
+      const visibleItems = s.items.filter(item =>
+        item.adminOnly ? (this.user && this.user.is_platform_admin) : this.can(item.key, 'view'));
       if (visibleItems.length === 0) return;
       html += `<div class="nav-section-label">${s.section}</div>`;
       visibleItems.forEach(item => {

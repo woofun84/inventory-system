@@ -106,6 +106,7 @@ function requireAuth(req, res, next) {
     // 平台管理员标记（中央库）
     const cu = controlDb.prepare('SELECT is_platform_admin FROM control_users WHERE username=? COLLATE NOCASE').get(u.username);
     req.isPlatformAdmin = !!(cu && cu.is_platform_admin);
+    u.is_platform_admin = req.isPlatformAdmin; // 供 publicUser 下发前端
 
     // 业务路由：用项目上下文包裹 next()，让业务 SQL 落到对应项目库
     if (pid) return runWithProject(pid, next);
@@ -130,6 +131,7 @@ function publicUser(u, grants) {
   return {
     id: u.id, username: u.username, name: u.name, role: u.role, status: u.status,
     must_change_pwd: !!u.must_change_pwd, last_login: u.last_login || '',
+    is_platform_admin: !!u.is_platform_admin,
     grants: grants || grantsForUser(u),
   };
 }
