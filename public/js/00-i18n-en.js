@@ -264,6 +264,7 @@ I18N.en = {
     kicked_msg: 'This account has signed in on another device. The current session is no longer valid.',
     user_title: 'User Management', user_desc: 'Manage system users and role permissions', user_add: 'Add User', user_edit: 'Edit User',
     user_username: 'Username', user_name: 'Name', user_role: 'Role', user_status: 'Status', user_last_login: 'Last Login',
+    user_projects: 'Projects',
     user_login_state: 'Sign-in', user_normal: 'Normal', user_locked_until: 'Locked until {time}', user_unlock: 'Unlock', user_unlocked: 'Sign-in lock cleared',
     user_password: 'Password', user_password_hint: 'Required for new users; leave blank to keep unchanged when editing', user_self_demote_blocked: 'Cannot demote or disable the account you are currently using', user_self_delete_blocked: 'Cannot delete the account you are currently using', role_admin: 'Admin', role_manager: 'Manager', role_operator: 'Operator', role_viewer: 'Viewer', role_system: 'System',
     perm_title: 'Module Permissions', perm_hint: 'Takes effect immediately; the user sees changes after refresh. Changing the role resets permissions to its defaults.', perm_admin_hint: 'Admin always has all permissions and cannot be modified.',

@@ -267,6 +267,7 @@ const I18N = {
     kicked_msg: '该账号已在其它终端登录，当前登录已失效',
     user_title: '用户管理', user_desc: '管理系统用户与角色权限', user_add: '新增用户', user_edit: '编辑用户',
     user_username: '用户名', user_name: '姓名', user_role: '角色', user_status: '状态', user_last_login: '最近登录',
+    user_projects: '所属项目',
     user_login_state: '登录状态', user_normal: '正常', user_locked_until: '锁定至 {time}', user_unlock: '解锁', user_unlocked: '已解除登录锁定',
     user_password: '密码', user_password_hint: '新增时必填，编辑时留空表示不修改', user_self_demote_blocked: '不能降级或停用当前登录的账号', user_self_delete_blocked: '不能删除当前登录的账号', role_admin: '管理员', role_manager: '主管', role_operator: '操作员', role_viewer: '只读', role_system: '系统',
     perm_title: '模块权限', perm_hint: '保存后立即生效，用户刷新后同步；角色变更会重置为其默认权限。', perm_admin_hint: '管理员固定拥有全部权限，不可修改。',

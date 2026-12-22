@@ -66,11 +66,30 @@ Object.assign(App, {
     const grants = u.grants || catalog.roles[u.role] || {};
     const roleOpts = ['admin','manager','operator','viewer'].map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${this.roleLabel(r)}</option>`).join('');
     const statusOpts = [['active', this.t('status_active')], ['disabled', this.t('status_disabled')]].map(s => `<option value="${s[0]}" ${s[0] === u.status ? 'selected' : ''}>${s[1]}</option>`).join('');
+    // 加载项目列表（平台管理员分配项目用）
+    let projectCheckboxes = '';
+    let userProjects = [];
+    if (id) {
+      try {
+        const [projects, assigned] = await Promise.all([
+          this.api('/api/projects'),
+          this.api('/api/users/' + id + '/projects').catch(() => ({ projects: [] }))
+        ]);
+        userProjects = (assigned.projects || []).map(p => p.id);
+        projectCheckboxes = projects.map(p => `
+          <label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" name="u_project" value="${p.id}" ${userProjects.includes(p.id) ? 'checked' : ''}>
+            ${this.docEsc(p.project_name)}
+          </label>`).join('');
+      } catch (e) { /* 非平台管理员无权限，忽略 */ }
+    }
+    const projectField = projectCheckboxes ? `<div class="form-group u-full"><label>${this.t('user_projects')}</label><div>${projectCheckboxes}</div></div>` : '';
     this.showModal(`<h3>${id ? this.t('user_edit') : this.t('user_add')}</h3>`, `<div class="form-grid form-grid--mid">
       <div class="form-group"><label>${this.t('user_username')} *</label><input id="u_username" value="${this.docEsc(u.username)}" ${id ? 'readonly' : ''} autocapitalize="none" autocorrect="off" spellcheck="false"><div class="form-error" id="u_username_error"></div></div>
       <div class="form-group"><label>${this.t('user_name')}</label><input id="u_name" value="${this.docEsc(u.name || '')}"></div>
       <div class="form-group"><label>${this.t('user_role')} *</label><select id="u_role">${roleOpts}</select></div>
       <div class="form-group"><label>${this.t('user_status')}</label><select id="u_status">${statusOpts}</select></div>
+      ${projectField}
       <div class="form-group u-full"><label>${this.t('user_password')} ${id ? `<span class="u-muted-xxs">(${this.t('user_password_hint')})</span>` : '*'}</label><input id="u_password" type="password" ${id ? 'placeholder="' + this.t('user_password_hint') + '"' : ''}><div class="form-error" id="u_password_error"></div></div>
       ${this.renderPermMatrix(catalog, grants, u.role === 'admin')}
     </div>`, this.t('save'), async () => {
@@ -100,6 +119,13 @@ Object.assign(App, {
       }
       try {
         await this.api('/api/users' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', body);
+        // 分配项目（平台管理员功能，新用户创建后再分配）
+        if (id && projectCheckboxes) {
+          const checked = Array.from(document.querySelectorAll('input[name="u_project"]:checked')).map(c => Number(c.value));
+          if (checked.length) {
+            await this.api('/api/users/' + id + '/projects', 'PUT', { project_ids: checked, default_project_id: checked[0] });
+          }
+        }
         this.closeModal();
         this.toast(id ? this.t('updated') : this.t('added'));
         this.renderUsers();
