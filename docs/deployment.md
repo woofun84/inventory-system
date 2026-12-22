@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-18
+### 2026-12-23
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `8ef5dd1` + `44bce08` | 文档整理 + 登录页布局调整。README 重写为项目总入口，6 份 docs/ 文档统一添加读者导言，删除过时审查报告与历史技术笔记；登录页表单栏宽度从 minmax(420px,520px) 调为 minmax(440px,500px)，卡片收窄至 360px，分栏/单栏断点从 900px 调到 960px，标题改为"欢迎登录"，表单补全真正的 `<form>` 标签 | `npm run check` 全绿（语法 70、tokens 零违规、i18n 1599 成对、CSS 556 类零死类）；构建模式部署，删除 2 个过期文件、同步 78 个文件、上传 dist 产物，服务 active，index 200、/api/health 200 |
+| `02a54a4` + `faaa358` + `f619941` | 多租户（多项目独立数据库）改造。后端：control.db 中央管理库（projects/control_users/user_projects）、AsyncLocalStorage 请求级项目上下文 + db.js 代理按 project_id 换连接（业务路由零改动）、JWT 写入 project_id、平台管理员与业务权限分层、备份按项目隔离、项目停用/归档/恢复、迁移脚本将现有 inventory.db 转为默认 demo 项目；前端：登录页项目选择框、用户管理弹窗「所属项目」分配。gitignore 忽略 data/ 运行时目录 | `npm run check` 全绿；构建模式部署，同步 88 个文件、上传 dist 产物，服务 active，index 200、/api/health 200；服务器执行迁移脚本，3 个用户同步中央库并分配 demo 项目，/api/projects/public 返回 demo，生产登录链路打通 |
