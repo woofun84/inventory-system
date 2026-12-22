@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-23
+### 2026-12-23（第二轮：项目管理 UI）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `02a54a4` + `faaa358` + `f619941` | 多租户（多项目独立数据库）改造。后端：control.db 中央管理库（projects/control_users/user_projects）、AsyncLocalStorage 请求级项目上下文 + db.js 代理按 project_id 换连接（业务路由零改动）、JWT 写入 project_id、平台管理员与业务权限分层、备份按项目隔离、项目停用/归档/恢复、迁移脚本将现有 inventory.db 转为默认 demo 项目；前端：登录页项目选择框、用户管理弹窗「所属项目」分配。gitignore 忽略 data/ 运行时目录 | `npm run check` 全绿；构建模式部署，同步 88 个文件、上传 dist 产物，服务 active，index 200、/api/health 200；服务器执行迁移脚本，3 个用户同步中央库并分配 demo 项目，/api/projects/public 返回 demo，生产登录链路打通 |
+| `bb144e0` + `c3b8f78` | 项目管理页面 UI + 用户列表所属项目列。新增项目管理页（列表/新建/改名称/停用启用），导航仅对平台管理员显示；`/api/auth/me` 下发 `is_platform_admin`；新增 `PUT /api/projects/:id` 改名称；用户列表新增「所属项目」列显示项目徽章 | `npm run check` 全绿（i18n 1617 成对）；构建模式部署，同步 88 个文件、上传 dist 产物，服务 active，index 200、/api/health 200 |
