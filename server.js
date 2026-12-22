@@ -228,12 +228,16 @@ app.get('/api/health', (req, res) => {
 // 以下 /api 接口需要登录（login 单独放行）
 app.use('/api', (req, res, next) => {
   // login 与前端异常采样上报免鉴权（上报只收类型+消息，服务端限流，不碰业务数据）
-  if (req.path === '/auth/login' || req.path === '/client-errors') return next();
+  // /api/projects/public 免鉴权：登录页加载项目下拉列表用
+  if (req.path === '/auth/login' || req.path === '/client-errors' || req.path === '/projects/public') return next();
   return requireAuth(req, res, next);
 });
 
 // 认证路由（login 免鉴权；me / change-password 由上方统一鉴权注入 req.user）
 app.use(require('./server/routes/auth'));
+
+// 项目管理（中央库；多租户改造阶段一，仅新增，不影响现有业务）
+app.use(require('./server/routes/projects'));
 
 app.use(require('./server/routes/users'));
 app.use(require('./server/routes/dashboard'));

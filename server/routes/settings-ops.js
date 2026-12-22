@@ -38,6 +38,19 @@ const router = express.Router();
 
 // 备份目录默认在项目根目录 backups/（已加入 .gitignore）；BACKUP_DIR 可用于部署/测试时改路径
 const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, '..', '..', 'backups');
+const controlDb = require('../control-db');
+const { getCurrentProjectId } = require('../services/project-context');
+
+// 备份目录按项目隔离（阶段八）：backups/{project_code}/
+// 无项目上下文时（兼容模式）用默认目录，保证老业务不破坏。
+function backupDir() {
+  const pid = getCurrentProjectId();
+  if (pid) {
+    const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
+    if (row && row.project_code) return path.join(BACKUP_DIR, row.project_code);
+  }
+  return BACKUP_DIR;
+}
 
 // 只清业务数据要清空的表（保留物料/供应商/用户/参数/类别/单位/去向词库）
 // 库存流水/结存/重算日志属于业务数据，必须一起清，否则会残留「幽灵库存」
@@ -78,17 +91,18 @@ function stamp(withSeconds) {
 }
 
 function ensureBackupDir() {
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  fs.mkdirSync(backupDir(), { recursive: true });
 }
 
 // 危险操作前自动备份当前库（含物料图片），返回文件名（展示给用户）
 // 同一秒内可能连续触发两次（例如连续恢复），文件名按秒生成会撞车，这里顺延编号避免失败。
 function autoBackup(prefix) {
   ensureBackupDir();
+  const dir = backupDir();
   const base = `${prefix}-${stamp(true)}`;
   let name = `${base}.zip`;
-  for (let i = 1; fs.existsSync(path.join(BACKUP_DIR, name)); i++) name = `${base}-${i}.zip`;
-  backupPackage.createPackage(path.join(BACKUP_DIR, name));
+  for (let i = 1; fs.existsSync(path.join(dir, name)); i++) name = `${base}-${i}.zip`;
+  backupPackage.createPackage(path.join(dir, name));
   return name;
 }
 
@@ -541,7 +555,9 @@ router.put('/api/settings/backup/auto', requireAdmin, (req, res) => {
 
 router.post('/api/settings/backup/auto/run', requireAdmin, async (req, res) => {
   try {
-    const r = await autoBackupSvc.runNow();
+    // 备份目录按项目隔离（阶段八）：dest 由当前项目上下文算出
+    const dest = path.join(backupDir(), 'auto-backup-latest.zip');
+    const r = await autoBackupSvc.runNow(dest);
     recordOp(req, 'auto-backup', { key: 'audit_detail_auto_backup', params: { file: r.file } });
     res.json({ success: true, ...autoBackupSvc.status(), ranAt: r.at });
   } catch (e) {

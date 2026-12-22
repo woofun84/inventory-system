@@ -1,0 +1,170 @@
+/**
+ * 项目管理接口（中央管理库）
+ *
+ * 阶段一：项目的创建、列表、停用/启用。暂不做物理删除（见实施文档阶段九）。
+ * 安全约束：
+ *  - project_code 只允许小写字母/数字/中划线，服务端生成或严格白名单校验，杜绝路径穿越；
+ *  - db_path 由服务端按 PROJECTS_DIR 拼装，客户端不可提交；
+ *  - 仅平台管理员可写（is_platform_admin，以中央库身份为准，见阶段六）。
+ */
+const express = require('express');
+const path = require('path');
+const controlDb = require('../control-db');
+const { PROJECTS_DIR } = require('../config');
+const { createProjectDatabase } = require('../services/project-template');
+const controlUsers = require('../services/control-users');
+
+const router = express.Router();
+
+// 项目编码白名单：与目录名直接相关，必须严格
+const PROJECT_CODE_RE = /^[a-z0-9][a-z0-9-]{1,31}$/;
+
+// 公开项目列表（登录页选择用，免登录）：只返回启用项目的基本信息，不泄露路径/状态
+router.get('/api/projects/public', (req, res) => {
+  const rows = controlDb.prepare(`SELECT id, project_code, project_name
+    FROM projects WHERE status='active' AND deleted_at='' ORDER BY id`).all();
+  res.json(rows);
+});
+
+function requirePlatformAdmin(req, res, next) {
+  // 平台管理员严格以中央库 control_users.is_platform_admin 为准（阶段六）。
+  // 过渡期已结束：业务库 role=admin 不再自动视为平台管理员，避免跨项目越权。
+  // 业务库 admin 在 syncUser 时会被镜像为 is_platform_admin=1，所以老管理员不受影响。
+  const u = req.user || {};
+  if (req.isPlatformAdmin) return next();
+  const row = controlDb.prepare('SELECT is_platform_admin FROM control_users WHERE username=? COLLATE NOCASE').get(u.username);
+  if (row && row.is_platform_admin) { req.isPlatformAdmin = true; return next(); }
+  return res.status(403).json({ error: '仅平台管理员可以管理项目', code: 'PLATFORM_ADMIN_REQUIRED' });
+}
+
+// 项目列表（管理页）
+router.get('/api/projects', requirePlatformAdmin, (req, res) => {
+  const rows = controlDb.prepare(`SELECT id, project_code, project_name, db_path, status, created_at
+    FROM projects WHERE deleted_at='' ORDER BY id`).all();
+  res.json(rows);
+});
+
+// 创建项目
+router.post('/api/projects', requirePlatformAdmin, (req, res) => {
+  const projectCode = String((req.body || {}).project_code || '').trim().toLowerCase();
+  const projectName = String((req.body || {}).project_name || '').trim();
+  if (!PROJECT_CODE_RE.test(projectCode)) {
+    return res.status(400).json({ error: '项目编码只能包含小写字母、数字、中划线，长度 2-32' });
+  }
+  if (!projectName || projectName.length > 64) {
+    return res.status(400).json({ error: '项目名称必填，长度不超过 64' });
+  }
+  const dup = controlDb.prepare("SELECT id FROM projects WHERE project_code=? AND deleted_at=''").get(projectCode);
+  if (dup) return res.status(409).json({ error: '项目编码已存在', code: 'PROJECT_CODE_DUP' });
+
+  // db_path 由服务端拼装：data/projects/{code}/inventory.db
+  const dbPath = path.join(PROJECTS_DIR, projectCode, 'inventory.db');
+  // 以干净模板生成项目独立业务库（阶段二）
+  createProjectDatabase(projectCode, dbPath);
+  const info = controlDb.prepare(`INSERT INTO projects (project_code, project_name, db_path)
+    VALUES (?,?,?)`).run(projectCode, projectName, dbPath);
+  res.json({ id: info.lastInsertRowid, project_code: projectCode, project_name: projectName, db_path: dbPath });
+});
+
+// 停用 / 启用项目：停用后登录与业务接口拒绝访问（阶段四起生效），数据库文件保留
+router.post('/api/projects/:id/status', requirePlatformAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const status = String((req.body || {}).status || '').trim();
+  if (!['active', 'disabled'].includes(status)) {
+    return res.status(400).json({ error: '状态只能是 active 或 disabled' });
+  }
+  const info = controlDb.prepare("UPDATE projects SET status=? WHERE id=? AND deleted_at=''").run(status, id);
+  if (!info.changes) return res.status(404).json({ error: '项目不存在' });
+  res.json({ ok: true, id, status });
+});
+
+// 归档项目（阶段九）：停用 + 关闭连接 + 把项目库移到 data/archive/{code}/
+// 归档不物理删除，可恢复。第一版不做物理删除（文档建议）。
+router.post('/api/projects/:id/archive', requirePlatformAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const project = controlDb.prepare("SELECT id, project_code, db_path, status FROM projects WHERE id=? AND deleted_at=''").get(id);
+  if (!project) return res.status(404).json({ error: '项目不存在' });
+  if (project.status === 'archived') return res.status(400).json({ error: '项目已归档' });
+
+  // 1. 关闭该项目数据库连接（避免文件占用）
+  try {
+    const { closeProjectDb } = require('../services/project-db');
+    closeProjectDb(id);
+  } catch (e) { /* 连接可能未建立，忽略 */ }
+
+  // 2. 移动项目库到 data/archive/{code}/
+  const fs = require('fs');
+  const archiveDir = path.join(path.dirname(PROJECTS_DIR), 'archive', project.project_code);
+  fs.mkdirSync(archiveDir, { recursive: true });
+  const src = project.db_path;
+  const dest = path.join(archiveDir, 'inventory.db');
+  if (src && fs.existsSync(src)) {
+    try {
+      fs.renameSync(src, dest);
+    } catch (e) {
+      return res.status(500).json({ error: '归档失败：数据库文件移动失败 ' + e.message, code: 'ARCHIVE_MOVE_FAILED' });
+    }
+  }
+
+  // 3. 更新状态为 archived，记录归档路径
+  controlDb.prepare("UPDATE projects SET status='archived', db_path=? WHERE id=?").run(dest, id);
+  res.json({ ok: true, id, status: 'archived', archive_path: dest });
+});
+
+// 恢复归档项目：把库从 archive 移回 data/projects/{code}/，状态回 active
+router.post('/api/projects/:id/restore', requirePlatformAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const project = controlDb.prepare("SELECT id, project_code, db_path, status FROM projects WHERE id=? AND deleted_at=''").get(id);
+  if (!project) return res.status(404).json({ error: '项目不存在' });
+  if (project.status !== 'archived') return res.status(400).json({ error: '只有归档项目可以恢复' });
+
+  const fs = require('fs');
+  const targetDir = path.join(PROJECTS_DIR, project.project_code);
+  fs.mkdirSync(targetDir, { recursive: true });
+  const src = project.db_path;
+  const dest = path.join(targetDir, 'inventory.db');
+  if (src && fs.existsSync(src)) {
+    try {
+      fs.renameSync(src, dest);
+    } catch (e) {
+      return res.status(500).json({ error: '恢复失败：数据库文件移动失败 ' + e.message, code: 'RESTORE_MOVE_FAILED' });
+    }
+  }
+  controlDb.prepare("UPDATE projects SET status='active', db_path=? WHERE id=?").run(dest, id);
+  res.json({ ok: true, id, status: 'active', db_path: dest });
+});
+
+// ==================== 用户-项目关系（阶段五） ====================
+
+// 查某个中央用户被分配的项目
+router.get('/api/users/:id/projects', requirePlatformAdmin, (req, res) => {
+  const userId = Number(req.params.id);
+  const user = controlDb.prepare('SELECT id, username FROM control_users WHERE id=?').get(userId);
+  if (!user) return res.status(404).json({ error: '用户不存在' });
+  res.json({ user, projects: controlUsers.getUserProjects(userId) });
+});
+
+// 分配用户项目（覆盖式）
+router.put('/api/users/:id/projects', requirePlatformAdmin, (req, res) => {
+  const userId = Number(req.params.id);
+  const { project_ids, default_project_id } = req.body || {};
+  const user = controlDb.prepare('SELECT id, username FROM control_users WHERE id=?').get(userId);
+  if (!user) return res.status(404).json({ error: '用户不存在' });
+  if (!Array.isArray(project_ids)) return res.status(400).json({ error: 'project_ids 必须是数组' });
+  // 校验项目都存在
+  for (const pid of project_ids) {
+    const p = controlDb.prepare("SELECT id FROM projects WHERE id=? AND deleted_at=''").get(Number(pid));
+    if (!p) return res.status(400).json({ error: `项目 ${pid} 不存在` });
+  }
+  controlUsers.assignProjects(userId, project_ids, default_project_id || project_ids[0]);
+  res.json({ ok: true, user_id: userId, projects: controlUsers.getUserProjects(userId) });
+});
+
+// 列出全部中央用户（平台管理员分配项目用）
+router.get('/api/control-users', requirePlatformAdmin, (req, res) => {
+  const rows = controlDb.prepare(`SELECT id, username, name, role, is_platform_admin, status, last_login
+    FROM control_users ORDER BY id`).all();
+  res.json(rows);
+});
+
+module.exports = router;

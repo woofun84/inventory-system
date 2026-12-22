@@ -11,6 +11,7 @@ const { revokeAllSessions } = require('../services/session');
 const loginGuard = require('../services/login-guard');
 const audit = require('../services/audit');
 const { clientIp } = require('../utils/client-ip');
+const controlUsers = require('../services/control-users');
 
 const router = express.Router();
 
@@ -123,6 +124,9 @@ router.post('/api/users', requirePerm('users', 'create'), requireAdmin, async (r
     })();
     const u = db.prepare(`SELECT ${USER_COLS} FROM users WHERE id=?`).get(id);
     userAudit(req, 'create', { key: 'audit_detail_user_create', params: { target: u.username, role: u.role } }, u.username);
+    // 同步到中央库 control_users（多租户登录身份来源）
+    const fullUser = db.prepare('SELECT * FROM users WHERE id=?').get(id);
+    controlUsers.syncUser(fullUser);
     res.json(userOut(u));
   } catch (e) {
     console.error('[users] create failed:', e);

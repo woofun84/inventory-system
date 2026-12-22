@@ -6,6 +6,8 @@ const { JWT_SECRET, SESSION_IDLE_HOURS } = require('../config');
 const { canViewPrice, canEditPrice, hasGrant } = require('../permissions');
 const { grantsForUser } = require('../services/user-permissions');
 const { getSession, revokeSession } = require('../services/session');
+const controlDb = require('../control-db');
+const { runWithProject } = require('../services/project-context');
 const db = require('../db');
 
 // 会话失效的两种情形，前端据 code 区分提示方式
@@ -27,26 +29,62 @@ function requireAuth(req, res, next) {
   if (!token) return res.status(401).json({ error: '未登录或登录已过期' });
   try {
     const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
-    const u = db.prepare('SELECT id,username,name,role,status,must_change_pwd FROM users WHERE id=?').get(payload.id);
+
+    // 多租户：先解析 JWT 里的 project_id。
+    // 用户身份优先从中央库 control_users 取（多租户登录的唯一凭证来源，阶段五起）。
+    // 过渡期兼容：中央库查不到时回退默认业务库 users。
+    const pid = Number(payload.project_id) || null;
+
+    let u;
+    const cuRow = controlDb.prepare('SELECT * FROM control_users WHERE username=? COLLATE NOCASE').get(
+      (payload.username || '').trim()
+    );
+    if (cuRow) {
+      // 中央库用户：映射成鉴权中间件需要的 u 结构（角色/状态/改密标记全部以中央库为准）
+      u = {
+        id: cuRow.id,
+        username: cuRow.username,
+        name: cuRow.name || '',
+        role: cuRow.role || 'operator',
+        status: cuRow.status || 'active',
+        must_change_pwd: cuRow.must_change_pwd ? 1 : 0,
+      };
+      // 业务库 users 行（权限/会话用）：从默认库按用户名查；只取 id，不再覆盖 must_change_pwd
+      const bizU = db.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE').get(cuRow.username);
+      if (bizU) u.id = bizU.id; // JWT 里 id 仍是业务库 id（权限/会话用）
+    } else {
+      // 过渡期：中央库没有，查默认业务库
+      u = db.prepare('SELECT id,username,name,role,status,must_change_pwd FROM users WHERE id=?').get(payload.id);
+    }
     if (!u) return res.status(401).json({ error: '用户不存在' });
     if (u.status !== 'active') return res.status(403).json({ error: '账号已被停用' });
-    // 单终端登录：token 里的 sid 必须与库里该账号当前会话一致，否则就是被后登录的终端挤下线
+    // 单终端登录：会话在中央库 user_sessions，用业务库 users.id 查（过渡期 id 对齐）
     const session = getSession(u.id);
     if (!payload.sid || !session) return res.status(401).json(SESSION_REQUIRED);
     if (session.sid !== payload.sid) return res.status(401).json(SESSION_KICKED);
-    // 服务端空闲过期：心跳只在页面打开时刷新 last_seen，关掉浏览器后超过阈值即撤销会话。
-    // datetime('now') 存的是 UTC，末尾补 Z 后按同一时区比较，不额外增加一次 SQL 查询。
+    // 服务端空闲过期
     const lastSeenMs = Date.parse(String(session.last_seen || '').replace(' ', 'T') + 'Z');
     if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > SESSION_IDLE_HOURS * 3600 * 1000) {
       revokeSession(u.id, payload.sid);
       return res.status(401).json(SESSION_REQUIRED);
     }
+
     req.user = u;
     req.sessionSid = payload.sid;
-    // 首次登录强制改密必须由服务端拦截：只放行读取自身信息、改密与登出，
-    // 否则直接调接口即可绕过前端弹窗使用全部管理能力
+
+    // 项目上下文校验（不切 db，只记录项目信息）
+    if (pid) {
+      const project = controlDb.prepare(
+        "SELECT id, status FROM projects WHERE id=? AND deleted_at=''"
+      ).get(pid);
+      if (!project) return res.status(401).json({ error: '项目不存在，请重新登录', code: 'PROJECT_NOT_FOUND' });
+      if (project.status !== 'active') return res.status(403).json({ error: '项目已停用', code: 'PROJECT_DISABLED' });
+      req.projectId = project.id;
+      req.project = project;
+    }
+
+    // 首次登录强制改密拦截
     if (u.must_change_pwd) {
-      // 路径规范化：去查询串 → 解码 → 统一小写 → 去尾斜杠，避免大小写/编码/尾斜杠绕过
       const rawP = String(req.originalUrl || req.url || '').split('?')[0];
       let p;
       try { p = decodeURIComponent(rawP); } catch (_) { p = rawP; }
@@ -61,11 +99,16 @@ function requireAuth(req, res, next) {
         });
       }
     }
-    // 权限按用户解析（角色默认值 + 管理员调整），后续接口统一读 req.grants
+    // 权限按用户解析（默认库）
     req.grants = grantsForUser(u);
-    // 价格权限按用户授权解析一次：view=看价格，edit=写价格，后续接口统一复用，不再各自判断
     req.canViewPrice = canViewPrice(u, req.grants);
     req.canEditPrice = canEditPrice(u, req.grants);
+    // 平台管理员标记（中央库）
+    const cu = controlDb.prepare('SELECT is_platform_admin FROM control_users WHERE username=? COLLATE NOCASE').get(u.username);
+    req.isPlatformAdmin = !!(cu && cu.is_platform_admin);
+
+    // 业务路由：用项目上下文包裹 next()，让业务 SQL 落到对应项目库
+    if (pid) return runWithProject(pid, next);
     next();
   } catch (e) {
     return res.status(401).json({ error: '登录已过期，请重新登录' });

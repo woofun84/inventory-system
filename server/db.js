@@ -541,4 +541,41 @@ initSchema();
 // 对外统一导出「带定点换算」的数据库对象：
 // 库里存整数定点，路由/业务层继续使用普通数字（元 / 件），换算只发生在出入口。
 const { wrapDb } = require('./services/scaled-db');
-module.exports = wrapDb(db);
+
+// 多租户代理（阶段三）：
+//   - 有请求级项目上下文（AsyncLocalStorage）→ 返回该项目的独立业务库；
+//   - 没有项目上下文（兼容模式，现有业务未改造前）→ 用旧单例 DB_PATH 库。
+// 代理内部按上下文换连接，业务路由/服务的 SQL 写法零改动。
+// 严禁用全局变量保存当前项目（并发请求会串库），上下文必须走 AsyncLocalStorage。
+const { getCurrentProjectId } = require('./services/project-context');
+const projectDbService = require('./services/project-db');
+
+const defaultDb = wrapDb(db); // 兼容模式：旧单例
+
+function resolveCurrentDb() {
+  const pid = getCurrentProjectId();
+  if (pid) return projectDbService.getProjectDb(pid);
+  return defaultDb;
+}
+
+// 代理：把 prepare/exec/transaction 等调用转发到「当前应使用的库」。
+// 只代理路由实际用到的方法，不滥用 Proxy，保持调用语义可推断。
+module.exports = {
+  prepare(sql) { return resolveCurrentDb().prepare(sql); },
+  exec(sql) { return resolveCurrentDb().exec(sql); },
+  pragma(...args) { return resolveCurrentDb().pragma(...args); },
+  transaction(fn) {
+    // better-sqlite3 的 transaction 返回柯里化函数，且该函数自带
+    // .immediate() / .deferred() / .exclusive() 三种调用约定。
+    // 转发时必须保留这些方法，否则 tx.immediate() 会报 not a function。
+    const bound = (...callArgs) => resolveCurrentDb().transaction(fn)(...callArgs);
+    bound.immediate = (...callArgs) => resolveCurrentDb().transaction(fn).immediate(...callArgs);
+    bound.deferred = (...callArgs) => resolveCurrentDb().transaction(fn).deferred(...callArgs);
+    bound.exclusive = (...callArgs) => resolveCurrentDb().transaction(fn).exclusive(...callArgs);
+    return bound;
+  },
+  get name() { return resolveCurrentDb().name; },
+  get open() { return resolveCurrentDb().open; },
+  get inTransaction() { return resolveCurrentDb().inTransaction; },
+  close() { return defaultDb.close(); }, // 兼容：只关默认库，项目库由连接池统一管理
+};

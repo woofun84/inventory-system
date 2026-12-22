@@ -152,11 +152,12 @@ function isDue(s, now) {
 // 执行一次覆盖式备份，返回 { file, size, at }。
 // 打包放到 worker 线程，主线程只做文件改名/状态写入，避免大库备份时阻塞 HTTP 请求。
 // tmp 文件路径加进程 PID + 毫秒后缀，避免部署重启时旧进程 worker 与新进程 runNow 撞路径。
-async function runNow() {
-  await fs.promises.mkdir(BACKUP_DIR, { recursive: true });
-  const dest = targetFile();
+// dest 由调用方传入（路由按项目上下文算出目录，定时任务走默认目录），worker 线程无项目上下文。
+async function runNow(dest) {
+  const finalDest = dest || targetFile();
+  await fs.promises.mkdir(path.dirname(finalDest), { recursive: true });
   // 用 PID + 毫秒时间戳做唯一 tmp 名，防止多进程/多实例同时跑时路径冲突
-  const tmp = `${dest}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${finalDest}.${process.pid}.${Date.now()}.tmp`;
   await fs.promises.rm(tmp, { force: true });
   try {
     await new Promise((resolve, reject) => {
@@ -175,11 +176,11 @@ async function runNow() {
     try { stat = await fs.promises.stat(tmp); }
     catch (e) { throw new Error(`备份文件未生成（路径不可见）：${tmp}`); }
     if (!stat || stat.size === 0) throw new Error(`备份文件为空：${tmp}`);
-    await fs.promises.rename(tmp, dest);
-    const destStat = await fs.promises.stat(dest);
+    await fs.promises.rename(tmp, finalDest);
+    const destStat = await fs.promises.stat(finalDest);
     const at = Date.now();
     write({ last_run_at: at, last_error: '' });
-    return { file: FILE_NAME, size: destStat.size, at };
+    return { file: path.basename(finalDest), size: destStat.size, at };
   } catch (e) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {});
     write({ last_error: String(e.message || e) });

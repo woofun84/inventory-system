@@ -33,6 +33,16 @@ const DB_PATH = String(process.env.DB_PATH || '').trim()
   ? path.resolve(String(process.env.DB_PATH).trim())
   : path.join(__dirname, '..', 'inventory.db');
 
+// 中央管理库：存放项目列表、平台用户、用户-项目关系与会话（多租户改造，见 docs/project-multitenancy-implementation-plan.md）
+const CONTROL_DB_PATH = String(process.env.CONTROL_DB_PATH || '').trim()
+  ? path.resolve(String(process.env.CONTROL_DB_PATH).trim())
+  : path.join(__dirname, '..', 'data', 'control.db');
+
+// 项目业务库根目录：data/projects/{project_code}/inventory.db
+const PROJECTS_DIR = String(process.env.PROJECTS_DIR || '').trim()
+  ? path.resolve(String(process.env.PROJECTS_DIR).trim())
+  : path.join(__dirname, '..', 'data', 'projects');
+
 // 服务端会话空闲过期（小时）：last_seen 超过该时长即失效，防止关闭浏览器后旧 token 长期可用。
 // 限制在 1~720 小时，非法值回落 12 小时；前端 5 分钟空闲退出仍先于该阈值生效。
 const idleHours = Number(process.env.SESSION_IDLE_HOURS);
@@ -51,6 +61,8 @@ const LOGIN_LOCK_DEFAULTS = {
 
 module.exports = {
   DB_PATH,
+  CONTROL_DB_PATH,
+  PROJECTS_DIR,
   HOST: process.env.HOST || '0.0.0.0',
   PORT: Number(process.env.PORT) || 4000,
   JWT_SECRET,
