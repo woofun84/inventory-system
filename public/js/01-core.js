@@ -1081,9 +1081,11 @@ const App = {
     if (hash === 'query') { this.qPendingCode = code; this.qNav = true; }
     this.currentPage = hash;
     // 权限拦截：无 view 权限的页面不允许访问（含 dashboard 本身）
-    if (!this.can(hash, 'view')) {
+    // projects 是平台管理页，不在业务权限表内，以 is_platform_admin 为准
+    const allowed = hash === 'projects' ? !!this.user.is_platform_admin : this.can(hash, 'view');
+    if (!allowed) {
       // 回退到第一个有 view 权限的页面；都没有则保持当前页，不渲染无权内容
-      const fallback = this.pageKeys.find(k => this.can(k, 'view'));
+      const fallback = this.pageKeys.find(k => k === 'projects' ? this.user.is_platform_admin : this.can(k, 'view'));
       if (fallback && fallback !== hash) {
         this.currentPage = fallback;
         history.replaceState(null, '', '#' + fallback);
