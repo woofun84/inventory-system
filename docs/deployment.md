@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-23（第四轮：多租户身份模型统一）
+### 2026-12-24（第五轮：跨项目用户管理全局化）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `da10cab` | JWT 改用 control_user_id + project_id；会话表升级为 (user_id, project_id) 复合主键；requireAuth 与登录路由在项目上下文内查询业务用户；ensureBusinessUser 登录时同步中央库字段；新增 project-paths.js 统一项目路径；物料图片按项目隔离；grantsCache 按 (projectId, uid) 键 | `node tools/check-syntax.js` 78 文件 0 失败；`node tools/test-multitenancy.js` 32/32 通过；`node tools/smoke.js` 13/13 通过；构建模式部署，同步 92 个文件、上传 dist 产物（app.995e1a1ec6.js），服务 active，index 200、/api/health 200 |
+| `6925b66` | 全局用户列表改从 control.db.control_users 取身份并拼接 user_projects 项目归属，不再按当前项目业务库 users 列表展示；创建用户先写中央库再为已分配项目按 projectId 上下文初始化业务身份；分配项目后自动初始化业务身份；编辑拆分全局账号（中央库）与当前项目角色权限（项目库）；新增 control-users 服务 listAllControlUsers / ensureBusinessUserInProject；前端用户列表改用 control_id 定位、新增平台管理员列 | `node tools/check-syntax.js` 78 文件 0 失败；临时库副本 + 4123 端口实测：admin 在 demo 下可见 alice（project-a）、alice 登录 project-a 成功/登录 demo 被 NO_PROJECT_ACCESS 拒、业务身份落 project-a 库 demo 库无残留、停用与移除归属即时生效、重新分配自动建身份；构建模式部署，同步 93 个文件、上传 dist 产物（app.af8cf3723b.js），服务 active，index 200、/api/health 200 |
