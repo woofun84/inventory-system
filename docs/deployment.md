@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-24（第五轮：跨项目用户管理全局化）
+### 2026-12-24（第六轮：新建用户项目归属补丁）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `6925b66` | 全局用户列表改从 control.db.control_users 取身份并拼接 user_projects 项目归属，不再按当前项目业务库 users 列表展示；创建用户先写中央库再为已分配项目按 projectId 上下文初始化业务身份；分配项目后自动初始化业务身份；编辑拆分全局账号（中央库）与当前项目角色权限（项目库）；新增 control-users 服务 listAllControlUsers / ensureBusinessUserInProject；前端用户列表改用 control_id 定位、新增平台管理员列 | `node tools/check-syntax.js` 78 文件 0 失败；临时库副本 + 4123 端口实测：admin 在 demo 下可见 alice（project-a）、alice 登录 project-a 成功/登录 demo 被 NO_PROJECT_ACCESS 拒、业务身份落 project-a 库 demo 库无残留、停用与移除归属即时生效、重新分配自动建身份；构建模式部署，同步 93 个文件、上传 dist 产物（app.af8cf3723b.js），服务 active，index 200、/api/health 200 |
+| `a1f09a9` | 新建用户弹窗补上「所属项目」多选（此前项目列表加载被 if(id) 包住，新建时不渲染多选，导致 wf/www 等账号只有中央库身份、user_projects 无归属，登录被 NO_PROJECT_ACCESS 拒）；新建默认勾选当前所在项目；未勾选项目时前端拦截；i18n 新增 user_project_required | `node tools/check-syntax.js` 78 文件 0 失败；构建模式部署，同步 93 个文件、上传 dist 产物（app.b826046922.js），服务 active，index 200、/api/health 200 |
