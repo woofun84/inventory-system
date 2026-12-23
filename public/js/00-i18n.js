@@ -269,6 +269,7 @@ const I18N = {
     user_username: '用户名', user_name: '姓名', user_role: '角色', user_status: '状态', user_last_login: '最近登录',
     user_projects: '所属项目',
     user_no_project: '未分配项目',
+    user_project_required: '请至少为该用户分配一个所属项目',
     user_platform_admin: '平台管理员',
     user_role_scope_hint: '该角色与权限作用于当前项目「{project}」，不同项目可独立配置',
     nav_projects: '项目管理', current_project: '当前项目',

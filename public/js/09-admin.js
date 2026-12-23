@@ -83,8 +83,9 @@ Object.assign(App, {
     const roleOpts = ['admin','manager','operator','viewer'].map(r => `<option value="${r}" ${r === effRole ? 'selected' : ''}>${this.roleLabel(r)}</option>`).join('');
     const statusOpts = [['active', this.t('status_active')], ['disabled', this.t('status_disabled')]].map(s => `<option value="${s[0]}" ${s[0] === u.status ? 'selected' : ''}>${s[1]}</option>`).join('');
     // 加载项目列表（平台管理员分配项目用）
+    // 项目归属多选：新建/编辑都要显示——新建时若不分配项目，用户将无法登录任何项目（NO_PROJECT_ACCESS）
     let projectCheckboxes = '';
-    let userProjects = u.projects || [];
+    let userProjects = [];
     if (id) {
       try {
         const [projects, assigned] = await Promise.all([
@@ -92,6 +93,18 @@ Object.assign(App, {
           this.api('/api/users/' + id + '/projects').catch(() => ({ projects: [] }))
         ]);
         userProjects = (assigned.projects || []).map(p => p.id);
+        projectCheckboxes = projects.map(p => `
+          <label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" name="u_project" value="${p.id}" ${userProjects.includes(p.id) ? 'checked' : ''}>
+            ${this.docEsc(p.project_name)}
+          </label>`).join('');
+      } catch (e) { /* 非平台管理员无权限，忽略 */ }
+    } else {
+      // 新建用户：拉项目列表，默认勾选当前所在项目（避免新用户无项目归属登录被拒）
+      try {
+        const projects = await this.api('/api/projects');
+        const currentPid = (this.user && this.user.project && this.user.project.id) || null;
+        userProjects = currentPid ? [currentPid] : [];
         projectCheckboxes = projects.map(p => `
           <label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:13px;cursor:pointer;">
             <input type="checkbox" name="u_project" value="${p.id}" ${userProjects.includes(p.id) ? 'checked' : ''}>
@@ -136,7 +149,8 @@ Object.assign(App, {
         if (!this.validateForm({ u_username: [{rule:'required'}], u_password: [{rule:'required'},{rule:'minlen',param:6}] })) return;
         // 新建用户时把勾选的项目一并提交，后端在创建后立即初始化业务身份
         const checked = Array.from(document.querySelectorAll('input[name="u_project"]:checked')).map(c => Number(c.value));
-        if (checked.length) { body.project_ids = checked; body.default_project_id = checked[0]; }
+        if (!checked.length) { this.toast(this.t('user_project_required'), 'error'); return; }
+        body.project_ids = checked; body.default_project_id = checked[0];
       } else {
         if (pwd) { body.password = pwd; if (pwd.length < 6) { this.setFieldError('u_password', this.t('pwd_min_len')); return; } }
       }
