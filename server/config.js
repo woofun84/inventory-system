@@ -43,6 +43,11 @@ const PROJECTS_DIR = String(process.env.PROJECTS_DIR || '').trim()
   ? path.resolve(String(process.env.PROJECTS_DIR).trim())
   : path.join(__dirname, '..', 'data', 'projects');
 
+// 备份目录：backups/{project_code}/（多租户按项目隔离）
+const BACKUP_DIR = String(process.env.BACKUP_DIR || '').trim()
+  ? path.resolve(String(process.env.BACKUP_DIR).trim())
+  : path.join(__dirname, '..', 'backups');
+
 // 服务端会话空闲过期（小时）：last_seen 超过该时长即失效，防止关闭浏览器后旧 token 长期可用。
 // 限制在 1~720 小时，非法值回落 12 小时；前端 5 分钟空闲退出仍先于该阈值生效。
 const idleHours = Number(process.env.SESSION_IDLE_HOURS);
@@ -63,6 +68,7 @@ module.exports = {
   DB_PATH,
   CONTROL_DB_PATH,
   PROJECTS_DIR,
+  BACKUP_DIR,
   HOST: process.env.HOST || '0.0.0.0',
   PORT: Number(process.env.PORT) || 4000,
   JWT_SECRET,

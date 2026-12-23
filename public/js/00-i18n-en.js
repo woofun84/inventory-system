@@ -266,7 +266,7 @@ I18N.en = {
     user_username: 'Username', user_name: 'Name', user_role: 'Role', user_status: 'Status', user_last_login: 'Last Login',
     user_projects: 'Projects',
     user_no_project: 'No project assigned',
-    nav_projects: 'Projects',
+    nav_projects: 'Projects', current_project: 'Current project',
     proj_title: 'Project Management', proj_desc: 'Manage independent project databases (platform admins only)',
     proj_add: 'New Project', proj_edit: 'Edit Project',
     proj_code: 'Project Code', proj_name: 'Project Name', proj_archived: 'Archived',

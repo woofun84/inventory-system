@@ -53,10 +53,19 @@ const App = {
   },
 
   // 物料参考图地址：库内存相对路径 materials/<id>.<ext>，加更新时间做缓存失效
+  // 多租户：按项目 code 路由 /uploads/{projectCode}/materials/<id>.<ext>
+  currentProjectCode() {
+    try {
+      const p = JSON.parse(sessionStorage.getItem('project') || 'null');
+      return (p && p.code) || '';
+    } catch (e) { return ''; }
+  },
   materialImageUrl(m) {
     if (!m || !m.image_path) return '';
     const rel = String(m.image_path).split('/').map(encodeURIComponent).join('/');
-    return '/uploads/' + rel + '?v=' + encodeURIComponent(m.image_updated_at || '');
+    const code = this.currentProjectCode();
+    const prefix = code ? '/uploads/' + encodeURIComponent(code) + '/' : '/uploads/';
+    return prefix + rel + '?v=' + encodeURIComponent(m.image_updated_at || '');
   },
 
   // 图片放大预览：点击遮罩 / 关闭按钮 / Esc 退出
@@ -1260,6 +1269,7 @@ const App = {
         <div class="sidebar-user-info">
           <span class="sidebar-user-name">${displayName}</span>
           <span class="sidebar-user-role">${roleLabel}</span>
+          ${this.user.project && this.user.project.name ? `<span class="sidebar-user-role">${this.docEsc(this.t('current_project'))}：${this.docEsc(this.user.project.name)}</span>` : ''}
         </div>
         <button type="button" class="tool-btn tool-btn-sm" data-act="showChangePwdModal" data-pwd-force="false" title="${this.t('change_password')}" aria-label="${this.t('change_password')}">${this.icon('key', 'icon--tool')}</button>
         <button type="button" class="tool-btn tool-btn-sm" data-act="logout" title="${this.t('hdr_logout_tip')}" aria-label="${this.t('hdr_logout_tip')}">${this.icon('logout', 'icon--tool')}</button>

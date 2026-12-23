@@ -12,8 +12,20 @@ const loginGuard = require('../services/login-guard');
 const audit = require('../services/audit');
 const { clientIp } = require('../utils/client-ip');
 const controlUsers = require('../services/control-users');
+const controlDb = require('../control-db');
 
 const router = express.Router();
+
+// 按项目库 users 行反查中央库 control_users.id（会话/单终端登录按中央库 id 撤销）
+function controlIdOf(bizUser) {
+  if (!bizUser || !bizUser.username) return null;
+  const row = controlDb.prepare('SELECT id FROM control_users WHERE username=? COLLATE NOCASE').get(bizUser.username);
+  return row ? row.id : null;
+}
+function revokeBusinessUserSessions(bizUser) {
+  const cid = controlIdOf(bizUser);
+  if (cid) revokeAllSessions(cid);
+}
 
 // P1-1: 用户管理统一 admin-only（注释=实际行为=安全边界一致）
 // requirePerm 仍保留在各路由上作为第一关（确保至少有 users:* 才进得来），
@@ -184,13 +196,13 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, async (
         const isSelf = Number(id) === Number(req.user.id);
         db.prepare('UPDATE users SET password_hash=?, must_change_pwd=? WHERE id=?')
           .run(pwdHash, isSelf ? 0 : 1, id);
-        if (!isSelf) revokeAllSessions(id);
+        if (!isSelf) revokeBusinessUserSessions(u);
         // 重置密码意味着「帮用户恢复访问」，锁定一并解除，否则用户改完密码仍然进不来
         loginGuard.clear(u.username);
       }
       if (status === 'disabled') {
         // 停用账号同时撤销会话，避免停用后旧 token 仍可用
-        revokeAllSessions(id);
+        revokeBusinessUserSessions(u);
       }
       if (effectiveRole === 'admin') {
         // 管理员恒定全量：不落库也无妨，但顺手重置，避免以后降级时残留旧授权
@@ -218,7 +230,7 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, async (
       return prev.some(a => !next.includes(a));
     });
     if (roleDowngraded || grantsShrunk) {
-      revokeAllSessions(id);
+      revokeBusinessUserSessions(out);
     }
     // 逐项写「旧值 → 新值」：角色、状态、权限、密码（只记是否被重置，绝不记值）
     if (roleChanged) userAudit(req, 'role-change', { key: 'audit_detail_user_role', params: { target: u.username, old: u.role, new: effectiveRole } }, u.username);
@@ -256,7 +268,7 @@ router.delete('/api/users/:id', requirePerm('users', 'delete'), requireAdmin, (r
   db.prepare('DELETE FROM users WHERE id=?').run(id);
   // 授权行随用户级联删除，读缓存里的旧授权要一并清掉
   invalidateGrantsCache(id);
-  revokeAllSessions(id);
+  revokeBusinessUserSessions(u);
   userAudit(req, 'delete', { key: 'audit_detail_user_delete', params: { target: u.username, role: u.role } }, u.username);
   res.json({ success: true });
 });

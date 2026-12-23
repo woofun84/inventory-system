@@ -1,5 +1,16 @@
 /**
  * 鉴权中间件 & 用户序列化
+ *
+ * 多租户身份模型（P0/P1 审查修复后）：
+ *  - JWT 载荷：{ control_user_id, username, project_id, sid }
+ *  - 会话 user_sessions：主键 control_user_id（中央库 control_users.id）
+ *  - req.user.control_id：中央库 id（会话、平台管理员判断使用）
+ *  - req.user.id：当前项目业务库 users.id（项目库内权限/审计/用户管理使用）
+ *  - 严禁把中央库 id 与项目库 id 混用：两个库各自自增，数值上无对应关系
+ *
+ * 关键顺序（P0-01）：
+ *   验证 JWT → 中央库查 control_users → 验证项目启用 → runWithProject(pid)
+ *   → 项目业务库 users 查询 → grantsForUser → 会话/空闲过期 → 业务路由
  */
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET, SESSION_IDLE_HOURS } = require('../config');
@@ -27,63 +38,100 @@ function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) return res.status(401).json({ error: '未登录或登录已过期' });
+
+  let payload;
   try {
-    const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+  } catch (e) {
+    return res.status(401).json({ error: '登录已过期，请重新登录' });
+  }
 
-    // 多租户：先解析 JWT 里的 project_id。
-    // 用户身份优先从中央库 control_users 取（多租户登录的唯一凭证来源，阶段五起）。
-    // 过渡期兼容：中央库查不到时回退默认业务库 users。
-    const pid = Number(payload.project_id) || null;
+  // ① 从 JWT 解析中央身份与项目
+  const controlUserId = Number(payload.control_user_id) || null;
+  const username = String(payload.username || '').trim();
+  const pid = Number(payload.project_id) || null;
+  if (!controlUserId || !username || !pid) {
+    return res.status(401).json({ error: '登录凭证不完整，请重新登录', code: 'SESSION_REQUIRED' });
+  }
 
-    let u;
-    const cuRow = controlDb.prepare('SELECT * FROM control_users WHERE username=? COLLATE NOCASE').get(
-      (payload.username || '').trim()
-    );
-    if (cuRow) {
-      // 中央库用户：映射成鉴权中间件需要的 u 结构（角色/状态/改密标记全部以中央库为准）
-      u = {
-        id: cuRow.id,
-        username: cuRow.username,
-        name: cuRow.name || '',
-        role: cuRow.role || 'operator',
-        status: cuRow.status || 'active',
-        must_change_pwd: cuRow.must_change_pwd ? 1 : 0,
-      };
-      // 业务库 users 行（权限/会话用）：从默认库按用户名查；只取 id，不再覆盖 must_change_pwd
-      const bizU = db.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE').get(cuRow.username);
-      if (bizU) u.id = bizU.id; // JWT 里 id 仍是业务库 id（权限/会话用）
-    } else {
-      // 过渡期：中央库没有，查默认业务库
-      u = db.prepare('SELECT id,username,name,role,status,must_change_pwd FROM users WHERE id=?').get(payload.id);
+  // ② 中央库查 control_users（唯一登录身份来源）
+  const cu = controlDb.prepare('SELECT * FROM control_users WHERE id=?').get(controlUserId);
+  if (!cu || cu.username.toLowerCase() !== username.toLowerCase()) {
+    return res.status(401).json({ error: '用户不存在或已变更，请重新登录', code: 'SESSION_REQUIRED' });
+  }
+  if (cu.status !== 'active') return res.status(403).json({ error: '账号已被停用' });
+
+  // ③ 项目存在且启用
+  const project = controlDb.prepare(
+    "SELECT id, project_code, project_name, status FROM projects WHERE id=? AND deleted_at=''"
+  ).get(pid);
+  if (!project) return res.status(401).json({ error: '项目不存在，请重新登录', code: 'PROJECT_NOT_FOUND' });
+  if (project.status !== 'active') return res.status(403).json({ error: '项目已停用', code: 'PROJECT_DISABLED' });
+
+  // ④ 用户必须被分配到该项目（平台管理员不限制）
+  if (!cu.is_platform_admin) {
+    const belongs = controlDb.prepare(
+      "SELECT 1 FROM user_projects WHERE user_id=? AND project_id=?"
+    ).get(cu.id, pid);
+    if (!belongs) {
+      return res.status(403).json({ error: '您无权访问该项目', code: 'NO_PROJECT_ACCESS' });
     }
-    if (!u) return res.status(401).json({ error: '用户不存在' });
-    if (u.status !== 'active') return res.status(403).json({ error: '账号已被停用' });
-    // 单终端登录：会话在中央库 user_sessions，用业务库 users.id 查（过渡期 id 对齐）
-    const session = getSession(u.id);
-    if (!payload.sid || !session) return res.status(401).json(SESSION_REQUIRED);
-    if (session.sid !== payload.sid) return res.status(401).json(SESSION_KICKED);
-    // 服务端空闲过期
-    const lastSeenMs = Date.parse(String(session.last_seen || '').replace(' ', 'T') + 'Z');
-    if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > SESSION_IDLE_HOURS * 3600 * 1000) {
-      revokeSession(u.id, payload.sid);
-      return res.status(401).json(SESSION_REQUIRED);
+  }
+
+  // ⑤ 会话校验（按中央库 user_id + project_id，单终端登录）
+  const session = getSession(cu.id, pid);
+  if (!payload.sid || !session) return res.status(401).json(SESSION_REQUIRED);
+  if (session.sid !== payload.sid) return res.status(401).json(SESSION_KICKED);
+  // 服务端空闲过期
+  const lastSeenMs = Date.parse(String(session.last_seen || '').replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > SESSION_IDLE_HOURS * 3600 * 1000) {
+    revokeSession(cu.id, pid, payload.sid);
+    return res.status(401).json(SESSION_REQUIRED);
+  }
+
+  // ⑥ 进入项目上下文：之后所有 db.prepare / grantsForUser / 修改密码 都落到项目库
+  return runWithProject(pid, () => {
+    // 项目业务库 users 行（项目库内权限/审计/用户管理使用）
+    let bizU = null;
+    try {
+      bizU = db.prepare('SELECT id, username, name, role, status, must_change_pwd, last_login FROM users WHERE username=? COLLATE NOCASE').get(cu.username);
+    } catch (e) {
+      // 项目库结构损坏时给出明确错误，不能回退到默认库
+      console.error('[auth] 项目业务库用户查询失败:', e.message);
+      return res.status(500).json({ error: '项目数据库异常', code: 'PROJECT_DB_ERROR' });
     }
+    if (!bizU) {
+      // 中央库有该用户、但当前项目库内不存在 → 该项目未为该用户开通业务身份
+      return res.status(403).json({ error: '当前项目内未开通该账号', code: 'NO_BUSINESS_USER' });
+    }
+    if (bizU.status !== 'active') return res.status(403).json({ error: '账号已被停用' });
+
+    // 业务用户对象：id = 项目库 users.id；control_id = 中央库 id
+    const u = {
+      id: bizU.id,
+      control_id: cu.id,
+      username: bizU.username,
+      name: bizU.name || cu.name || '',
+      role: bizU.role || cu.role || 'operator',
+      status: bizU.status,
+      must_change_pwd: bizU.must_change_pwd ? 1 : 0,
+      last_login: bizU.last_login || '',
+      is_platform_admin: !!cu.is_platform_admin,
+    };
 
     req.user = u;
+    req.user.project = req.project;
     req.sessionSid = payload.sid;
+    req.projectId = project.id;
+    req.project = { id: project.id, code: project.project_code, name: project.project_name };
+    req.isPlatformAdmin = !!cu.is_platform_admin;
 
-    // 项目上下文校验（不切 db，只记录项目信息）
-    if (pid) {
-      const project = controlDb.prepare(
-        "SELECT id, status FROM projects WHERE id=? AND deleted_at=''"
-      ).get(pid);
-      if (!project) return res.status(401).json({ error: '项目不存在，请重新登录', code: 'PROJECT_NOT_FOUND' });
-      if (project.status !== 'active') return res.status(403).json({ error: '项目已停用', code: 'PROJECT_DISABLED' });
-      req.projectId = project.id;
-      req.project = project;
-    }
+    // ⑦ 项目库内解析业务权限（grantsForUser 内部用项目库 user_permissions）
+    req.grants = grantsForUser(u);
+    req.canViewPrice = canViewPrice(u, req.grants);
+    req.canEditPrice = canEditPrice(u, req.grants);
 
-    // 首次登录强制改密拦截
+    // ⑧ 强制改密拦截
     if (u.must_change_pwd) {
       const rawP = String(req.originalUrl || req.url || '').split('?')[0];
       let p;
@@ -99,21 +147,9 @@ function requireAuth(req, res, next) {
         });
       }
     }
-    // 权限按用户解析（默认库）
-    req.grants = grantsForUser(u);
-    req.canViewPrice = canViewPrice(u, req.grants);
-    req.canEditPrice = canEditPrice(u, req.grants);
-    // 平台管理员标记（中央库）
-    const cu = controlDb.prepare('SELECT is_platform_admin FROM control_users WHERE username=? COLLATE NOCASE').get(u.username);
-    req.isPlatformAdmin = !!(cu && cu.is_platform_admin);
-    u.is_platform_admin = req.isPlatformAdmin; // 供 publicUser 下发前端
 
-    // 业务路由：用项目上下文包裹 next()，让业务 SQL 落到对应项目库
-    if (pid) return runWithProject(pid, next);
     next();
-  } catch (e) {
-    return res.status(401).json({ error: '登录已过期，请重新登录' });
-  }
+  });
 }
 
 function requirePerm(module, action) {
@@ -132,6 +168,7 @@ function publicUser(u, grants) {
     id: u.id, username: u.username, name: u.name, role: u.role, status: u.status,
     must_change_pwd: !!u.must_change_pwd, last_login: u.last_login || '',
     is_platform_admin: !!u.is_platform_admin,
+    project: u.project || null,
     grants: grants || grantsForUser(u),
   };
 }

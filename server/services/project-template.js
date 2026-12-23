@@ -100,6 +100,18 @@ function createProjectDatabase(projectCode, dbPath) {
   fs.rmSync(dbPath, { force: true });
   for (const suffix of ['-wal', '-shm']) fs.rmSync(dbPath + suffix, { force: true });
   fs.copyFileSync(template, dbPath);
+
+  // 模板生成时 TEMPLATE_PURGE_TABLES 被清空，但 sqlite_sequence 仍保留旧自增值。
+  // 若不重置，新项目中 users/user_permissions 等自增 id 会从旧模板值继续递增；
+  // 多租户按 (project_id, business_user_id) 解析权限，业务 id 与模板残留值不应耦合。
+  const db = new Database(dbPath);
+  try {
+    for (const t of TEMPLATE_PURGE_TABLES) {
+      db.prepare("DELETE FROM sqlite_sequence WHERE name=?").run(t);
+    }
+  } finally {
+    db.close();
+  }
   return dbPath;
 }
 

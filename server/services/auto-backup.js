@@ -18,7 +18,7 @@ const { Worker } = require('worker_threads');
 const db = require('../db');
 const audit = require('./audit');
 
-const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, '..', '..', 'backups');
+const { BACKUP_DIR } = require('../config');
 const FILE_NAME = 'auto-backup-latest.zip';
 const PARAM_KEY = 'auto_backup';
 const STATE_KEY = 'auto_backup_state';

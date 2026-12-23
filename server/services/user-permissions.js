@@ -4,9 +4,13 @@
  * 存储口径：user_permissions 中某用户的全部行 = 该用户的最终授权集合（完整覆盖，不做增量合并）。
  * user_perm_state 记录「该用户已初始化」，避免管理员把权限全部取消后重启又被角色默认值填回来。
  * admin 恒定拥有全部权限（不读取授权表），防止误操作把唯一管理员锁死。
+ *
+ * 多租户缓存键（P1-03 修复）：项目业务库各自自增 users.id，不同项目库下 id 可能撞号。
+ *   缓存键必须按「(projectId, uid)」组合，否则项目 A 的 uid=2 权限会被项目 B 命中。
  */
 const db = require('../db');
 const { MODULES, actionsOf, grantsOf } = require('../permissions');
+const { getCurrentProjectId } = require('./project-context');
 
 // 用户管理本身不开放给非管理员，因此不在可勾选模块里
 const GRANTABLE_MODULES = MODULES.filter(m => m !== 'users');
@@ -70,12 +74,22 @@ function writeGrants(userId, grants) {
 // ==================== 授权读取缓存 ====================
 // 鉴权中间件每个请求都要解析一次授权。授权只会经由本模块的写路径变更（writeGrants），
 // 因此按用户缓存解析结果并在写后立即失效；另加短 TTL 兜住外部直接改库的情形。
+// 多租户：缓存键 = `${projectId}:${uid}`（无项目上下文时 pid=0，兼容旧单库模式）。
 const GRANTS_TTL_MS = 5000;
-const grantsCache = new Map(); // userId -> { at, grants }
+const grantsCache = new Map(); // "pid:uid" -> { at, grants }
+
+function cacheKey(uid) {
+  const pid = getCurrentProjectId() || 0;
+  return `${pid}:${uid}`;
+}
 
 function invalidateGrantsCache(userId) {
-  if (userId === undefined) grantsCache.clear();
-  else grantsCache.delete(Number(userId));
+  if (userId === undefined) return grantsCache.clear();
+  // 按当前项目上下文失效该 uid 的授权；无上下文时无法精确命中 → 全清兜底
+  const uid = Number(userId);
+  const pid = getCurrentProjectId();
+  if (!pid) return grantsCache.clear();
+  grantsCache.delete(`${pid}:${uid}`);
 }
 
 // 按角色默认矩阵初始化/重置
@@ -92,7 +106,8 @@ function grantsForUser(user) {
   // 授权表里的 admin 行只作为历史残留，不参与鉴权。
   if (user.role === 'admin') return grantsOf('admin');
   const uid = Number(user.id);
-  const cached = grantsCache.get(uid);
+  const key = cacheKey(uid);
+  const cached = grantsCache.get(key);
   if (cached && Date.now() - cached.at < GRANTS_TTL_MS) return cached.grants;
   const rows = db.prepare('SELECT module, action FROM user_permissions WHERE user_id=?').all(uid);
   let grants;
@@ -105,7 +120,7 @@ function grantsForUser(user) {
     // 已初始化且当前为空 = 管理员把权限全部取消了
     grants = {};
   }
-  grantsCache.set(uid, { at: Date.now(), grants });
+  grantsCache.set(key, { at: Date.now(), grants });
   return grants;
 }
 

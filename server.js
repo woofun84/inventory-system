@@ -183,17 +183,23 @@ app.use(express.static(PUBLIC_DIR, {
   },
 }));
 
-// 物料参考图片：文件名由服务端按物料 id 生成，只读静态访问。
-// 图片要直接给 <img> 用（无法附带 Authorization 头），所以这条路由不要求登录 ——
-// 等价于「知道文件名就能匿名读到」。因此额外加一层限制：拒绝跨站发起（防止被别的站点
-// 嵌入或批量抓取），并且只允许浏览器私有缓存。
-// 只保留这一条显式路由、不再挂 /uploads 全目录静态：后者会让 /uploads/materials/./1.jpg
-// 这类未规范化路径绕过本路由，等于校验形同虚设。
-// 单独一条显式路由的另一个原因：Windows 上文件刚写入时可能被杀软短暂占用，
-// express.static 遇到读取错误会 fall through 到 SPA 兜底并返回 HTML（<img> 变成破图），这里短暂重试。
-const MATERIAL_IMG_DIR = path.join(__dirname, 'uploads', 'materials');
-app.get('/uploads/materials/:name', (req, res, next) => {
+// 物料参考图片：按项目隔离的只读静态访问。
+// 安全边界（P3-01 明确）：
+//   物料参考图属于非敏感业务资料，允许匿名读取。防护措施：
+//   1. projectCode + name 白名单校验，拒绝路径穿越；
+//   2. 拒绝跨站引用（sec-fetch-site 非 same-origin/none → 403）；
+//   3. Referer 同源校验；
+//   4. 私有缓存（Cache-Control: private, no-cache）。
+//   若后续项目图片包含敏感资料，应改为短期签名 URL 或要求登录态。
+// 路径约定：/uploads/:projectCode/materials/:name
+//   - projectCode 走严格白名单（与创建项目时一致），拒绝路径穿越；
+//   - name 只认 <数字>.<jpg|png|webp>；
+//   - 真实目录由服务端按 projectCode 解析，前端不提交任意路径。
+const materialImages = require('./server/services/material-images');
+app.get('/uploads/:projectCode/materials/:name', (req, res, next) => {
+  const projectCode = String(req.params.projectCode || '');
   const name = String(req.params.name || '');
+  if (!/^[a-z0-9][a-z0-9-]{1,31}$/.test(projectCode)) return res.status(404).end();
   if (!/^\d+\.(jpg|png|webp)$/.test(name)) return res.status(404).end();
   // 跨站引用一律拒绝；同源页面、地址栏直开（none）放行
   const site = String(req.headers['sec-fetch-site'] || '');
@@ -204,7 +210,9 @@ app.get('/uploads/materials/:name', (req, res, next) => {
     try { host = new URL(ref).host; } catch (e) { return res.status(403).end(); }
     if (host !== String(req.headers.host || '')) return res.status(403).end();
   }
-  const abs = path.join(MATERIAL_IMG_DIR, name);
+  const dir = materialImages.dirForProjectCode(projectCode);
+  if (!dir) return res.status(404).end();
+  const abs = path.join(dir, name);
   let tries = 0;
   const send = () => {
     res.sendFile(abs, { maxAge: 0, headers: { 'Cache-Control': 'private, no-cache' } }, err => {

@@ -269,7 +269,7 @@ const I18N = {
     user_username: '用户名', user_name: '姓名', user_role: '角色', user_status: '状态', user_last_login: '最近登录',
     user_projects: '所属项目',
     user_no_project: '未分配项目',
-    nav_projects: '项目管理',
+    nav_projects: '项目管理', current_project: '当前项目',
     proj_title: '项目管理', proj_desc: '管理独立项目数据库（仅平台管理员）',
     proj_add: '新建项目', proj_edit: '编辑项目',
     proj_code: '项目编码', proj_name: '项目名称', proj_archived: '已归档',

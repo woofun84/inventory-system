@@ -36,8 +36,8 @@ const { clientIp } = require('../utils/client-ip');
 
 const router = express.Router();
 
-// 备份目录默认在项目根目录 backups/（已加入 .gitignore）；BACKUP_DIR 可用于部署/测试时改路径
-const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, '..', '..', 'backups');
+// 备份目录：统一从 config 读取（BACKUP_DIR 环境变量可覆盖）
+const { BACKUP_DIR } = require('../config');
 const controlDb = require('../control-db');
 const { getCurrentProjectId } = require('../services/project-context');
 
@@ -635,7 +635,7 @@ router.post('/api/settings/data/reset', requireAdmin, (req, res) => {
   if (!pwd || typeof pwd !== 'string') {
     return res.status(400).json({ error: '请输入当前账号密码以确认重置', code: 'PASSWORD_REQUIRED' });
   }
-  const me = db.prepare('SELECT password_hash FROM users WHERE id=?').get(req.user.id);
+  const me = require('../control-db').prepare('SELECT password_hash FROM control_users WHERE id=?').get(req.user.control_id);
   if (!me || !bcrypt.compareSync(pwd, me.password_hash)) {
     return res.status(403).json({ error: '密码不正确，重置已取消', code: 'PASSWORD_MISMATCH' });
   }

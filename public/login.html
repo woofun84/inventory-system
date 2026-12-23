@@ -387,8 +387,12 @@
       // 登录态只存当前会话：关闭浏览器窗口后需要重新登录
       sessionStorage.setItem('token', res.data.token);
       sessionStorage.setItem('user', JSON.stringify(res.data.user));
+      if (res.data.project) {
+        sessionStorage.setItem('project', JSON.stringify(res.data.project));
+      }
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      localStorage.removeItem('project');
       location.href = '/' + next;
     }).catch(function() {
       // 请求没有响应 = 服务没起来或网络断开，给出区别于「密码错误」的提示

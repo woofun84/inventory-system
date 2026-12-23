@@ -46,6 +46,7 @@ router.get('/api/projects', requirePlatformAdmin, (req, res) => {
 
 // 创建项目
 router.post('/api/projects', requirePlatformAdmin, (req, res) => {
+  try {
   const projectCode = String((req.body || {}).project_code || '').trim().toLowerCase();
   const projectName = String((req.body || {}).project_name || '').trim();
   if (!PROJECT_CODE_RE.test(projectCode)) {
@@ -64,6 +65,10 @@ router.post('/api/projects', requirePlatformAdmin, (req, res) => {
   const info = controlDb.prepare(`INSERT INTO projects (project_code, project_name, db_path)
     VALUES (?,?,?)`).run(projectCode, projectName, dbPath);
   res.json({ id: info.lastInsertRowid, project_code: projectCode, project_name: projectName, db_path: dbPath });
+  } catch (e) {
+    console.error('[projects] create failed:', e.stack || e.message);
+    res.status(500).json({ error: '创建项目失败，请检查项目模板和数据库目录权限', code: 'PROJECT_CREATE_FAILED' });
+  }
 });
 
 // 修改项目名称（编码/库路径不可改，避免破坏已建的独立数据库文件）
