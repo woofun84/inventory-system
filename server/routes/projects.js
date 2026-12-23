@@ -174,6 +174,10 @@ router.put('/api/users/:id/projects', requirePlatformAdmin, (req, res) => {
     if (!p) return res.status(400).json({ error: `项目 ${pid} 不存在` });
   }
   controlUsers.assignProjects(userId, project_ids, default_project_id || project_ids[0]);
+  // 分配完成后立即为新分配项目初始化业务身份（密码/姓名/状态按中央库同步），
+  // 否则用户登录新项目时会因项目库无业务身份被 NO_BUSINESS_USER 拒绝。
+  const cu = controlDb.prepare('SELECT * FROM control_users WHERE id=?').get(userId);
+  controlUsers.ensureBusinessUsersForAssignedProjects(cu);
   res.json({ ok: true, user_id: userId, projects: controlUsers.getUserProjects(userId) });
 });
 

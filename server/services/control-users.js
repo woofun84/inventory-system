@@ -11,6 +11,7 @@
 const bcrypt = require('bcryptjs');
 const controlDb = require('../control-db');
 const db = require('../db');
+const { runWithProject, getCurrentProjectId } = require('./project-context');
 
 // 把业务库用户镜像到中央库（已存在则更新密码哈希/姓名/状态）。
 // 用户创建/改密/停用时调用，保证中央库始终有最新登录凭证。
@@ -73,10 +74,75 @@ function assignProjects(controlUserId, projectIds, defaultProjectId) {
   tx();
 }
 
+// 全局用户列表（平台管理员用户管理页）：
+// 从中央库 control_users 取身份，逐条拼接 user_projects 所属项目。
+// 不按当前项目上下文过滤——「用户是谁、属于哪些项目」是平台级事实。
+function listAllControlUsers() {
+  const users = controlDb.prepare(`SELECT id, username, password_hash, name, role, status,
+      must_change_pwd, is_platform_admin, last_login, created_at
+    FROM control_users ORDER BY id`).all();
+  for (const u of users) {
+    u.projects = getUserProjects(u.id);
+  }
+  return users;
+}
+
+// 在指定项目业务库内，为中央用户建立/对齐业务身份（与登录时的 ensureBusinessUser 同口径）。
+// - 已存在：同步全局字段（密码/姓名/状态/must_change_pwd），保留项目内 role 与权限；
+// - 不存在：按中央库镜像一份，role 默认 operator（新项目业务身份无历史包袱）。
+// 强制按 projectId 进入该项目上下文执行——不能复用调用方当前上下文，
+// 否则在 demo 里为 alice 建身份时会误写到 demo 库而非 project-a 库。
+function ensureBusinessUserInProject(cu, projectId) {
+  const pid = Number(projectId);
+  if (!pid) throw new Error('ensureBusinessUserInProject: projectId 无效');
+  return runWithProject(pid, () => {
+    let biz = db.prepare('SELECT * FROM users WHERE username=? COLLATE NOCASE').get(cu.username);
+    if (!biz) {
+      const info = db.prepare(
+        'INSERT INTO users (username, password_hash, name, role, status, must_change_pwd) VALUES (?,?,?,?,?,?)'
+      ).run(cu.username, cu.password_hash, cu.name || '', cu.role || 'operator', cu.status || 'active', cu.must_change_pwd ? 1 : 0);
+      biz = db.prepare('SELECT * FROM users WHERE id=?').get(info.lastInsertRowid);
+    } else {
+      db.prepare(`UPDATE users SET
+        password_hash=?,
+        name=?,
+        status=?,
+        must_change_pwd=?,
+        last_login=datetime('now')
+        WHERE id=?`).run(
+        cu.password_hash,
+        cu.name || biz.name || '',
+        cu.status || 'active',
+        cu.must_change_pwd ? 1 : 0,
+        biz.id
+      );
+      biz = db.prepare('SELECT * FROM users WHERE id=?').get(biz.id);
+    }
+    return biz;
+  });
+}
+
+// 为用户已分配的所有项目初始化业务身份（创建用户 / 分配项目后调用）。
+// 只处理「未开通业务身份」的项目，已开通的同步全局字段即可。
+function ensureBusinessUsersForAssignedProjects(cu) {
+  const projects = getUserProjects(cu.id);
+  for (const p of projects) {
+    try {
+      ensureBusinessUserInProject(cu, p.id);
+    } catch (e) {
+      // 单个项目库异常（停用/归档/文件缺失）不阻断其它项目的初始化
+      console.error(`[control-users] 项目 ${p.project_code} 业务身份初始化失败:`, e.message);
+    }
+  }
+}
+
 module.exports = {
   syncUser,
   getControlUserByUsername,
   getUserProjects,
   userBelongsToProject,
   assignProjects,
+  listAllControlUsers,
+  ensureBusinessUserInProject,
+  ensureBusinessUsersForAssignedProjects,
 };

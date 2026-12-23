@@ -266,6 +266,8 @@ I18N.en = {
     user_username: 'Username', user_name: 'Name', user_role: 'Role', user_status: 'Status', user_last_login: 'Last Login',
     user_projects: 'Projects',
     user_no_project: 'No project assigned',
+    user_platform_admin: 'Platform Admin',
+    user_role_scope_hint: 'Role and permissions apply to the current project「{project}」; they can be configured independently per project',
     nav_projects: 'Projects', current_project: 'Current project',
     proj_title: 'Project Management', proj_desc: 'Manage independent project databases (platform admins only)',
     proj_add: 'New Project', proj_edit: 'Edit Project',

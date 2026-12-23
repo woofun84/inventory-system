@@ -26,7 +26,9 @@ Object.assign(App, {
     const sorted = this.sortData(filtered, st.sortKey, st.sortDir);
     const pageData = this.paginate(sorted, st.page, st.pageSize);
     const headers = [
-      ['username', this.t('user_username')], ['name', this.t('user_name')], ['role', this.t('user_role')],
+      ['username', this.t('user_username')], ['name', this.t('user_name')],
+      ['is_platform_admin', this.t('user_platform_admin'), 'center'],
+      ['role', this.t('user_role')],
       ['projects', this.t('user_projects')],
       ['status', this.t('user_status'), 'center'], ['lock_remain', this.t('user_login_state'), 'center'],
       ['last_login', this.t('user_last_login')], ['created_at', this.t('ledger_date')]
@@ -48,9 +50,14 @@ Object.assign(App, {
       const projCell = (u.projects && u.projects.length)
         ? u.projects.map(p => this.badgeHtml('badge-info', this.docEsc(p.project_name))).join(' ')
         : `<span class="u-muted">${this.t('user_no_project')}</span>`;
+      // 平台管理员标记：全局身份，来自中央库 control_users.is_platform_admin
+      const platAdminCell = u.is_platform_admin
+        ? this.badgeHtml('badge-success', this.t('user_platform_admin'))
+        : `<span class="u-muted">-</span>`;
+      // 行内 id 一律用 control_id（中央库 users.id），编辑/解锁/删除都按全局用户定位
       const unlock = (u.lock_remain > 0 && this.can('users', 'edit'))
-        ? `<span class="action-link" data-act="unlockUser" data-id="${u.id}">${this.t('user_unlock')}</span>` : '';
-      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td>${this.roleLabel(u.role)}</td><td>${projCell}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', 'editUser', 'id', u.id, 'deleteUser', 'id', u.id)}</td></tr>`;
+        ? `<span class="action-link" data-act="unlockUser" data-id="${u.control_id}">${this.t('user_unlock')}</span>` : '';
+      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td class="text-center">${platAdminCell}</td><td>${this.roleLabel(u.role)}</td><td>${projCell}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', 'editUser', 'id', u.control_id, 'deleteUser', 'id', u.control_id)}</td></tr>`;
     }).join(''); }
     document.getElementById('users-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('users-pager').innerHTML = this.renderPager(tid, sorted.length);
@@ -64,16 +71,20 @@ Object.assign(App, {
   async editUser(idOrEl) {
     const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
     if (!this.can('users', 'edit')) { this.toast(this.t('no_perm_msg'), 'error'); return; }
-    let u = { username: '', name: '', role: 'operator', status: 'active', grants: null };
-    if (id) { u = this._usersData.find(d => d.id === id) || u; }
+    // 全局用户：从列表缓存里按 control_id 取（列表里的 id 就是中央库 control_users.id）
+    let u = { control_id: 0, username: '', name: '', role: 'operator', business_role: 'operator', status: 'active', grants: null, projects: [] };
+    if (id) { u = (this._usersData || []).find(d => d.control_id === id) || u; }
     let catalog;
     try { catalog = await this.loadPermCatalog(); } catch (e) { this.toast(e.message, 'error'); return; }
-    const grants = u.grants || catalog.roles[u.role] || {};
-    const roleOpts = ['admin','manager','operator','viewer'].map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${this.roleLabel(r)}</option>`).join('');
+    // 权限矩阵回显：优先用当前项目业务身份 grants（后端返回的 business_role / grants），
+    // 没有（新项目无业务身份）时回落到角色默认值
+    const effRole = u.business_role || u.role || 'operator';
+    const grants = u.grants || catalog.roles[effRole] || {};
+    const roleOpts = ['admin','manager','operator','viewer'].map(r => `<option value="${r}" ${r === effRole ? 'selected' : ''}>${this.roleLabel(r)}</option>`).join('');
     const statusOpts = [['active', this.t('status_active')], ['disabled', this.t('status_disabled')]].map(s => `<option value="${s[0]}" ${s[0] === u.status ? 'selected' : ''}>${s[1]}</option>`).join('');
     // 加载项目列表（平台管理员分配项目用）
     let projectCheckboxes = '';
-    let userProjects = [];
+    let userProjects = u.projects || [];
     if (id) {
       try {
         const [projects, assigned] = await Promise.all([
@@ -88,23 +99,27 @@ Object.assign(App, {
           </label>`).join('');
       } catch (e) { /* 非平台管理员无权限，忽略 */ }
     }
+    // 项目关系区：仅平台管理员可见（全局账号身份与项目归属是平台级管理）
     const projectField = projectCheckboxes ? `<div class="form-group u-full"><label>${this.t('user_projects')}</label><div>${projectCheckboxes}</div></div>` : '';
+    // 角色选择器旁提示：该角色权限作用于「当前项目」（项目内业务身份）
+    const currentProjectName = (this.user && this.user.project && this.user.project.name) || '';
+    const roleHint = currentProjectName ? `<div class="u-fs-11 u-muted">${this.t('user_role_scope_hint').replace('{project}', this.docEsc(currentProjectName))}</div>` : '';
     this.showModal(`<h3>${id ? this.t('user_edit') : this.t('user_add')}</h3>`, `<div class="form-grid form-grid--mid">
       <div class="form-group"><label>${this.t('user_username')} *</label><input id="u_username" value="${this.docEsc(u.username)}" ${id ? 'readonly' : ''} autocapitalize="none" autocorrect="off" spellcheck="false"><div class="form-error" id="u_username_error"></div></div>
       <div class="form-group"><label>${this.t('user_name')}</label><input id="u_name" value="${this.docEsc(u.name || '')}"></div>
-      <div class="form-group"><label>${this.t('user_role')} *</label><select id="u_role">${roleOpts}</select></div>
+      <div class="form-group"><label>${this.t('user_role')} *</label><select id="u_role">${roleOpts}</select>${roleHint}</div>
       <div class="form-group"><label>${this.t('user_status')}</label><select id="u_status">${statusOpts}</select></div>
       ${projectField}
       <div class="form-group u-full"><label>${this.t('user_password')} ${id ? `<span class="u-muted-xxs">(${this.t('user_password_hint')})</span>` : '*'}</label><input id="u_password" type="password" ${id ? 'placeholder="' + this.t('user_password_hint') + '"' : ''}><div class="form-error" id="u_password_error"></div></div>
-      ${this.renderPermMatrix(catalog, grants, u.role === 'admin')}
+      ${this.renderPermMatrix(catalog, grants, effRole === 'admin')}
     </div>`, this.t('save'), async () => {
       const body = {
         name: document.getElementById('u_name').value.trim(),
         role: document.getElementById('u_role').value,
         status: document.getElementById('u_status').value,
       };
-      // 前端拦截把自己降级/停用：与后端 users.js:68-71 一致，避免点了才被拒
-      if (id && Number(id) === Number(this.user.id)) {
+      // 前端拦截把自己降级/停用：与后端 users.js 保护最后平台管理员一致
+      if (id && Number(id) === Number(this.user.control_id || this.user.id)) {
         if (body.role !== 'admin' || body.status === 'disabled') {
           this.toast(this.t('user_self_demote_blocked'), 'error');
           return;
@@ -119,17 +134,19 @@ Object.assign(App, {
         if (!pwd) { this.setFieldError('u_password', this.t('field_required')); return; }
         body.password = pwd;
         if (!this.validateForm({ u_username: [{rule:'required'}], u_password: [{rule:'required'},{rule:'minlen',param:6}] })) return;
+        // 新建用户时把勾选的项目一并提交，后端在创建后立即初始化业务身份
+        const checked = Array.from(document.querySelectorAll('input[name="u_project"]:checked')).map(c => Number(c.value));
+        if (checked.length) { body.project_ids = checked; body.default_project_id = checked[0]; }
       } else {
         if (pwd) { body.password = pwd; if (pwd.length < 6) { this.setFieldError('u_password', this.t('pwd_min_len')); return; } }
       }
       try {
         await this.api('/api/users' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', body);
-        // 分配项目（平台管理员功能，新用户创建后再分配）
+        // 项目分配（平台管理员功能）：新建用户已在 body.project_ids 提交，
+        // 编辑用户才需要单独调分配接口覆盖式更新
         if (id && projectCheckboxes) {
           const checked = Array.from(document.querySelectorAll('input[name="u_project"]:checked')).map(c => Number(c.value));
-          if (checked.length) {
-            await this.api('/api/users/' + id + '/projects', 'PUT', { project_ids: checked, default_project_id: checked[0] });
-          }
+          await this.api('/api/users/' + id + '/projects', 'PUT', { project_ids: checked, default_project_id: checked[0] });
         }
         this.closeModal();
         this.toast(id ? this.t('updated') : this.t('added'));
@@ -187,7 +204,7 @@ Object.assign(App, {
 
   unlockUser(id) {
     if (!this.can('users', 'edit')) { this.toast(this.t('no_perm_msg'), 'error'); return; }
-    const u = (this._usersData || []).find(d => d.id === id);
+    const u = (this._usersData || []).find(d => d.control_id === id);
     // 用户名来自库里的用户输入，必须转义后再拼进 confirmDialog 的 innerHTML
     this.confirmDialog(this.t('user_unlock'), this.t('cf_unlock_user_msg').replace('{name}', this.docEsc((u && u.username) || '')), async () => {
       try {
@@ -201,7 +218,7 @@ Object.assign(App, {
   deleteUser(idOrEl) {
     const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
     if (!this.can('users', 'delete')) { this.toast(this.t('no_perm_msg'), 'error'); return; }
-    if (Number(id) === Number(this.user.id)) { this.toast(this.t('user_self_delete_blocked'), 'error'); return; }
+    if (Number(id) === Number(this.user.control_id || this.user.id)) { this.toast(this.t('user_self_delete_blocked'), 'error'); return; }
     this.confirmDialog(this.t('cf_delete_user'), this.t('cf_delete_user_msg'), async () => {
       try { await this.api('/api/users/' + id, 'DELETE'); this.toast(this.t('deleted')); this.renderUsers(); }
       catch (e) { this.toast(e.message, 'error'); }
