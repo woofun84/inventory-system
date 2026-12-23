@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-23（第三轮：修复项目管理页路由拦截）
+### 2026-12-23（第四轮：多租户身份模型统一）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `434128a` | 修复平台管理员点「项目管理」被弹回主页看板。根因：路由权限拦截 `can('projects','view')` 走业务权限表，而 projects 不在该表内，恒为 false。改为 `hash==='projects'` 时以 `is_platform_admin` 判定，fallback 查找同步豁免 | `npm run check` 全绿（i18n 1617 成对）；构建模式部署，同步 88 个文件、上传 dist 产物（app.e4109ddae1.js），服务 active，index 200、/api/health 200 |
+| `da10cab` | JWT 改用 control_user_id + project_id；会话表升级为 (user_id, project_id) 复合主键；requireAuth 与登录路由在项目上下文内查询业务用户；ensureBusinessUser 登录时同步中央库字段；新增 project-paths.js 统一项目路径；物料图片按项目隔离；grantsCache 按 (projectId, uid) 键 | `node tools/check-syntax.js` 78 文件 0 失败；`node tools/test-multitenancy.js` 32/32 通过；`node tools/smoke.js` 13/13 通过；构建模式部署，同步 92 个文件、上传 dist 产物（app.995e1a1ec6.js），服务 active，index 200、/api/health 200 |

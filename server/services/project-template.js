@@ -42,9 +42,10 @@ function runInitDbTables(db) {
 // 提取 server/db.js 的 initSchema 函数体并在给定连接上执行。
 // 建表 SQL 只有一份（在 db.js），模板生成不复制 schema。
 // initSchema 里引用了 config / bcrypt / grantsOf，沙箱作用域统一注入。
+// 兼容 CRLF 换行（服务器部署环境可能是 Windows 风格换行符）。
 function runSchemaOn(db) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'db.js'), 'utf8');
-  const m = /function initSchema\(\) \{([\s\S]*?)\n\}\n\ninitSchema\(\)/.exec(src);
+  const m = /function initSchema\(\) \{([\s\S]*?)\r?\n\}\r?\n\r?\ninitSchema\(\)/.exec(src);
   if (!m) throw new Error('project-template: 无法从 db.js 提取 initSchema');
   const config = require('../config');
   const bcrypt = require('bcryptjs');
