@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-23（第二轮：项目管理 UI）
+### 2026-12-23（第三轮：修复项目管理页路由拦截）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `bb144e0` + `c3b8f78` | 项目管理页面 UI + 用户列表所属项目列。新增项目管理页（列表/新建/改名称/停用启用），导航仅对平台管理员显示；`/api/auth/me` 下发 `is_platform_admin`；新增 `PUT /api/projects/:id` 改名称；用户列表新增「所属项目」列显示项目徽章 | `npm run check` 全绿（i18n 1617 成对）；构建模式部署，同步 88 个文件、上传 dist 产物，服务 active，index 200、/api/health 200 |
+| `434128a` | 修复平台管理员点「项目管理」被弹回主页看板。根因：路由权限拦截 `can('projects','view')` 走业务权限表，而 projects 不在该表内，恒为 false。改为 `hash==='projects'` 时以 `is_platform_admin` 判定，fallback 查找同步豁免 | `npm run check` 全绿（i18n 1617 成对）；构建模式部署，同步 88 个文件、上传 dist 产物（app.e4109ddae1.js），服务 active，index 200、/api/health 200 |
