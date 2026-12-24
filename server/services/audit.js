@@ -101,20 +101,25 @@ function setChainAnchor(id, hash) {
 
 // ==================== prepared statement 缓存 ====================
 // record() 是高频写路径（每个写操作一条），每次 db.prepare 都有解析开销。
-// better-sqlite3 的 statement 可安全复用，这里惰性建一次。
-let stmtLastHash = null;
-let stmtInsertLog = null;
-function lastHashStmt() {
-  if (!stmtLastHash) stmtLastHash = db.prepare('SELECT hash FROM audit_logs ORDER BY id DESC LIMIT 1');
-  return stmtLastHash;
-}
-function insertLogStmt() {
-  if (!stmtInsertLog) {
-    stmtInsertLog = db.prepare(`INSERT INTO audit_logs
-      (created_at,user_id,username,name,role,module,action,target,method,path,ip,status,level,source,detail,detail_json,prev_hash,hash)
-      VALUES (@created_at,@user_id,@username,@name,@role,@module,@action,@target,@method,@path,@ip,@status,@level,@source,@detail,@detail_json,@prev_hash,@hash)`);
+// better-sqlite3 的 statement 绑定在「生成它的那个数据库连接」上，不能跨项目复用：
+// 多租户下 db 是按 AsyncLocalStorage 切换的代理，若用单一全局 statement，
+// 首次写入后 statement 永远绑在首个项目库连接上，后续项目的审计会写进错库。
+// 因此按「当前项目库名」隔离缓存，每个项目库各自持有一份 statement。
+const stmtCache = new Map(); // db 标识 → { lastHash, insertLog }
+function cacheForDb() {
+  // db.name 是底层 better-sqlite3 连接的文件路径，天然区分各项目库；兼容模式下也稳定。
+  const key = db.name || 'default';
+  let c = stmtCache.get(key);
+  if (!c) {
+    c = {
+      lastHash: db.prepare('SELECT hash FROM audit_logs ORDER BY id DESC LIMIT 1'),
+      insertLog: db.prepare(`INSERT INTO audit_logs
+        (created_at,user_id,username,name,role,module,action,target,method,path,ip,status,level,source,detail,detail_json,prev_hash,hash)
+        VALUES (@created_at,@user_id,@username,@name,@role,@module,@action,@target,@method,@path,@ip,@status,@level,@source,@detail,@detail_json,@prev_hash,@hash)`),
+    };
+    stmtCache.set(key, c);
   }
-  return stmtInsertLog;
+  return c;
 }
 
 // 当前链尾（最后一条有 hash 的记录）；用于清空前存档
@@ -140,13 +145,15 @@ function record(entry) {
       detail: d.text,
       detail_json: d.json,
     };
-    // 读链尾 → 计算 hash → 插入新行 放在同一事务内，并发写入时避免链分叉
+    // 读链尾 → 计算 hash → 插入新行 放在同一事务内，并发写入时避免链分叉。
+    // statement 按当前项目库缓存，保证写到正确的项目业务库。
+    const cache = cacheForDb();
     const tx = db.transaction(() => {
-      const last = lastHashStmt().get();
+      const last = cache.lastHash.get();
       const prevHash = last && last.hash ? last.hash : '';
       base.prev_hash = prevHash;
       base.hash = computeHash(base, prevHash);
-      insertLogStmt().run(base);
+      cache.insertLog.run(base);
     });
     tx.immediate();
   } catch (e) {

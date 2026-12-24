@@ -248,6 +248,11 @@ const App = {
       // 校验 token 有效性
       const me = await this.api('/api/auth/me');
       this.user = me;
+      if (me.project) sessionStorage.setItem('project', JSON.stringify(me.project));
+      if (!this.user.project) {
+        try { this.user.project = JSON.parse(sessionStorage.getItem('project') || 'null'); }
+        catch (_) { this.user.project = null; }
+      }
       sessionStorage.setItem('user', JSON.stringify(me));
     } catch (e) {
       // 已被其它终端挤下线：由 handleKicked 弹出提示，不再静默跳转；

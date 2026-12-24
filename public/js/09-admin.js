@@ -241,7 +241,7 @@ Object.assign(App, {
 
   // ========== 项目管理（多租户，仅平台管理员可见） ==========
   async renderProjects() {
-    const addBtn = `<button type="button" class="btn btn-primary" data-act="editProject">+ ${this.t('proj_add')}</button>`;
+    const addBtn = `<button type="button" class="btn btn-outline" data-act="showProjectHistory">${this.t('proj_history')}</button> <button type="button" class="btn btn-outline" data-act="showPlatformLog">${this.t('plat_log')}</button> <button type="button" class="btn btn-primary" data-act="editProject">+ ${this.t('proj_add')}</button>`;
     const toolbar = this.renderTableToolbar('proj_filter', 'App.onProjectsFilter()', addBtn);
     this.setMain(this.pageWrap(this.icon('settings', 'icon--title') + ' ' + this.t('proj_title'), this.t('proj_desc'), '', `<div id="projects-content" class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="projects-scroll"></div></div>`));
     try {
@@ -274,6 +274,156 @@ Object.assign(App, {
   },
 
   onProjectsFilter() { this.renderProjectsTable(); },
+
+  async showProjectHistory() {
+    // 工具栏：返回按钮 + 项目筛选 + 关键字搜索 + 分页
+    const projects = this._projectsData || [];
+    const projOpts = [`<option value="">${this.t('proj_all')}</option>`]
+      .concat(projects.map(p => `<option value="${p.id}">${this.docEsc(p.project_name)}</option>`)).join('');
+    const toolbar = `<div class="u-flex-wrap-center u-flex-wrap-center--gap">
+      <button type="button" class="btn btn-outline" data-act="gotoPage" data-goto-page="projects">${this.t('nav_projects')}</button>
+      <select id="ph_project" class="u-select-transparent" style="height:var(--control-h)">${projOpts}</select>
+      <div class="form-group" style="flex:1;max-width:320px;margin:0;margin-right:auto">
+        <input id="ph_keyword" type="text" placeholder="${this.t('quick_filter_ph')}" style="width:100%">
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" data-act="clearProjectHistoryFilter" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+    </div>`;
+    this.setMain(this.pageWrap(this.icon('settings', 'icon--title') + ' ' + this.t('proj_history'), '', '',
+      `<div class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="project-history-scroll"></div><div class="pu-pager" id="project-history-pager"></div></div>`));
+    // 翻页/每页条数切换都通过 _tableRenderers 回调到加载方法
+    this._tableRenderers = this._tableRenderers || {};
+    this._tableRenderers['project-history'] = () => this.loadProjectHistory();
+    this.getTableState('project-history').page = 1;
+    this.loadProjectHistory();
+  },
+
+  // 筛选输入/切换时回第一页再重新加载（输入做防抖）
+  onProjectHistoryFilter() {
+    const st = this.getTableState('project-history');
+    st.page = 1;
+    clearTimeout(this._phTimer);
+    this._phTimer = setTimeout(() => this.loadProjectHistory(), 200);
+  },
+
+  clearProjectHistoryFilter() {
+    const kw = document.getElementById('ph_keyword');
+    const proj = document.getElementById('ph_project');
+    if (kw) kw.value = '';
+    if (proj) proj.value = '';
+    this.onProjectHistoryFilter();
+  },
+
+  async loadProjectHistory() {
+    const scroll = document.getElementById('project-history-scroll');
+    const pager = document.getElementById('project-history-pager');
+    const st = this.getTableState('project-history');
+    const kw = (document.getElementById('ph_keyword') || {}).value || '';
+    const projId = (document.getElementById('ph_project') || {}).value || '';
+    const qs = new URLSearchParams();
+    if (kw.trim()) qs.set('keyword', kw.trim());
+    if (projId) qs.set('project_id', projId);
+    qs.set('page', String(st.page));
+    qs.set('pageSize', String(st.pageSize));
+    try {
+      const res = await this.api('/api/project-history?' + qs.toString());
+      // 服务端分页返回 { rows, total, page, page_size }；兼容老裸数组
+      const rows = res.rows || res;
+      const total = res.total != null ? res.total : rows.length;
+      this._tableTotals = this._tableTotals || {};
+      this._tableTotals['project-history'] = total;
+      const body = rows.length
+        ? `<div class="table-wrap"><table><thead><tr><th>${this.t('proj_name')}</th><th>${this.t('proj_history_action')}</th><th>${this.t('proj_history_detail')}</th><th>${this.t('ledger_date')}</th></tr></thead><tbody>${rows.map(r =>
+          `<tr><td>${this.docEsc(r.project_name || '')}</td><td>${this.docEsc(this.t('proj_history_' + r.action))}</td><td>${this.docEsc(r.description || '')}</td><td>${this.docEsc(this.fmtDateTime(r.created_at))}</td></tr>`
+        ).join('')}</tbody></table></div>`
+        : this.emptyState(this.t('proj_history_empty'));
+      scroll.innerHTML = body;
+      if (pager) pager.innerHTML = total > st.pageSize ? this.renderPager('project-history', total) : '';
+    } catch (e) {
+      scroll.innerHTML = this.emptyState(this.docEsc(e.message));
+      if (pager) pager.innerHTML = '';
+    }
+  },
+
+  // ========== 平台统一日志 ==========
+  async showPlatformLog() {
+    const catOpts = [
+      ['', 'plat_cat_all'], ['project', 'plat_cat_project'], ['user', 'plat_cat_user'],
+      ['login', 'plat_cat_login'], ['setting', 'plat_cat_setting'],
+    ].map(([v, k]) => `<option value="${v}">${this.t(k)}</option>`).join('');
+    const toolbar = `<div class="u-flex-wrap-center u-flex-wrap-center--gap">
+      <button type="button" class="btn btn-outline" data-act="gotoPage" data-goto-page="projects">${this.t('nav_projects')}</button>
+      <select id="pl_category" class="u-select-transparent" style="height:var(--control-h)">${catOpts}</select>
+      <div class="form-group" style="flex:1;max-width:320px;margin:0;margin-right:auto">
+        <input id="pl_keyword" type="text" placeholder="${this.t('quick_filter_ph')}" style="width:100%">
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" data-act="clearPlatformLogFilter" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+    </div>`;
+    this.setMain(this.pageWrap(this.icon('settings', 'icon--title') + ' ' + this.t('plat_log'), '', '',
+      `<div class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="platform-log-scroll"></div><div class="pu-pager" id="platform-log-pager"></div></div>`));
+    this._tableRenderers = this._tableRenderers || {};
+    this._tableRenderers['platform-log'] = () => this.loadPlatformLog();
+    this.getTableState('platform-log').page = 1;
+    this.loadPlatformLog();
+  },
+
+  onPlatformLogFilter() {
+    const st = this.getTableState('platform-log');
+    st.page = 1;
+    clearTimeout(this._plTimer);
+    this._plTimer = setTimeout(() => this.loadPlatformLog(), 200);
+  },
+
+  clearPlatformLogFilter() {
+    const kw = document.getElementById('pl_keyword');
+    const cat = document.getElementById('pl_category');
+    if (kw) kw.value = '';
+    if (cat) cat.value = '';
+    this.onPlatformLogFilter();
+  },
+
+  // 平台日志操作名映射：复用已有 i18n key
+  _platformLogActionText(action) {
+    const map = {
+      'user-assigned': 'proj_history_user_assigned',
+      'user-unassigned': 'proj_history_user_unassigned',
+      'created': 'proj_history_created', 'renamed': 'proj_history_renamed',
+      'active': 'proj_history_active', 'disabled': 'proj_history_disabled',
+      'archived': 'proj_history_archived', 'restored': 'proj_history_restored',
+      'login': 'proj_history_login',
+      'user-created': 'plat_act_user_created', 'user-deleted': 'plat_act_user_deleted',
+    };
+    return this.t(map[action] || action);
+  },
+
+  async loadPlatformLog() {
+    const scroll = document.getElementById('platform-log-scroll');
+    const pager = document.getElementById('platform-log-pager');
+    const st = this.getTableState('platform-log');
+    const kw = (document.getElementById('pl_keyword') || {}).value || '';
+    const cat = (document.getElementById('pl_category') || {}).value || '';
+    const qs = new URLSearchParams();
+    if (kw.trim()) qs.set('keyword', kw.trim());
+    if (cat) qs.set('category', cat);
+    qs.set('page', String(st.page));
+    qs.set('pageSize', String(st.pageSize));
+    try {
+      const res = await this.api('/api/platform-log?' + qs.toString());
+      const rows = res.rows || res;
+      const total = res.total != null ? res.total : rows.length;
+      this._tableTotals = this._tableTotals || {};
+      this._tableTotals['platform-log'] = total;
+      const body = rows.length
+        ? `<div class="table-wrap"><table><thead><tr><th>${this.t('plat_log_actor')}</th><th>${this.t('plat_log_category')}</th><th>${this.t('plat_log_action')}</th><th>${this.t('plat_log_target')}</th><th>${this.t('plat_log_detail')}</th><th>${this.t('ledger_date')}</th></tr></thead><tbody>${rows.map(r =>
+          `<tr><td>${this.docEsc(r.actor || '')}</td><td>${this.docEsc(this.t('plat_cat_' + (r.category || 'all')))}</td><td>${this.docEsc(this._platformLogActionText(r.action))}</td><td>${this.docEsc(r.target || '')}</td><td>${this.docEsc(r.description || '')}</td><td>${this.docEsc(this.fmtDateTime(r.created_at))}</td></tr>`
+        ).join('')}</tbody></table></div>`
+        : this.emptyState(this.t('plat_log_empty'));
+      scroll.innerHTML = body;
+      if (pager) pager.innerHTML = total > st.pageSize ? this.renderPager('platform-log', total) : '';
+    } catch (e) {
+      scroll.innerHTML = this.emptyState(this.docEsc(e.message));
+      if (pager) pager.innerHTML = '';
+    }
+  },
 
   async toggleProject(idOrEl) {
     const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
@@ -327,4 +477,17 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   if (e.target.id === 'u_role') { App.onUserRoleChange(e.target.value); }
+  // 项目变更记录页的项目筛选下拉
+  if (e.target.id === 'ph_project') { App.onProjectHistoryFilter(); }
+});
+
+// 项目变更记录页关键字输入（防抖由 onProjectHistoryFilter 内部处理）
+document.addEventListener('input', e => {
+  if (e.target.id === 'ph_keyword') { App.onProjectHistoryFilter(); }
+  if (e.target.id === 'pl_keyword') { App.onPlatformLogFilter(); }
+});
+
+// 平台日志页类别筛选
+document.addEventListener('change', e => {
+  if (e.target.id === 'pl_category') { App.onPlatformLogFilter(); }
 });

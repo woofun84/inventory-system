@@ -32,6 +32,29 @@ controlDb.exec(`CREATE TABLE IF NOT EXISTS projects (
 )`);
 controlDb.exec(`CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status)`);
 
+// 项目管理变更历史，独立于各项目的业务记录。
+controlDb.exec(`CREATE TABLE IF NOT EXISTS project_change_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+
+// 平台统一日志：独立于项目业务 audit_logs 与项目变更历史。
+// 覆盖所有平台管理活动（项目/用户/登录/设置），供平台日志页面统一展示。
+controlDb.exec(`CREATE TABLE IF NOT EXISTS platform_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+controlDb.exec(`CREATE INDEX IF NOT EXISTS idx_platform_logs_created ON platform_logs(created_at)`);
+controlDb.exec(`CREATE INDEX IF NOT EXISTS idx_platform_logs_category ON platform_logs(category)`);
+
 // 平台用户表：登录身份的唯一来源（阶段四起）。
 // role 保留历史字段（operator/admin），平台管理身份以 is_platform_admin 为准。
 controlDb.exec(`CREATE TABLE IF NOT EXISTS control_users (

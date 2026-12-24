@@ -26,6 +26,8 @@ const audit = require('../services/audit');
 const { clientIp } = require('../utils/client-ip');
 const controlUsers = require('../services/control-users');
 const { runWithProject } = require('../services/project-context');
+const projectHistory = require('../services/project-history');
+const platformLog = require('../services/platform-log');
 
 const router = express.Router();
 
@@ -149,6 +151,11 @@ router.post('/api/auth/login', async (req, res) => {
 
     // ⑤ 进入项目业务库上下文：建/对齐业务身份
     const bizUser = runWithProject(pid, () => ensureBusinessUser(cu));
+
+    // 平台登录事件记入中央库项目变更历史（按项目归属）与平台统一日志。
+    // 放在会话签发之前，保证记录与「成功登录」状态一致。
+    projectHistory.record(pid, 'login', cu.username);
+    platformLog.record({ actor: cu.username, category: 'login', action: 'login', target: project.project_name || project.project_code, description: `project_id=${pid}` });
 
     // ⑥ 签发会话（中央库 user_id + 当前项目 id，单终端登录）
     const sid = issueSession(cu, req, pid);

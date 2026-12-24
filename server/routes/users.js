@@ -21,6 +21,7 @@ const audit = require('../services/audit');
 const { clientIp } = require('../utils/client-ip');
 const controlUsers = require('../services/control-users');
 const controlDb = require('../control-db');
+const platformLog = require('../services/platform-log');
 const { runWithProject } = require('../services/project-context');
 
 const router = express.Router();
@@ -190,6 +191,7 @@ router.post('/api/users', requirePerm('users', 'create'), requireAdmin, requireP
     }
 
     userAudit(req, 'create', { key: 'audit_detail_user_create', params: { target: cu.username, role: cu.role } }, cu.username);
+    platformLog.record({ actor: req.user && req.user.username || 'system', category: 'user', action: 'user-created', target: cu.username, description: `role=${cu.role}` });
     const out = controlUserOut({ ...cu, projects: controlUsers.getUserProjects(cid) });
     res.json(out);
   } catch (e) {
@@ -361,6 +363,7 @@ router.delete('/api/users/:id', requirePerm('users', 'delete'), requireAdmin, re
   revokeAllSessions(id);
   invalidateGrantsCache();
   userAudit(req, 'delete', { key: 'audit_detail_user_delete', params: { target: cu.username, role: cu.role || '' } }, cu.username);
+  platformLog.record({ actor: req.user && req.user.username || 'system', category: 'user', action: 'user-deleted', target: cu.username });
   res.json({ success: true });
 });
 

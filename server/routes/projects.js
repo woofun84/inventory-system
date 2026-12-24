@@ -13,6 +13,11 @@ const controlDb = require('../control-db');
 const { PROJECTS_DIR } = require('../config');
 const { createProjectDatabase } = require('../services/project-template');
 const controlUsers = require('../services/control-users');
+const projectHistory = require('../services/project-history');
+const platformLog = require('../services/platform-log');
+
+// 当前平台操作人（requirePlatformAdmin 已把 control_user 挂到 req.user）
+function actorOf(req) { return (req.user && req.user.username) || 'system'; }
 
 const router = express.Router();
 
@@ -44,6 +49,29 @@ router.get('/api/projects', requirePlatformAdmin, (req, res) => {
   res.json(rows);
 });
 
+router.get('/api/project-history', requirePlatformAdmin, (req, res) => {
+  const q = req.query || {};
+  res.json(projectHistory.list({
+    projectId: q.project_id,
+    keyword: q.keyword,
+    page: q.page,
+    pageSize: q.pageSize,
+    limit: q.limit,
+  }));
+});
+
+// 平台统一日志（覆盖项目/用户/登录/设置等平台级活动）
+router.get('/api/platform-log', requirePlatformAdmin, (req, res) => {
+  const q = req.query || {};
+  res.json(platformLog.list({
+    category: q.category,
+    keyword: q.keyword,
+    page: q.page,
+    pageSize: q.pageSize,
+    limit: q.limit,
+  }));
+});
+
 // 创建项目
 router.post('/api/projects', requirePlatformAdmin, (req, res) => {
   try {
@@ -64,6 +92,8 @@ router.post('/api/projects', requirePlatformAdmin, (req, res) => {
   createProjectDatabase(projectCode, dbPath);
   const info = controlDb.prepare(`INSERT INTO projects (project_code, project_name, db_path)
     VALUES (?,?,?)`).run(projectCode, projectName, dbPath);
+  projectHistory.record(info.lastInsertRowid, 'created', projectName);
+  platformLog.record({ actor: actorOf(req), category: 'project', action: 'created', target: projectName, description: projectCode });
   res.json({ id: info.lastInsertRowid, project_code: projectCode, project_name: projectName, db_path: dbPath });
   } catch (e) {
     console.error('[projects] create failed:', e.stack || e.message);
@@ -80,6 +110,8 @@ router.put('/api/projects/:id', requirePlatformAdmin, (req, res) => {
   }
   const info = controlDb.prepare("UPDATE projects SET project_name=? WHERE id=? AND deleted_at=''").run(projectName, id);
   if (!info.changes) return res.status(404).json({ error: '项目不存在' });
+  projectHistory.record(id, 'renamed', projectName);
+  platformLog.record({ actor: actorOf(req), category: 'project', action: 'renamed', target: projectName });
   res.json({ ok: true, id, project_name: projectName });
 });
 
@@ -92,6 +124,8 @@ router.post('/api/projects/:id/status', requirePlatformAdmin, (req, res) => {
   }
   const info = controlDb.prepare("UPDATE projects SET status=? WHERE id=? AND deleted_at=''").run(status, id);
   if (!info.changes) return res.status(404).json({ error: '项目不存在' });
+  projectHistory.record(id, status, '');
+  platformLog.record({ actor: actorOf(req), category: 'project', action: status === 'active' ? 'active' : 'disabled', target: String(id) });
   res.json({ ok: true, id, status });
 });
 
@@ -125,6 +159,8 @@ router.post('/api/projects/:id/archive', requirePlatformAdmin, (req, res) => {
 
   // 3. 更新状态为 archived，记录归档路径
   controlDb.prepare("UPDATE projects SET status='archived', db_path=? WHERE id=?").run(dest, id);
+  projectHistory.record(id, 'archived', '');
+  platformLog.record({ actor: actorOf(req), category: 'project', action: 'archived', target: project.project_code });
   res.json({ ok: true, id, status: 'archived', archive_path: dest });
 });
 
@@ -148,6 +184,8 @@ router.post('/api/projects/:id/restore', requirePlatformAdmin, (req, res) => {
     }
   }
   controlDb.prepare("UPDATE projects SET status='active', db_path=? WHERE id=?").run(dest, id);
+  projectHistory.record(id, 'restored', '');
+  platformLog.record({ actor: actorOf(req), category: 'project', action: 'restored', target: project.project_code });
   res.json({ ok: true, id, status: 'active', db_path: dest });
 });
 
@@ -173,11 +211,26 @@ router.put('/api/users/:id/projects', requirePlatformAdmin, (req, res) => {
     const p = controlDb.prepare("SELECT id FROM projects WHERE id=? AND deleted_at=''").get(Number(pid));
     if (!p) return res.status(400).json({ error: `项目 ${pid} 不存在` });
   }
-  controlUsers.assignProjects(userId, project_ids, default_project_id || project_ids[0]);
+  // 分配是覆盖式：先取旧归属，按项目 diff 出「新增分配 / 移除分配」记入变更历史。
+  const oldPids = new Set(controlUsers.getUserProjects(userId).map(p => p.id));
+  const newPids = project_ids.map(Number);
+  controlUsers.assignProjects(userId, newPids, default_project_id || newPids[0]);
   // 分配完成后立即为新分配项目初始化业务身份（密码/姓名/状态按中央库同步），
   // 否则用户登录新项目时会因项目库无业务身份被 NO_BUSINESS_USER 拒绝。
   const cu = controlDb.prepare('SELECT * FROM control_users WHERE id=?').get(userId);
   controlUsers.ensureBusinessUsersForAssignedProjects(cu);
+  for (const pid of newPids) {
+    if (!oldPids.has(pid)) {
+      projectHistory.record(pid, 'user-assigned', user.username);
+      platformLog.record({ actor: actorOf(req), category: 'user', action: 'user-assigned', target: user.username, description: `project_id=${pid}` });
+    }
+  }
+  for (const oldPid of oldPids) {
+    if (!newPids.includes(oldPid)) {
+      projectHistory.record(oldPid, 'user-unassigned', user.username);
+      platformLog.record({ actor: actorOf(req), category: 'user', action: 'user-unassigned', target: user.username, description: `project_id=${oldPid}` });
+    }
+  }
   res.json({ ok: true, user_id: userId, projects: controlUsers.getUserProjects(userId) });
 });
 
