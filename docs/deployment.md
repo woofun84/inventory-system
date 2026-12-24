@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-24（第六轮：新建用户项目归属补丁）
+### 2026-12-25（第七轮：项目变更历史 + 平台统一日志）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `a1f09a9` | 新建用户弹窗补上「所属项目」多选（此前项目列表加载被 if(id) 包住，新建时不渲染多选，导致 wf/www 等账号只有中央库身份、user_projects 无归属，登录被 NO_PROJECT_ACCESS 拒）；新建默认勾选当前所在项目；未勾选项目时前端拦截；i18n 新增 user_project_required | `node tools/check-syntax.js` 78 文件 0 失败；构建模式部署，同步 93 个文件、上传 dist 产物（app.b826046922.js），服务 active，index 200、/api/health 200 |
+| `5100096` | 侧边栏显示当前项目名；中央库新增 `project_change_history`（项目生命周期）与 `platform_logs`（登录/项目CRUD/用户CRUD/物料/供应商/参数设置）两张表；审计中间件对管理类写操作自动镜像到 platform_logs；修复审计日志 prepared statement 跨项目串库 bug；项目变更记录页与平台日志页支持筛选、分页、中英文案 | `node tools/check-syntax.js` 80 文件 0 失败；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200；线上 control.db 两张新表已自动建好，`/api/platform-log` 已挂载并 requirePlatformAdmin 保护 |
