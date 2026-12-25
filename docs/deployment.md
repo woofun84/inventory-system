@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-26（第二十七轮：平台日志说明文案双语切换 + 状态列）
+### 2026-12-26（第二十八轮：全局登录锁定补写平台安全日志 + 自动关联中央用户ID）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `f21fcf1` | ① description 从服务端硬编码中文改为前端按 action i18n key + detail_json 参数现拼，切换中英文时说明文字即时切换；② 新增状态列（success/failed/denied → 成功/失败/拒绝 badge 徽章，对齐系统日志）；③ 新增 25 个 plat_desc_* + 3 个 plat_status_* i18n key（中英成对） | `npm run check` 全绿（i18n zh=1693 en=1693）；构建模式部署，上传 dist 产物（app.178d186969.js），服务 active，index 200、/api/health 200 |
+| `999a2c9` | ① 登录锁定/IP阻断/密码错误达阈值 3 处补写平台 security 日志（category=security, action=user-login-locked, status=denied），同时保留项目系统日志；② platformLog.record() 未显式传 actorControlUserId 时自动按 actor 用户名反查 control_users.id，用户改名/删除后历史日志仍可通过中央用户 ID 关联 | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，服务 active，index 200、/api/health 200 |
