@@ -107,6 +107,8 @@ router.get('/api/users', requirePerm('users', 'view'), requireAdmin, requirePlat
 
 // 解除登录锁定：清空失败计数与 locked_until，不动密码与会话
 router.post('/api/users/:id/unlock', requirePerm('users', 'edit'), requireAdmin, requirePlatformAdmin, (req, res) => {
+  // 路由内部已手写 userAudit('unlock') + platformLog.record，跳过通用审计中间件兜底避免重复
+  req.skipGenericAudit = true;
   const id = Number(req.params.id);
   const u = controlDb.prepare('SELECT * FROM control_users WHERE id=?').get(id);
   if (!u) return res.status(404).json({ error: '用户不存在' });
@@ -133,6 +135,8 @@ router.get('/api/permissions/catalog', requirePerm('users', 'view'), requireAdmi
 // 全局创建用户：先写中央库 control_users，再为已分配项目初始化业务身份。
 // body: { username, password, name, role, status, project_ids, default_project_id, permissions }
 router.post('/api/users', requirePerm('users', 'create'), requireAdmin, requirePlatformAdmin, async (req, res) => {
+  // 路由内部已手写 userAudit('create') + platformLog.record，跳过通用审计中间件兜底避免重复
+  req.skipGenericAudit = true;
   const actorIsPlatformAdmin = req.isPlatformAdmin;
   const { username, password, name, role, status, project_ids, default_project_id, permissions } = req.body || {};
   if (!username || !password) return res.status(400).json({ error: '请填写用户名和密码' });
@@ -213,6 +217,11 @@ router.post('/api/users', requirePerm('users', 'create'), requireAdmin, requireP
 // role/permissions 作用于「当前项目」业务身份（项目隔离，不同项目角色可以不同）。
 // 全局 role 字段仅作登录镜像默认值，项目内业务角色以项目库 users.role 为准。
 router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, requirePlatformAdmin, async (req, res) => {
+  // 本接口是混合事件（中央身份变更 + 项目内权限变更），路由内部已逐项手写精确审计：
+  //   - 项目内 role/permissions 变更 → userAudit 写项目系统日志
+  //   - 中央库 name/status/password 变更 → 同步 platformLog.record 写平台日志
+  // 通用审计中间件的兜底 update 会造成项目系统日志重复，这里显式跳过。
+  req.skipGenericAudit = true;
   const id = Number(req.params.id);
   const { name, status, password, role, permissions } = req.body || {};
   const cu = controlDb.prepare('SELECT * FROM control_users WHERE id=?').get(id);
@@ -382,6 +391,8 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, require
 // 项目业务身份不主动清理——项目库 users 行由项目自己的「清空/重置」维护，
 // 避免跨项目批量删除破坏项目内审计/单据的 created_by 引用。
 router.delete('/api/users/:id', requirePerm('users', 'delete'), requireAdmin, requirePlatformAdmin, (req, res) => {
+  // 路由内部已手写 userAudit('delete') + platformLog.record，跳过通用审计中间件兜底避免重复
+  req.skipGenericAudit = true;
   const id = Number(req.params.id);
   if (id === req.user.control_id) return res.status(400).json({ error: '不能删除当前登录的账号' });
   const cu = controlDb.prepare('SELECT * FROM control_users WHERE id=?').get(id);

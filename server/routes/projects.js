@@ -348,6 +348,9 @@ router.get('/api/users/:id/projects', requirePlatformAdmin, (req, res) => {
 
 // 分配用户项目（覆盖式）
 router.put('/api/users/:id/projects', requirePlatformAdmin, (req, res) => {
+  // 分配/移除项目归属是纯平台级事件，不走项目系统日志；
+  // 显式跳过通用审计中间件的兜底写入，避免在当前项目 audit_logs 里产生归口错误的记录。
+  req.skipGenericAudit = true;
   const userId = Number(req.params.id);
   const { project_ids, default_project_id } = req.body || {};
   const user = controlDb.prepare('SELECT id, username FROM control_users WHERE id=?').get(userId);
