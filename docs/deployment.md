@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-26（第二十三轮：所有平台级项目管理路由跳过通用审计中间件）
+### 2026-12-26（第二十四轮：用户管理全部归口平台日志）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `86537d9` | 修复归口错误：所有平台级项目管理路由（清空平台日志、创建项目、改名、启用/停用、归档、恢复、彻底删除）统一设 skipGenericAudit，避免通用审计中间件兜底在项目系统日志产生归口错误的重复记录。根因：这些路由内部已写 platformLog.record + projectHistory.record，中间件兜底会造成项目系统日志重复 | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、服务 active，index 200、/api/health 200 |
+| `6797f7f` | 按用户确认的新边界重构日志归口：项目系统日志只记录登录/退出/业务操作（物料/单据）；用户管理（创建/改角色/改状态/改权限/改密码/删除/解除锁定）全部属于平台级事件。① userAudit() 从写项目 audit_logs 改为写 platform_logs（category=platform-user）；② 删除 update/create/delete 路由里重复的显式 platformLog.record（userAudit 已统一写）；③ unlock 保留显式 security 日志（category=security）；④ 删除 8 个不再使用的 i18n key | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、上传 dist 产物（app.a00cdd550f.js），服务 active，index 200、/api/health 200 |
