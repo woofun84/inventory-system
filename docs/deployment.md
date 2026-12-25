@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-26（第二十五轮：平台日志说明文字写清楚）
+### 2026-12-26（第二十六轮：平台日志中文界面正确显示中文）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `80cc4e5` | 平台日志 description 全部改为可读中文：① 分配/移除项目归属从「到项目 5」改为「到项目 默认项目（demo）」；② 启用/停用项目从「启用项目 5」改为「启用项目 默认项目（demo）」；③ userAudit 的 action 从机器名（role-change）改为中文（修改角色）；④ 认证失败从「status=400 reason=project-not-found」改为「登录失败：admin（项目不存在）」；⑤ 登录成功去掉 project_id= 后缀；⑥ 改密成功/失败、解除锁定补 description | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、服务 active，index 200、/api/health 200 |
+| `e21a601` | 修复平台日志 category 和 action 列在中文界面显示英文机器名的问题：① category 列从直接拼 key（plat_cat_platform-user 不匹配下划线 key）改为 _platformLogCategoryText() 映射；② action 列 _platformLogActionText() 补齐所有 action 的 i18n key 映射（原只覆盖 2 个，其余 fallthrough 显示英文机器名）；③ 新增 10 个 plat_act_* i18n key（中英成对） | `npm run check` 全绿（i18n zh=1668 en=1668）；构建模式部署，上传 dist 产物（app.dd01d3929b.js），服务 active，index 200、/api/health 200 |
