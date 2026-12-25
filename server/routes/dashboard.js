@@ -16,22 +16,37 @@ const TXN_UNION = `
   UNION ALL
   SELECT 'out' AS side, cost_amount AS amount, date, status FROM outbound
 `;
-const MONTH_STMT = db.prepare(`
-  SELECT COALESCE(SUM(CASE WHEN side='in' THEN amount ELSE 0 END),0) AS amount_in,
-         COALESCE(SUM(CASE WHEN side='out' THEN amount ELSE 0 END),0) AS amount_out,
-         COALESCE(SUM(CASE WHEN side='in' THEN 1 ELSE 0 END),0) AS c_in,
-         COALESCE(SUM(CASE WHEN side='out' THEN 1 ELSE 0 END),0) AS c_out
-  FROM (${TXN_UNION}) t
-  WHERE t.date>=? AND t.date<? AND t.status='posted'
-`);
-const TREND_STMT = db.prepare(`
-  SELECT substr(date,1,7) AS ym,
-         COALESCE(SUM(CASE WHEN side='in' THEN amount ELSE 0 END),0) AS amount_in,
-         COALESCE(SUM(CASE WHEN side='out' THEN amount ELSE 0 END),0) AS amount_out
-  FROM (${TXN_UNION}) t
-  WHERE t.date>=? AND t.date<? AND t.status='posted'
-  GROUP BY substr(date,1,7)
-`);
+
+// prepared statement 按当前项目库缓存（与 audit.js cacheForDb / auto-backup upsert 同一思路）：
+// better-sqlite3 的 statement 绑定在「生成它的连接」上，多租户下 db 是按上下文切换的代理，
+// 若在模块顶层一次性 prepare，会永远绑在默认连接（demo/旧单库）上，导致新项目看板读出旧库金额。
+const stmtCache = new Map(); // db.name → { month, trend }
+function stmts() {
+  const key = db.name || 'default';
+  let c = stmtCache.get(key);
+  if (!c) {
+    c = {
+      month: db.prepare(`
+        SELECT COALESCE(SUM(CASE WHEN side='in' THEN amount ELSE 0 END),0) AS amount_in,
+               COALESCE(SUM(CASE WHEN side='out' THEN amount ELSE 0 END),0) AS amount_out,
+               COALESCE(SUM(CASE WHEN side='in' THEN 1 ELSE 0 END),0) AS c_in,
+               COALESCE(SUM(CASE WHEN side='out' THEN 1 ELSE 0 END),0) AS c_out
+        FROM (${TXN_UNION}) t
+        WHERE t.date>=? AND t.date<? AND t.status='posted'
+      `),
+      trend: db.prepare(`
+        SELECT substr(date,1,7) AS ym,
+               COALESCE(SUM(CASE WHEN side='in' THEN amount ELSE 0 END),0) AS amount_in,
+               COALESCE(SUM(CASE WHEN side='out' THEN amount ELSE 0 END),0) AS amount_out
+        FROM (${TXN_UNION}) t
+        WHERE t.date>=? AND t.date<? AND t.status='posted'
+        GROUP BY substr(date,1,7)
+      `),
+    };
+    stmtCache.set(key, c);
+  }
+  return c;
+}
 
 // 成本差异阈值：|累计未结转差异| 超过库存总金额的 5% 时，前端标黄提示。
 // 需要调整口径时只改这一个常量（0.05 = 5%）。
@@ -47,7 +62,7 @@ router.get('/api/dashboard', requirePerm('dashboard', 'view'), (req, res) => {
   const now = new Date();
   const monthStart = time.toLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
   const monthEnd = time.toLocalDate(new Date(now.getFullYear(), now.getMonth() + 1, 1));
-  const monthStats = MONTH_STMT.get(monthStart, monthEnd);
+  const monthStats = stmts().month.get(monthStart, monthEnd);
   const monthInAmount = monthStats.amount_in;
   const monthOutAmount = monthStats.amount_out;
   const monthInCount = monthStats.c_in;
@@ -115,7 +130,7 @@ router.get('/api/dashboard', requirePerm('dashboard', 'view'), (req, res) => {
   const trendStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
   const trendEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const trendMap = new Map();
-  TREND_STMT.all(time.toLocalDate(trendStart), time.toLocalDate(trendEnd))
+  stmts().trend.all(time.toLocalDate(trendStart), time.toLocalDate(trendEnd))
     .forEach(r => trendMap.set(r.ym, r));
   const months = [];
   for (let i = 5; i >= 0; i--) {
