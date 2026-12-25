@@ -213,7 +213,11 @@ router.get('/api/settings/backup/download', requireAdmin, (req, res) => {
   try {
     tmp = path.join(os.tmpdir(), `inventory-backup-${Date.now()}-${Math.random().toString(16).slice(2)}.zip`);
     const r = backupPackage.createPackage(tmp);
-    const name = `inventory-backup-${stamp(false)}.zip`;
+    // 下载文件名带 project_code 前缀，下载到本地可直观看出归属（目录已按项目隔离）
+    const pid = getCurrentProjectId();
+    const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
+    const code = row && row.project_code ? row.project_code : 'unknown';
+    const name = `inventory-backup-${code}-${stamp(false)}.zip`;
     recordOp(req, 'backup', { key: 'audit_detail_backup', params: { file: name, images: r.imageCount } });
     res.download(tmp, name, err => {
       fs.unlink(tmp, () => {});
@@ -553,8 +557,11 @@ router.put('/api/settings/backup/auto', requireAdmin, (req, res) => {
 
 router.post('/api/settings/backup/auto/run', requireAdmin, async (req, res) => {
   try {
-    // 备份目录按项目隔离（阶段八）：dest 由当前项目上下文算出
-    const dest = path.join(backupDir(), 'auto-backup-latest.zip');
+    // 备份目录按项目隔离（阶段八）：dest 由当前项目上下文算出，文件名带 project_code 前缀
+    const pid = getCurrentProjectId();
+    const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
+    const code = row && row.project_code ? row.project_code : 'unknown';
+    const dest = path.join(backupDir(), `auto-backup-${code}-latest.zip`);
     const r = await autoBackupSvc.runNow(dest);
     recordOp(req, 'auto-backup', { key: 'audit_detail_auto_backup', params: { file: r.file } });
     res.json({ success: true, ...autoBackupSvc.status(), ranAt: r.at });

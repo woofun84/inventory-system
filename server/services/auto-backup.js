@@ -3,7 +3,8 @@
  *
  * 设计要点：
  *  1. 频率由管理员在「参数设置」里选择：每小时 / 每天 / 每周（每天、每周可指定具体时刻，每周可指定星期）。
- *  2. 每次执行都覆盖同一份文件 backups/{project_code}/auto-backup-latest.zip（多租户按项目隔离），
+ *  2. 每次执行都覆盖同一份文件 backups/{project_code}/auto-backup-{project_code}-latest.zip（多租户按项目隔离），
+ *     文件名带项目 code 前缀，下载到本地可直观看出归属；
  *     只保留最新一份，不产生历史备份堆积；危险操作（清库 / 恢复）前的临时备份仍走 settings-ops.js 的时间戳命名。
  *  3. 配置存在 params 表（key = auto_backup），运行状态（last_run_at/last_error）单独存
  *    key = auto_backup_state，避免每次备份都覆写配置；读时兼容旧版本把状态混在配置里的格式。
@@ -23,7 +24,6 @@ const controlDb = require('../control-db');
 const { runWithProject } = require('./project-context');
 
 const { BACKUP_DIR } = require('../config');
-const FILE_NAME = 'auto-backup-latest.zip';
 const PARAM_KEY = 'auto_backup';
 const STATE_KEY = 'auto_backup_state';
 const TICK_MS = 30 * 1000;
@@ -53,8 +53,17 @@ function backupDir() {
   throw new Error('项目不存在或已删除：' + pid);
 }
 
+// 备份文件名按项目 code 前缀（下载到本地可直观看出归属；目录已按项目隔离，文件名再带 code 双保险）
+function fileName() {
+  const pid = require('./project-context').getCurrentProjectId();
+  if (!pid) throw new Error('缺少项目上下文：无法定位当前项目自动备份文件名');
+  const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
+  if (!row || !row.project_code) throw new Error('项目不存在或已删除：' + pid);
+  return `auto-backup-${row.project_code}-latest.zip`;
+}
+
 function targetFile() {
-  return path.join(backupDir(), FILE_NAME);
+  return path.join(backupDir(), fileName());
 }
 
 // 列出所有启用且未删除的项目（定时任务遍历用）：id + project_code
@@ -243,7 +252,7 @@ function status() {
     weekday: s.weekday,
     lastRunAt: s.last_run_at || 0,
     lastError: s.last_error || '',
-    file: FILE_NAME,
+    file: fileName(),
     exists,
     size,
     mtime,

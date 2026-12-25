@@ -232,7 +232,7 @@ const I18N = {
     set_auto_file: '备份文件：{file}（{size}）',
     set_auto_missing: '备份文件尚未生成',
     set_auto_error: '最近一次失败：{msg}',
-    set_auto_note: '备份文件为服务器 backups/auto-backup-latest.zip（数据库 + 图片），只保留最新一份；设置存于数据库，重启后仍生效。',
+    set_auto_note: '备份文件为服务器 backups/{项目编码}/auto-backup-{项目编码}-latest.zip（数据库 + 图片），只保留最新一份；设置存于数据库，重启后仍生效。',
     set_auto_enable: '启用自动备份',
     set_auto_disable: '关闭自动备份',
     set_auto_save: '保存设置',

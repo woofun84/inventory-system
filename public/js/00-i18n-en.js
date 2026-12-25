@@ -229,7 +229,7 @@ I18N.en = {
     set_auto_file: 'Backup file: {file} ({size})',
     set_auto_missing: 'The backup file has not been created yet',
     set_auto_error: 'Last failure: {msg}',
-    set_auto_note: 'Server file: backups/auto-backup-latest.zip (database + images). Only the latest copy is kept.',
+    set_auto_note: 'Server file: backups/{project_code}/auto-backup-{project_code}-latest.zip (database + images). Only the latest copy is kept.',
     set_auto_enable: 'Enable Automatic Backup',
     set_auto_disable: 'Disable Automatic Backup',
     set_auto_save: 'Save Settings',
