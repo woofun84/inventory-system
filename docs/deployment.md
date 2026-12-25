@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第七轮：项目变更历史 + 平台统一日志）
+### 2026-12-25（第八轮：多租户审计证据与自动备份按项目隔离）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `5100096` | 侧边栏显示当前项目名；中央库新增 `project_change_history`（项目生命周期）与 `platform_logs`（登录/项目CRUD/用户CRUD/物料/供应商/参数设置）两张表；审计中间件对管理类写操作自动镜像到 platform_logs；修复审计日志 prepared statement 跨项目串库 bug；项目变更记录页与平台日志页支持筛选、分页、中英文案 | `node tools/check-syntax.js` 80 文件 0 失败；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200；线上 control.db 两张新表已自动建好，`/api/platform-log` 已挂载并 requirePlatformAdmin 保护 |
+| `4309d4c` | 修复审查报告指出的两处多租户隔离缺陷：① 审计证据文件 `audit-evidence.log` 从全局常量改为 `evidenceFile()`，按当前项目业务库目录（`db.name` 的 dirname）解析，各项目清库/恢复证据落到各自项目库同目录，兼容模式回退 DB_PATH 目录；② 自动备份定时任务 `tick()` 改为遍历所有 active 项目并在 `runWithProject(pid)` 上下文内执行一次，各项目读自己库的配置、备份到 `backups/{code}/auto-backup-latest.zip`、状态写回自己项目库；同时把 upsert statement 按 `db.name` 缓存，避免绑定默认连接写错库 | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；本地两项目（demo + 临时 demo2）验证证据路径按项目隔离、自动备份 status 各自独立读取；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200 |
