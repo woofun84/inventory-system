@@ -198,7 +198,8 @@ router.post('/api/projects/:id/restore', requirePlatformAdmin, (req, res) => {
 //  1. 仅平台管理员；
 //  2. 请求体必须传 confirm = "DELETE PROJECT {project_code}"，输入项目编码确认；
 //  3. 项目必须先停用（status='disabled'），不能直接删 active 项目；
-//  4. 删除后项目目录/归档目录/备份目录全部物理清除，中央库关系一并清除。
+//  4. 系统必须保留至少一个项目（不能删最后一个），否则登录/新建项目全锁死；
+//  5. 删除后项目目录/归档目录/备份目录全部物理清除，中央库关系一并清除。
 router.delete('/api/projects/:id', requirePlatformAdmin, (req, res) => {
   const fs = require('fs');
   const id = Number(req.params.id);
@@ -210,7 +211,13 @@ router.delete('/api/projects/:id', requirePlatformAdmin, (req, res) => {
     return res.status(400).json({ error: '项目仍在启用中，请先停用再彻底删除', code: 'PROJECT_MUST_DISABLED' });
   }
 
-  // 2. 输入确认：confirm 必须等于 "DELETE PROJECT {project_code}"
+  // 2. 不能删最后一个项目（否则登录/新建项目全锁死，无法自恢复）
+  const remaining = controlDb.prepare("SELECT COUNT(*) as c FROM projects WHERE deleted_at=''").get().c;
+  if (remaining <= 1) {
+    return res.status(400).json({ error: '系统必须保留至少一个项目，不能删除最后一个', code: 'LAST_PROTECTED' });
+  }
+
+  // 3. 输入确认：confirm 必须等于 "DELETE PROJECT {project_code}"
   const confirm = String((req.body || {}).confirm || '').trim();
   const expected = `DELETE PROJECT ${project.project_code}`;
   if (confirm !== expected) {
@@ -218,37 +225,37 @@ router.delete('/api/projects/:id', requirePlatformAdmin, (req, res) => {
   }
 
   try {
-    // 3. 关闭该项目数据库连接（避免 SQLite 文件占用，含 -wal/-shm）
+    // 4. 关闭该项目数据库连接（避免 SQLite 文件占用，含 -wal/-shm）
     try {
       const { closeProjectDb } = require('../services/project-db');
       closeProjectDb(id);
     } catch (e) { /* 连接可能未建立，忽略 */ }
 
-    // 4. 删除项目目录 data/projects/{code}/（含 inventory.db / -wal / -shm / uploads/）
+    // 5. 删除项目目录 data/projects/{code}/（含 inventory.db / -wal / -shm / uploads/）
     const projectDir = path.join(PROJECTS_DIR, project.project_code);
     if (fs.existsSync(projectDir)) {
       fs.rmSync(projectDir, { recursive: true, force: true });
     }
 
-    // 5. 删除归档目录 data/archive/{code}/
+    // 6. 删除归档目录 data/archive/{code}/
     const archiveDir = path.join(path.dirname(PROJECTS_DIR), 'archive', project.project_code);
     if (fs.existsSync(archiveDir)) {
       fs.rmSync(archiveDir, { recursive: true, force: true });
     }
 
-    // 6. 删除备份目录 backups/{code}/
+    // 7. 删除备份目录 backups/{code}/
     const { BACKUP_DIR } = require('../config');
     const backupDir = path.join(BACKUP_DIR, project.project_code);
     if (fs.existsSync(backupDir)) {
       fs.rmSync(backupDir, { recursive: true, force: true });
     }
 
-    // 7. 清除中央库：user_projects 关系 + 项目变更历史 + projects 记录
+    // 8. 清除中央库：user_projects 关系 + 项目变更历史 + projects 记录
     controlDb.prepare('DELETE FROM user_projects WHERE project_id=?').run(id);
     controlDb.prepare('DELETE FROM project_change_history WHERE project_id=?').run(id);
     controlDb.prepare('DELETE FROM projects WHERE id=?').run(id);
 
-    // 8. 写平台日志（删除人、项目编码、时间）
+    // 9. 写平台日志（删除人、项目编码、时间）
     platformLog.record({
       actor: actorOf(req),
       category: 'project',
