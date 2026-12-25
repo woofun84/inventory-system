@@ -6,8 +6,9 @@
  *
  * 完整性：每条日志带 prev_hash / hash 哈希链（sha256），任何字段被改写或中间行被删除，
  *   verifyChain() 都能定位第一个断点。存量库升级前写入的记录 hash 为空，按「链前遗留」跳过。
- * 独立留痕：清空类操作额外写一份只追加 JSON 行到数据目录 audit-evidence.log，
- *   即使日志表被清空，仍可从该文件追到「谁在何时清空了多少条、清空前的链尾」。
+ * 独立留痕：清空类操作额外写一份只追加 JSON 行到当前业务库所在目录 audit-evidence.log，
+ *   多租户下与项目库同目录（见 evidenceFile()），即使日志表被清空，仍可从该文件追到
+ *   「谁在何时清空了多少条、清空前的链尾」。
  */
 const fs = require('fs');
 const path = require('path');
@@ -64,12 +65,24 @@ function maskRowDetail(row, canViewPrice) {
   return row;
 }
 
-const EVIDENCE_FILE = path.join(path.dirname(DB_PATH), 'audit-evidence.log');
+// 证据文件与当前业务库同目录（多租户按项目隔离）：
+// audit_logs 落在哪一个项目库，证据文件就写在该项目库所在目录，不同项目互不混淆。
+// db.name 是底层 better-sqlite3 连接的文件路径（见 cacheForDb 的同一思路）；
+// 无项目上下文（兼容模式）回退 DB_PATH 所在目录，与旧单库行为一致。
+function evidenceFile() {
+  let dir;
+  try {
+    const name = db.name;
+    if (name) dir = path.dirname(name);
+  } catch (e) { /* 回退默认目录 */ }
+  if (!dir) dir = path.dirname(DB_PATH);
+  return path.join(dir, 'audit-evidence.log');
+}
 // 只追加留痕：失败不影响主流程（文件权限不足、磁盘满等）
 function appendEvidence(entry) {
   try {
     const line = JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n';
-    fs.appendFileSync(EVIDENCE_FILE, line, 'utf8');
+    fs.appendFileSync(evidenceFile(), line, 'utf8');
     return true;
   } catch (e) {
     console.error('[audit] 独立留痕写入失败:', e.message);
@@ -263,6 +276,6 @@ function list(q = {}, opts = {}) {
 }
 
 module.exports = {
-  record, list, verifyChain, chainHead, appendEvidence, EVIDENCE_FILE, summarize, maskRowDetail,
+  record, list, verifyChain, chainHead, appendEvidence, evidenceFile, summarize, maskRowDetail,
   chainAnchor, pruneBefore,
 };

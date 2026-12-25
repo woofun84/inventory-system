@@ -3,20 +3,25 @@
  *
  * 设计要点：
  *  1. 频率由管理员在「参数设置」里选择：每小时 / 每天 / 每周（每天、每周可指定具体时刻，每周可指定星期）。
- *  2. 每次执行都覆盖同一份文件 backups/auto-backup-latest.zip，只保留最新一份，
- *     不产生历史备份堆积；危险操作（清库 / 恢复）前的临时备份仍走 settings-ops.js 的时间戳命名。
+ *  2. 每次执行都覆盖同一份文件 backups/{project_code}/auto-backup-latest.zip（多租户按项目隔离），
+ *     只保留最新一份，不产生历史备份堆积；危险操作（清库 / 恢复）前的临时备份仍走 settings-ops.js 的时间戳命名。
+ *     兼容模式（无项目）写在 backups/auto-backup-latest.zip。
  *  3. 配置存在 params 表（key = auto_backup），运行状态（last_run_at/last_error）单独存
  *    key = auto_backup_state，避免每次备份都覆写配置；读时兼容旧版本把状态混在配置里的格式。
- *    重启后若发现已过期会立即补一次。
+ *    配置与状态都落在「当前项目业务库」，不同项目互不影响；重启后若发现已过期会立即补一次。
  *  4. 备份包与手动下载一致：数据库快照 + 物料图片 + manifest，先写 .tmp 再改名替换，
  *     避免写入中途留下半个文件。旧版本留下的 auto-backup-latest.db 不会被自动删除。
  *  5. 定时任务由 server.js 启动时调用 start() 注册，进程内单实例。
+ *     多租户下 tick 遍历所有 active 项目，在各自项目上下文（runWithProject）内执行一次，
+ *     因此自动备份天然按项目隔离，不会因「后台任务无项目上下文」而写到统一目录。
  */
 const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
 const db = require('../db');
 const audit = require('./audit');
+const controlDb = require('../control-db');
+const { runWithProject } = require('./project-context');
 
 const { BACKUP_DIR } = require('../config');
 const FILE_NAME = 'auto-backup-latest.zip';
@@ -38,8 +43,31 @@ const DEFAULTS = {
   last_error: '',
 };
 
+// 备份目录按项目隔离（阶段八）：backups/{project_code}/
+// 与 settings-ops.js 的 backupDir() 同一口径；无项目上下文（兼容模式）用默认目录。
+// 这里不引入 settings-ops 反向依赖，直接按项目上下文解析目录。
+function backupDir() {
+  const pid = require('./project-context').getCurrentProjectId();
+  if (pid) {
+    const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
+    if (row && row.project_code) return path.join(BACKUP_DIR, row.project_code);
+  }
+  return BACKUP_DIR;
+}
+
 function targetFile() {
-  return path.join(BACKUP_DIR, FILE_NAME);
+  return path.join(backupDir(), FILE_NAME);
+}
+
+// 列出所有启用且未删除的项目（定时任务遍历用）：id + project_code
+function listActiveProjects() {
+  try {
+    return controlDb.prepare(
+      "SELECT id, project_code FROM projects WHERE status='active' AND deleted_at='' ORDER BY id"
+    ).all();
+  } catch (e) {
+    return [];
+  }
 }
 
 function clampInt(v, min, max, fallback) {
@@ -75,8 +103,20 @@ function read() {
   };
 }
 
-const upsertParam = db.prepare(`INSERT INTO params (key, value) VALUES (?, ?)
-                                ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
+// prepared statement 按当前项目库缓存（与 audit.js cacheForDb 同思路）：
+// better-sqlite3 的 statement 绑定在「生成它的连接」上，多租户下 db 是按上下文切换的代理，
+// 若用单一全局 statement，首次写入后永远绑在首个项目库连接，后续项目会把配置写到错库。
+const stmtCache = new Map(); // db.name → upsertParam
+function upsertParam() {
+  const key = db.name || 'default';
+  let s = stmtCache.get(key);
+  if (!s) {
+    s = db.prepare(`INSERT INTO params (key, value) VALUES (?, ?)
+                      ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
+    stmtCache.set(key, s);
+  }
+  return s;
+}
 
 // 写入时拆分：运行态只写 auto_backup_state，配置只写 auto_backup（不再被运行态频繁覆写）
 function write(next) {
@@ -85,9 +125,10 @@ function write(next) {
     enabled: s.enabled, mode: s.mode, hour: s.hour, minute: s.minute, weekday: s.weekday,
   };
   const state = { last_run_at: s.last_run_at, last_error: s.last_error };
+  const up = upsertParam();
   db.transaction(() => {
-    upsertParam.run(PARAM_KEY, JSON.stringify(cfg));
-    upsertParam.run(STATE_KEY, JSON.stringify(state));
+    up.run(PARAM_KEY, JSON.stringify(cfg));
+    up.run(STATE_KEY, JSON.stringify(state));
   })();
   return s;
 }
@@ -215,23 +256,42 @@ function status() {
 let timer = null;
 let running = false;
 
-async function tick() {
-  if (running) return;
+// 在指定项目上下文内执行一次自动备份：读项目库配置 → 判到期 → 备份 → 写状态。
+// runNow()/read()/write()/audit.record() 全部通过 db 代理落到当前项目库，
+// targetFile() 也按当前项目上下文解析到 backups/{code}/。
+async function backupOneInContext() {
   let s;
   try { s = read(); } catch (e) { return; }
   if (!isDue(s)) return;
+  const r = await runNow();
+  audit.record({
+    username: 'system', name: 'system', role: 'system', module: 'settings', action: 'auto-backup',
+    target: r.file, method: 'AUTO', path: '/api/settings/backup/auto',
+    status: 200, level: 'info', source: 'system',
+    detail: { key: 'audit_detail_auto_backup', params: { file: r.file } },
+  });
+  console.log(`自动备份完成: ${r.file} (${r.size} bytes)`);
+}
+
+async function tick() {
+  if (running) return;
   running = true;
   try {
-    const r = await runNow();
-    audit.record({
-      username: 'system', name: 'system', role: 'system', module: 'settings', action: 'auto-backup',
-      target: r.file, method: 'AUTO', path: '/api/settings/backup/auto',
-      status: 200, level: 'info', source: 'system',
-      detail: { key: 'audit_detail_auto_backup', params: { file: r.file } },
-    });
-    console.log(`自动备份完成: ${r.file} (${r.size} bytes)`);
+    const projects = listActiveProjects();
+    if (projects.length === 0) {
+      // 兼容模式（无项目 / 无中央库）：旧行为，读默认库配置写到统一目录
+      await backupOneInContext();
+      return;
+    }
+    for (const p of projects) {
+      try {
+        await runWithProject(p.id, () => backupOneInContext());
+      } catch (e) {
+        console.error(`项目 ${p.project_code} 自动备份异常:`, e.message);
+      }
+    }
   } catch (e) {
-    console.error('自动备份失败:', e.message);
+    console.error('自动备份任务异常:', e.message);
   } finally {
     running = false;
   }
