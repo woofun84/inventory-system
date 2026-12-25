@@ -267,7 +267,11 @@ Object.assign(App, {
       tbody = filtered.map(p => {
         const stBadge = this.badgeHtml(p.status === 'active' ? 'badge-success' : (p.status === 'archived' ? 'badge-muted' : 'badge-warning'), this.t(p.status === 'active' ? 'status_active' : (p.status === 'archived' ? 'proj_archived' : 'status_disabled')));
         const toggle = p.status === 'archived' ? '' : `<span class="action-link" data-act="toggleProject" data-id="${p.id}">${this.t(p.status === 'active' ? 'proj_disable' : 'proj_enable')}</span>`;
-        return `<tr><td class="cell-code">${this.docEsc(p.project_code)}</td><td>${this.docEsc(p.project_name)}</td><td class="text-center">${stBadge}</td><td>${this.fmtDateTime(p.created_at)}</td><td class="text-center">${toggle}</td></tr>`;
+        // 彻底删除：仅停用项目可删（active 不允许直接删）；高风险操作需输入项目编码确认
+        const del = (p.status === 'disabled' || p.status === 'archived')
+          ? ` <span class="action-link danger" data-act="deleteProject" data-id="${p.id}">${this.t('proj_delete')}</span>`
+          : '';
+        return `<tr><td class="cell-code">${this.docEsc(p.project_code)}</td><td>${this.docEsc(p.project_name)}</td><td class="text-center">${stBadge}</td><td>${this.fmtDateTime(p.created_at)}</td><td class="text-center">${toggle}${del}</td></tr>`;
       }).join('');
     }
     document.getElementById('projects-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
@@ -436,6 +440,33 @@ Object.assign(App, {
         this.toast(this.t('updated'));
         this.renderProjects();
       } catch (e) { this.toast(e.message, 'error'); }
+    });
+  },
+
+  // 彻底删除项目（高风险）：弹出输入框要求输入 "DELETE PROJECT {code}" 确认
+  deleteProject(idOrEl) {
+    const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
+    const p = (this._projectsData || []).find(d => d.id === id);
+    if (!p) return;
+    const expected = 'DELETE PROJECT ' + p.project_code;
+    this.showModal(`<h3><span class="u-danger-xs">${this.t('proj_delete_title')}</span></h3>`, `
+      <div class="form-group">
+        <div class="u-fs-11 u-warning-mt-2">${this.t('proj_delete_warn').replace('{name}', this.docEsc(p.project_name)).replace('{code}', this.docEsc(p.project_code))}</div>
+      </div>
+      <div class="form-group">
+        <label>${this.t('proj_delete_confirm_label')}</label>
+        <input id="pj_del_confirm" placeholder="${this.docEsc(expected)}" autocapitalize="none" autocomplete="off">
+        <div class="u-fs-11 u-muted">${this.t('proj_delete_confirm_hint').replace('{expected}', this.docEsc(expected))}</div>
+        <div class="form-error" id="pj_del_confirm_error"></div>
+      </div>`, this.t('proj_delete_btn'), async () => {
+      const confirm = document.getElementById('pj_del_confirm').value.trim();
+      if (confirm !== expected) { this.setFieldError('pj_del_confirm', this.t('proj_delete_mismatch')); return false; }
+      try {
+        await this.api('/api/projects/' + id, 'DELETE', { confirm });
+        this.toast(this.t('proj_deleted'));
+        this.closeModal();
+        this.renderProjects();
+      } catch (e) { this.toast(e.message, 'error'); return false; }
     });
   },
 

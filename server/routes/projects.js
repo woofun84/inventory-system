@@ -1,7 +1,9 @@
 /**
  * 项目管理接口（中央管理库）
  *
- * 阶段一：项目的创建、列表、停用/启用。暂不做物理删除（见实施文档阶段九）。
+ * 阶段一：项目的创建、列表、停用/启用。
+ * 阶段九：归档/恢复（软删，可恢复）。
+ * 硬删（彻底删除）：DELETE /api/projects/:id，高风险，需输入确认 + 项目必须先停用。
  * 安全约束：
  *  - project_code 只允许小写字母/数字/中划线，服务端生成或严格白名单校验，杜绝路径穿越；
  *  - db_path 由服务端按 PROJECTS_DIR 拼装，客户端不可提交；
@@ -187,6 +189,77 @@ router.post('/api/projects/:id/restore', requirePlatformAdmin, (req, res) => {
   projectHistory.record(id, 'restored', '');
   platformLog.record({ actor: actorOf(req), category: 'project', action: 'restored', target: project.project_code });
   res.json({ ok: true, id, status: 'active', db_path: dest });
+});
+
+// 彻底删除项目（硬删，不可恢复）：高风险操作
+// 安全约束：
+//  1. 仅平台管理员；
+//  2. 请求体必须传 confirm = "DELETE PROJECT {project_code}"，输入项目编码确认；
+//  3. 项目必须先停用（status='disabled'），不能直接删 active 项目；
+//  4. 删除后项目目录/归档目录/备份目录全部物理清除，中央库关系一并清除。
+router.delete('/api/projects/:id', requirePlatformAdmin, (req, res) => {
+  const fs = require('fs');
+  const id = Number(req.params.id);
+  const project = controlDb.prepare("SELECT id, project_code, project_name, db_path, status FROM projects WHERE id=? AND deleted_at=''").get(id);
+  if (!project) return res.status(404).json({ error: '项目不存在' });
+
+  // 1. 必须先停用（不能直接删 active 项目）
+  if (project.status === 'active') {
+    return res.status(400).json({ error: '项目仍在启用中，请先停用再彻底删除', code: 'PROJECT_MUST_DISABLED' });
+  }
+
+  // 2. 输入确认：confirm 必须等于 "DELETE PROJECT {project_code}"
+  const confirm = String((req.body || {}).confirm || '').trim();
+  const expected = `DELETE PROJECT ${project.project_code}`;
+  if (confirm !== expected) {
+    return res.status(400).json({ error: `确认输入不匹配，请输入 "${expected}"`, code: 'CONFIRM_MISMATCH', expected });
+  }
+
+  try {
+    // 3. 关闭该项目数据库连接（避免 SQLite 文件占用，含 -wal/-shm）
+    try {
+      const { closeProjectDb } = require('../services/project-db');
+      closeProjectDb(id);
+    } catch (e) { /* 连接可能未建立，忽略 */ }
+
+    // 4. 删除项目目录 data/projects/{code}/（含 inventory.db / -wal / -shm / uploads/）
+    const projectDir = path.join(PROJECTS_DIR, project.project_code);
+    if (fs.existsSync(projectDir)) {
+      fs.rmSync(projectDir, { recursive: true, force: true });
+    }
+
+    // 5. 删除归档目录 data/archive/{code}/
+    const archiveDir = path.join(path.dirname(PROJECTS_DIR), 'archive', project.project_code);
+    if (fs.existsSync(archiveDir)) {
+      fs.rmSync(archiveDir, { recursive: true, force: true });
+    }
+
+    // 6. 删除备份目录 backups/{code}/
+    const { BACKUP_DIR } = require('../config');
+    const backupDir = path.join(BACKUP_DIR, project.project_code);
+    if (fs.existsSync(backupDir)) {
+      fs.rmSync(backupDir, { recursive: true, force: true });
+    }
+
+    // 7. 清除中央库：user_projects 关系 + 项目变更历史 + projects 记录
+    controlDb.prepare('DELETE FROM user_projects WHERE project_id=?').run(id);
+    controlDb.prepare('DELETE FROM project_change_history WHERE project_id=?').run(id);
+    controlDb.prepare('DELETE FROM projects WHERE id=?').run(id);
+
+    // 8. 写平台日志（删除人、项目编码、时间）
+    platformLog.record({
+      actor: actorOf(req),
+      category: 'project',
+      action: 'deleted',
+      target: project.project_code,
+      description: `彻底删除项目：${project.project_name} (${project.project_code})`,
+    });
+
+    res.json({ ok: true, id, deleted: project.project_code });
+  } catch (e) {
+    console.error('[projects] hard delete failed:', e.stack || e.message);
+    res.status(500).json({ error: '彻底删除失败：' + e.message, code: 'PROJECT_DELETE_FAILED' });
+  }
 });
 
 // ==================== 用户-项目关系（阶段五） ====================
