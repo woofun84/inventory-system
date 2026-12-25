@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第十八轮：系统日志与平台级日志拆分）
+### 2026-12-25（第十九轮：平台日志命名对齐 + 服务层权限强制校验）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `b743598` | 按 docs/project-system-and-platform-log-separation-plan.md 拆分日志边界：① 审计中间件移除 materials/suppliers/settings 到 platform_logs 的镜像；② 登录成功显式写当前项目 audit_logs；③ 项目不存在/停用/未选项目的认证失败改写中央库 platform_logs (category=auth)；④ platform_logs 幂等新增 7 列（actor_control_user_id/project_id/target_type/target_id/status/ip/detail_json），platformLog.record 结构化参数+敏感字段脱敏；⑤ 新增共享 requirePlatformAdmin 中间件（is_platform_admin=1 且 status=active）；⑥ users.js 中央库 name/status/password 变更同步写平台日志；⑦ 前端平台日志分类筛选新增 auth；⑧ 新增 tests/log-separation.spec.js 11 项专项测试 | `npm run check` 全绿；日志拆分专项测试 11/11 通过；构建模式部署，同步 100 个文件、上传 dist 产物（app.6e4e723a69.js），服务 active，index 200、/api/health 200 |
+| `3d18262` | ① 平台日志 category 对齐计划 3.2 集合：user→platform-user、login→auth、user-assigned→assignment；② 所有 platformLog.record() 补齐 targetType/targetId/projectId/detail 结构化参数；③ platformLog.list() 新增 callerUsername 必填参数，服务层独立校验 is_platform_admin=1 且 status=active，不通过抛 PLATFORM_ADMIN_REQUIRED；④ /api/platform-log 路由捕获异常返回 403（路由中间件+服务层双层保护）；⑤ 专项测试从 11 项扩展到 24 项，新增：普通用户携带有效 token 访问 403、服务层直接调用 list() 不传 callerUsername/普通用户均抛错、登录成功与退出写项目系统日志、物料写操作不进平台日志、项目 A/B 物料与审计隔离、哈希链完整衔接 | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、上传 dist 产物（app.6e4e723a69.js），服务 active，index 200、/api/health 200 |
