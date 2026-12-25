@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-26（第二十轮：平台日志支持清空）
+### 2026-12-26（第二十一轮：补齐改密与解除锁定的平台安全事件归口）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `567abb0` | 平台日志支持清空，对齐系统日志模式：① platformLog.clear() 服务层函数，强制校验活跃平台管理员；② DELETE /api/platform-log 路由 requirePlatformAdmin + 确认短语 CLEAR PLATFORM LOGS；③ 清空前写一条 category=system 操作记录留痕；④ 前端平台日志页面加红色「清空日志」按钮，confirmDialog 二次确认+输入短语；⑤ 同步分类筛选为新命名（platform-user/assignment/security/system） | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、上传 dist 产物（app.d0968665e5.js），服务 active，index 200、/api/health 200 |
+| `29ea943` | 补齐两个平台安全事件归口：① /api/auth/change-password 成功写平台 platform-user/user-password-changed；② 原密码错误写平台 security/user-password-change-failed（防暴力试探留痕）；③ /api/users/:id/unlock 写平台 security/user-login-unlocked（解除全局登录保护属平台安全事件） | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、服务 active，index 200、/api/health 200 |
