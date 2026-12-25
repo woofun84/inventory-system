@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第十九轮：平台日志命名对齐 + 服务层权限强制校验）
+### 2026-12-26（第二十轮：平台日志支持清空）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `3d18262` | ① 平台日志 category 对齐计划 3.2 集合：user→platform-user、login→auth、user-assigned→assignment；② 所有 platformLog.record() 补齐 targetType/targetId/projectId/detail 结构化参数；③ platformLog.list() 新增 callerUsername 必填参数，服务层独立校验 is_platform_admin=1 且 status=active，不通过抛 PLATFORM_ADMIN_REQUIRED；④ /api/platform-log 路由捕获异常返回 403（路由中间件+服务层双层保护）；⑤ 专项测试从 11 项扩展到 24 项，新增：普通用户携带有效 token 访问 403、服务层直接调用 list() 不传 callerUsername/普通用户均抛错、登录成功与退出写项目系统日志、物料写操作不进平台日志、项目 A/B 物料与审计隔离、哈希链完整衔接 | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、上传 dist 产物（app.6e4e723a69.js），服务 active，index 200、/api/health 200 |
+| `567abb0` | 平台日志支持清空，对齐系统日志模式：① platformLog.clear() 服务层函数，强制校验活跃平台管理员；② DELETE /api/platform-log 路由 requirePlatformAdmin + 确认短语 CLEAR PLATFORM LOGS；③ 清空前写一条 category=system 操作记录留痕；④ 前端平台日志页面加红色「清空日志」按钮，confirmDialog 二次确认+输入短语；⑤ 同步分类筛选为新命名（platform-user/assignment/security/system） | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、上传 dist 产物（app.d0968665e5.js），服务 active，index 200、/api/health 200 |
