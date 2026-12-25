@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第十一轮：无上下文审计改写 platform_logs + 清理残留兼容回退）
+### 2026-12-25（第十二轮：清理过时兼容模式注释）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `f70aceb` | ① 优先修复：audit 中间件在无项目上下文时（如项目不存在的登录失败、未选项目）不再抛错写项目库 audit_logs，改写 control.db 的 platform_logs（category=auth），避免认证失败事件丢失与服务日志污染。② 清理 5 处残留"兼容模式"回退：project-paths.currentImageDir() / settings-ops.backupDir() / auto-backup.backupDir() 无上下文直接抛错；material-images.js 移除未使用的 LEGACY_ROOT 与回退注释；user-permissions.js 澄清 cacheKey pid=0 注释（非兼容回退，仅兜底命名空间） | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；多租户专项测试 32 项全部通过；测试输出中"审计日志写入失败: 缺少项目上下文"错误已消失；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200 |
+| `bebbd6e` | 纯注释清理（无运行时行为改动）：移除 10 个文件中残留的"兼容模式/旧单库回退"字样，改为直接描述当前契约（必须在项目上下文内调用，否则抛错）。涉及 db.js / auth.js / dashboard.js / settings-ops.js / audit.js / auto-backup.js / material-images.js / platform-log.js / project-history.js / project-paths.js。project-history 裸数组分页分支保留代码（最小破坏），仅把"兼容旧行为"注释改为"全量导出类调用点使用" | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；多租户专项测试 32 项全部通过；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200 |
