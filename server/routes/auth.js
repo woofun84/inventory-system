@@ -45,7 +45,15 @@ function authAudit(req, action, detail, status, target) {
 
 // 平台级认证事件（无项目上下文时使用）：写入中央库 platform_logs。
 // 与 authAudit 的区别：后者写当前项目库 audit_logs（系统日志），本函数只写平台日志。
+const AUTH_FAIL_DESC = {
+  'project-not-found': '项目不存在',
+  'no-project-id': '未选择项目',
+  'project-disabled': '项目已停用',
+  'wrong-password': '原密码不正确',
+};
 function platformAuthAudit(req, action, status, target, reason, projectId) {
+  const reasonText = AUTH_FAIL_DESC[reason] || reason || '未知原因';
+  const desc = `登录失败：${target || '匿名'}（${reasonText}）`;
   platformLog.record({
     actor: String(target || (req.body || {}).username || 'anonymous'),
     category: 'auth',
@@ -55,7 +63,7 @@ function platformAuthAudit(req, action, status, target, reason, projectId) {
     ip: clientIp(req),
     projectId: projectId || undefined,
     detail: { reason },
-    description: `status=${status} reason=${reason || ''}${projectId ? ' project_id=' + projectId : ''} ip=${clientIp(req)}`,
+    description: desc,
   });
   req.skipGenericAudit = true;
 }
@@ -198,7 +206,7 @@ router.post('/api/auth/login', async (req, res) => {
       targetType: 'project', targetId: String(pid),
       projectId: pid,
       detail: { project_code: project.project_code },
-      description: `登录项目 ${project.project_name || project.project_code}（project_id=${pid}）`,
+      description: `登录项目 ${project.project_name}（${project.project_code}）`,
     });
 
     // 系统日志：显式写入当前项目 audit_logs（中间件层 req.user 为空且 runWithProject 上下文
@@ -291,6 +299,7 @@ router.post('/api/auth/change-password', async (req, res) => {
         targetType: 'control-user', targetId: String(cid), target: cu.username, projectId: req.projectId,
         status: 'failed', ip: (req.ip || '').replace('::ffff:', ''),
         detail: { reason: 'wrong-old-password' },
+        description: `修改密码失败：${cu.username}（原密码不正确）`,
       });
       return res.status(400).json({ error: '原密码不正确' });
     }
@@ -312,6 +321,7 @@ router.post('/api/auth/change-password', async (req, res) => {
       targetType: 'control-user', targetId: String(cid), target: cu.username, projectId: req.projectId,
       status: 'success', ip: (req.ip || '').replace('::ffff:', ''),
       detail: { must_change_pwd_cleared: true },
+      description: `修改密码成功：${cu.username}`,
     });
     res.json({ success: true, token });
   } catch (e) {

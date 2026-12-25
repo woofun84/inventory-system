@@ -177,15 +177,18 @@ router.post('/api/projects/:id/status', requirePlatformAdmin, (req, res) => {
   if (!['active', 'disabled'].includes(status)) {
     return res.status(400).json({ error: '状态只能是 active 或 disabled' });
   }
+  const proj = controlDb.prepare("SELECT project_code, project_name FROM projects WHERE id=? AND deleted_at=''").get(id);
   const info = controlDb.prepare("UPDATE projects SET status=? WHERE id=? AND deleted_at=''").run(status, id);
   if (!info.changes) return res.status(404).json({ error: '项目不存在' });
+  const pLabel = proj ? `${proj.project_name}（${proj.project_code}）` : `项目 ${id}`;
   projectHistory.record(id, status, '');
   platformLog.record({
     actor: actorOf(req),
     category: 'project', action: status === 'active' ? 'active' : 'disabled',
-    target: String(id), targetType: 'project', targetId: String(id),
+    target: proj ? proj.project_code : String(id), targetType: 'project', targetId: String(id),
     projectId: id,
-    description: status === 'active' ? `启用项目 ${id}` : `停用项目 ${id}`,
+    detail: { project_code: proj && proj.project_code, project_name: proj && proj.project_name },
+    description: status === 'active' ? `启用项目 ${pLabel}` : `停用项目 ${pLabel}`,
   });
   res.json({ ok: true, id, status });
 });
@@ -381,24 +384,30 @@ router.put('/api/users/:id/projects', requirePlatformAdmin, (req, res) => {
   for (const pid of newPids) {
     if (!oldPids.has(pid)) {
       projectHistory.record(pid, 'user-assigned', user.username);
+      const p = controlDb.prepare("SELECT project_code, project_name FROM projects WHERE id=?").get(pid);
+      const pLabel = p ? `${p.project_name}（${p.project_code}）` : `项目 ${pid}`;
       platformLog.record({
         actor: actorOf(req),
         category: 'assignment', action: 'user-assigned',
         target: user.username, targetType: 'assignment', targetId: `${userId}:${pid}`,
         projectId: pid,
-        description: `分配用户 ${user.username} 到项目 ${pid}`,
+        detail: { project_code: p && p.project_code, project_name: p && p.project_name },
+        description: `分配用户 ${user.username} 到项目 ${pLabel}`,
       });
     }
   }
   for (const oldPid of oldPids) {
     if (!newPids.includes(oldPid)) {
       projectHistory.record(oldPid, 'user-unassigned', user.username);
+      const p = controlDb.prepare("SELECT project_code, project_name FROM projects WHERE id=?").get(oldPid);
+      const pLabel = p ? `${p.project_name}（${p.project_code}）` : `项目 ${oldPid}`;
       platformLog.record({
         actor: actorOf(req),
         category: 'assignment', action: 'user-unassigned',
         target: user.username, targetType: 'assignment', targetId: `${userId}:${oldPid}`,
         projectId: oldPid,
-        description: `移除用户 ${user.username} 的项目归属 ${oldPid}`,
+        detail: { project_code: p && p.project_code, project_name: p && p.project_name },
+        description: `移除用户 ${user.username} 的项目归属 ${pLabel}`,
       });
     }
   }

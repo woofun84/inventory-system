@@ -44,8 +44,19 @@ const VALID_STATUS = new Set(['active', 'disabled']);
 // 用户管理的关键动作写平台日志（不写项目系统日志）。
 // 按用户确认的边界：项目系统日志只记录登录/退出/业务操作（物料/单据）；
 // 用户管理（创建/改角色/改状态/改权限/改密码/删除/解除锁定）全部属于平台级事件。
+const USER_AUDIT_DESC = {
+  'create': '创建用户',
+  'role-change': '修改角色',
+  'status-change': '修改状态',
+  'password-reset': '重置密码',
+  'permission-change': '修改权限',
+  'update': '更新资料',
+  'delete': '删除用户',
+  'unlock': '解除登录锁定',
+};
 function userAudit(req, action, detail, target) {
   const u = req.user || {};
+  const desc = (USER_AUDIT_DESC[action] || action) + (target ? `：${target}` : '');
   platformLog.record({
     actor: u.username || 'system',
     category: 'platform-user',
@@ -56,7 +67,7 @@ function userAudit(req, action, detail, target) {
     status: 'success',
     ip: clientIp(req),
     detail: detail || {},
-    description: `${target || ''}: ${action}`,
+    description: desc,
   });
   req.skipGenericAudit = true;
 }
@@ -127,6 +138,7 @@ router.post('/api/users/:id/unlock', requirePerm('users', 'edit'), requireAdmin,
     targetType: 'control-user', targetId: String(id), target: u.username, projectId: req.projectId,
     status: 'success', ip: (req.ip || '').replace('::ffff:', ''),
     detail: { cleared_lock: true },
+    description: `解除登录锁定：${u.username}`,
   });
   res.json({ success: true });
 });
