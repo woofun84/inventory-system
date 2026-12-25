@@ -18,7 +18,7 @@ function record(opts = {}) {
 
 // 查询平台日志。
 // q: { category, keyword, page, pageSize }
-// 不传 pageSize 时返回兼容裸数组（limit 上限 500）。
+// 不传 pageSize 时返回裸数组（limit 上限 500），供全量导出类调用点使用。
 function list(q = {}) {
   const where = [];
   const args = {};

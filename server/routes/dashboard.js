@@ -19,7 +19,7 @@ const TXN_UNION = `
 
 // prepared statement 按当前项目库缓存（与 audit.js cacheForDb / auto-backup upsert 同一思路）：
 // better-sqlite3 的 statement 绑定在「生成它的连接」上，多租户下 db 是按上下文切换的代理，
-// 若在模块顶层一次性 prepare，会永远绑在默认连接（demo/旧单库）上，导致新项目看板读出旧库金额。
+// 若在模块顶层一次性 prepare，会永远绑在默认连接上，导致新项目看板读出错库金额。
 const stmtCache = new Map(); // db.name → { month, trend }
 function stmts() {
   const key = db.name || 'default';

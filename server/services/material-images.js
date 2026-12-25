@@ -6,7 +6,7 @@
  *
  * 路径解析统一走 services/project-paths.js（P1-01 修复）：
  *  - 写操作（saveImage / deleteImageFiles / clearImages）：调用方必须处于项目上下文（runWithProject），
- *    否则 currentImageDir() 会抛错（已移除旧单库目录回退）。
+ *    否则 currentImageDir() 会抛错。
  *  - 匿名读图片（GET /uploads/:projectCode/materials/:name）：URL 里显式携带 projectCode，
  *    服务端按 projectCode 解析真实路径，前端不能提交任意目录路径。
  *

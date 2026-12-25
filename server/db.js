@@ -6,7 +6,7 @@
  *
  * 运行时业务库必须经过项目上下文（AsyncLocalStorage）：
  *   - 有项目上下文 → 返回该项目的独立业务库连接（见 project-db.js）；
- *   - 无项目上下文 → 直接抛错（不再回退旧单库 DB_PATH）。
+ *   - 无项目上下文 → 直接抛错。
  * 这样能更早暴露遗漏项目上下文的代码问题，避免业务请求静默落到错库。
  *
  * 本模块只导出「带定点换算」的代理对象；不在这里打开任何数据库文件。
@@ -536,7 +536,7 @@ const { wrapDb } = require('./services/scaled-db');
 
 // 多租户代理（运行时）：
 //   - 有请求级项目上下文（AsyncLocalStorage）→ 返回该项目的独立业务库；
-//   - 没有项目上下文 → 直接抛错，不再回退旧单库 DB_PATH。
+//   - 没有项目上下文 → 直接抛错。
 // 代理内部按上下文换连接，业务路由/服务的 SQL 写法零改动。
 // 严禁用全局变量保存当前项目（并发请求会串库），上下文必须走 AsyncLocalStorage。
 const { getCurrentProjectId } = require('./services/project-context');

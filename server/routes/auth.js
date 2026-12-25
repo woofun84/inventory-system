@@ -101,7 +101,7 @@ router.post('/api/auth/login', async (req, res) => {
   const name = String(username).trim();
   const ip = clientIp(req);
   // 锁定检查、密码校验、业务身份对齐、审计留痕都需要查项目业务库（login_attempts / users / audit_logs），
-  // 因此整个登录流程在项目上下文内执行。无项目上下文时 db 代理会抛错，不再回退旧单库。
+  // 因此整个登录流程在项目上下文内执行。
   try {
     await runWithProject(pid, async () => {
     // ① 锁定检查必须早于 bcrypt：锁定期内不跑哈希，避免被锁账号变成 CPU 放大器

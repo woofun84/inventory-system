@@ -73,7 +73,7 @@ function currentProjectCode() {
   return pid ? projectCodeById(pid) : null;
 }
 
-// 当前项目图片目录（写操作用；无项目上下文直接抛错，不再回退旧 uploads/materials）
+// 当前项目图片目录（写操作用；必须在项目上下文内调用）
 function currentImageDir() {
   const code = currentProjectCode();
   if (!code) throw new Error('缺少项目上下文：无法定位当前项目图片目录');

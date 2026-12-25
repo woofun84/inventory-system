@@ -41,8 +41,7 @@ const { BACKUP_DIR } = require('../config');
 const controlDb = require('../control-db');
 const { getCurrentProjectId } = require('../services/project-context');
 
-// 备份目录按项目隔离（阶段八）：backups/{project_code}/
-// 无项目上下文时直接抛错（已移除旧单库兼容回退）。
+// 备份目录按项目隔离（阶段八）：backups/{project_code}/（必须在项目上下文内调用）
 function backupDir() {
   const pid = getCurrentProjectId();
   if (!pid) throw new Error('缺少项目上下文：无法定位当前项目备份目录');
