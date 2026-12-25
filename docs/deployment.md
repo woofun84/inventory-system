@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第十六轮：修复平台管理员登录停用项目 500）
+### 2026-12-25（第十七轮：禁止删除最后一个项目）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `0bf95fe` | 根因：project-db.js `openAndCache` 在连接池层硬拒绝 disabled 项目（抛"项目已停用"），早于 auth 中间件的身份检查。结果：平台管理员登录停用项目 → runWithProject 抛错 → 登录 catch → 500。修复：连接池只管"能否打开 SQLite 文件"，不再强制拒绝 disabled 项目；项目状态校验由 auth 中间件负责（普通用户拒、平台管理员放行）。同步移除登录 500 的临时诊断 debug 字段 | 部署后生产 SSH 验证 demo(active)/2531-01(active)/2531-02(disabled) 三项目 runWithProject 全部正常返回 users 数；`npm run check` 全绿；多租户专项测试 32 项全部通过；服务 active，index 200、/api/health 200 |
+| `3538f6a` | 删除最后一个项目会导致系统锁死（登录必须带 project_id；新建项目需登录态）。后端：DELETE /api/projects/:id 检测 remaining<=1 时返回 400 `LAST_PROTECTED`「系统必须保留至少一个项目」。前端：项目列表只剩 1 个时不显示「彻底删除」按钮，避免点了再被拒 | `npm run check` 全绿；多租户专项测试 32 项全部通过；构建模式部署，同步 97 个文件、上传 dist 产物（app.f5d2cc0322.js），服务 active，index 200、/api/health 200 |
