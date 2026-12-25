@@ -1,27 +1,21 @@
 /**
  * 审计埋点中间件
  *
- * 对所有 /api 下的写操作（POST/PUT/PATCH/DELETE）在响应结束时落一条审计日志：
+ * 对所有 /api 下的写操作（POST/PUT/PATCH/DELETE）在响应结束时落一条系统日志：
  * 记录操作者、模块、动作、对象、路径、IP、HTTP 状态与请求摘要。
  * 只读请求（GET）不记录，避免噪音。
  *
- * 同时：管理类模块（物料/供应商/参数/用户）的成功写操作会镜像一份到中央库
- * platform_logs，供平台日志页面统一查看。单据流水类模块（inbound/outbound/purchase/
- * returns/stocktake）不镜像，避免高频业务流水淹没平台日志。
+ * 日志边界（见 docs/project-system-and-platform-log-separation-plan.md）：
+ *  - 项目内业务写操作（物料/供应商/参数/单据流水等）只写当前项目库 audit_logs，
+ *    不再镜像到中央库 platform_logs；
+ *  - 平台级事件（项目生命周期、中央用户、项目归属、认证失败无项目上下文等）
+ *    由对应路由显式调用 platformLog.record()，本中间件不负责镜像。
  */
 const { record, summarize } = require('../services/audit');
 const { clientIp } = require('../utils/client-ip');
 const db = require('../db');
 const platformLog = require('../services/platform-log');
 const { getCurrentProjectId } = require('../services/project-context');
-
-// 镜像到平台统一日志的模块类别（仅管理类活动，不含单据流水；users 已由路由显式记录）。
-// key 必须与 resolveModule 返回的模块名一致（params 路由归 settings 模块）。
-const PLATFORM_MIRROR = {
-  materials: 'project',
-  suppliers: 'project',
-  settings: 'setting',
-};
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const METHOD_ACTION = { POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' };
@@ -146,19 +140,6 @@ function auditMiddleware(req, res, next) {
           action,
           target: entry.target || entry.path,
           description: `${entry.path} status=${entry.status} ip=${entry.ip}`,
-        });
-      }
-
-      // 成功的管理类写操作镜像到中央库 platform_logs（仅 materials/suppliers/params）。
-      // 4xx 以上失败不镜像，避免错误刷屏。
-      const mirrorCat = PLATFORM_MIRROR[module];
-      if (mirrorCat && res.statusCode < 400) {
-        platformLog.record({
-          actor: entry.username,
-          category: mirrorCat,
-          action,
-          target: entry.target || module,
-          description: entry.path,
         });
       }
     } catch (e) {

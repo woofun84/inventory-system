@@ -42,7 +42,8 @@ controlDb.exec(`CREATE TABLE IF NOT EXISTS project_change_history (
 )`);
 
 // 平台统一日志：独立于项目业务 audit_logs 与项目变更历史。
-// 覆盖所有平台管理活动（项目/用户/登录/设置），供平台日志页面统一展示。
+// 只记录跨项目/平台管理行为（项目生命周期、中央用户、项目归属、平台认证失败等），
+// 项目内业务操作不进入本表（见 docs/project-system-and-platform-log-separation-plan.md）。
 controlDb.exec(`CREATE TABLE IF NOT EXISTS platform_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor TEXT NOT NULL DEFAULT '',
@@ -54,6 +55,20 @@ controlDb.exec(`CREATE TABLE IF NOT EXISTS platform_logs (
 )`);
 controlDb.exec(`CREATE INDEX IF NOT EXISTS idx_platform_logs_created ON platform_logs(created_at)`);
 controlDb.exec(`CREATE INDEX IF NOT EXISTS idx_platform_logs_category ON platform_logs(category)`);
+
+// 平台日志结构化扩展列（2026-12 日志拆分）。旧库通过 ALTER TABLE 幂等补齐。
+// 不建独立哈希链（与项目审计链隔离），历史镜像记录用 category='legacy-mirror' 标识。
+function ensureColumn(table, column, ddl) {
+  const row = controlDb.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column);
+  if (!row) controlDb.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+}
+ensureColumn('platform_logs', 'actor_control_user_id', 'INTEGER');
+ensureColumn('platform_logs', 'project_id', 'INTEGER');
+ensureColumn('platform_logs', 'target_type', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('platform_logs', 'target_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('platform_logs', 'status', "TEXT NOT NULL DEFAULT 'success'");
+ensureColumn('platform_logs', 'ip', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('platform_logs', 'detail_json', "TEXT NOT NULL DEFAULT ''");
 
 // 平台用户表：登录身份的唯一来源（阶段四起）。
 // role 保留历史字段（operator/admin），平台管理身份以 is_platform_admin 为准。

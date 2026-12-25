@@ -43,6 +43,23 @@ function authAudit(req, action, detail, status, target) {
   req.skipGenericAudit = true;
 }
 
+// 平台级认证事件（无项目上下文时使用）：写入中央库 platform_logs。
+// 与 authAudit 的区别：后者写当前项目库 audit_logs（系统日志），本函数只写平台日志。
+function platformAuthAudit(req, action, status, target, reason, projectId) {
+  platformLog.record({
+    actor: String(target || (req.body || {}).username || 'anonymous'),
+    category: 'auth',
+    action,
+    target: String(target || ''),
+    status: status >= 400 ? 'failed' : 'success',
+    ip: clientIp(req),
+    projectId: projectId || undefined,
+    detail: { reason },
+    description: `status=${status} reason=${reason || ''}${projectId ? ' project_id=' + projectId : ''} ip=${clientIp(req)}`,
+  });
+  req.skipGenericAudit = true;
+}
+
 // 把「还要等多少秒」说成人话；前端会用 retryAfter 自己算倒计时，这里主要给接口调用方看
 function waitText(sec) {
   const s = Math.max(1, Math.round(sec));
@@ -91,11 +108,17 @@ router.post('/api/auth/login', async (req, res) => {
   if (!username || !password) return res.status(400).json({ error: '请输入用户名和密码' });
 
   const pid = Number(project_id);
-  if (!pid) return res.status(400).json({ error: '请选择项目', code: 'PROJECT_REQUIRED' });
+  if (!pid) {
+    platformAuthAudit(req, 'login-failed', 400, username, 'no-project-id');
+    return res.status(400).json({ error: '请选择项目', code: 'PROJECT_REQUIRED' });
+  }
   const project = controlDb.prepare(
     "SELECT id, project_code, project_name, status FROM projects WHERE id=? AND deleted_at=''"
   ).get(pid);
-  if (!project) return res.status(400).json({ error: '项目不存在', code: 'PROJECT_NOT_FOUND' });
+  if (!project) {
+    platformAuthAudit(req, 'login-failed', 400, username, 'project-not-found', pid);
+    return res.status(400).json({ error: '项目不存在', code: 'PROJECT_NOT_FOUND' });
+  }
   // 项目停用：普通用户拒绝登录；平台管理员允许登录（用于恢复/管理，避免唯一项目被停用后死锁）。
   // 必须先查中央库用户身份（不依赖项目上下文），再按身份决定是否放行。
   const cu = controlDb.prepare(
@@ -103,6 +126,7 @@ router.post('/api/auth/login', async (req, res) => {
   ).get(String(username).trim());
   if (project.status !== 'active') {
     if (!cu || !cu.is_platform_admin) {
+      platformAuthAudit(req, 'login-failed', 403, username, 'project-disabled', pid);
       return res.status(403).json({ error: '项目已停用', code: 'PROJECT_DISABLED' });
     }
   }
@@ -169,6 +193,19 @@ router.post('/api/auth/login', async (req, res) => {
     projectHistory.record(pid, 'login', cu.username);
     platformLog.record({ actor: cu.username, category: 'login', action: 'login', target: project.project_name || project.project_code, description: `project_id=${pid}` });
 
+    // 系统日志：显式写入当前项目 audit_logs（中间件层 req.user 为空且 runWithProject 上下文
+    // 在 res.on('finish') 时已退出，无法兜底），避免登录成功事件丢失或被误写到平台日志。
+    audit.record({
+      user_id: bizUser.id,
+      username: bizUser.username,
+      name: bizUser.name || cu.name || '',
+      role: bizUser.role || cu.role || 'operator',
+      module: 'auth', action: 'login', target: bizUser.username,
+      method: req.method, path: req.originalUrl.split('?')[0], ip, status: 200,
+      detail: { key: 'audit_detail_login_success' },
+    });
+    req.skipGenericAudit = true;
+
     // ⑥ 签发会话（中央库 user_id + 当前项目 id，单终端登录）
     const sid = issueSession(cu, req, pid);
 
@@ -221,8 +258,10 @@ router.get('/api/auth/session', (req, res) => {
 
 // 主动退出：只撤销当前 sid 的会话
 router.post('/api/auth/logout', (req, res) => {
-  revokeSession(req.user.control_id, req.projectId, req.sessionSid);
+  // 先写系统日志再撤销会话：req.user 与项目上下文在 revoke 后仍可用于 audit.record，
+  // 但按方案 5.2 的顺序约定，撤销前留痕更稳妥（避免 revoke 后任何异常导致留痕丢失）。
   authAudit(req, 'logout', { key: 'audit_detail_logout' }, 200, req.user.username);
+  revokeSession(req.user.control_id, req.projectId, req.sessionSid);
   res.json({ ok: true });
 });
 

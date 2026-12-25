@@ -353,7 +353,7 @@ Object.assign(App, {
   async showPlatformLog() {
     const catOpts = [
       ['', 'plat_cat_all'], ['project', 'plat_cat_project'], ['user', 'plat_cat_user'],
-      ['login', 'plat_cat_login'], ['setting', 'plat_cat_setting'],
+      ['login', 'plat_cat_login'], ['auth', 'plat_cat_auth'], ['setting', 'plat_cat_setting'],
     ].map(([v, k]) => `<option value="${v}">${this.t(k)}</option>`).join('');
     const toolbar = `<div class="u-flex-wrap-center u-flex-wrap-center--gap">
       <button type="button" class="btn btn-outline" data-act="gotoPage" data-goto-page="projects">${this.t('nav_projects')}</button>

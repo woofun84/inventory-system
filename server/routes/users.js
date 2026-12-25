@@ -23,6 +23,7 @@ const controlUsers = require('../services/control-users');
 const controlDb = require('../control-db');
 const platformLog = require('../services/platform-log');
 const { runWithProject } = require('../services/project-context');
+const { requirePlatformAdmin } = require('../middleware/platform-admin');
 
 const router = express.Router();
 
@@ -35,12 +36,7 @@ function requireAdmin(req, res, next) {
   else res.status(403).json({ error: '仅管理员可以操作用户管理' });
 }
 
-function requirePlatformAdmin(req, res, next) {
-  if (req.isPlatformAdmin) return next();
-  const row = controlDb.prepare('SELECT is_platform_admin FROM control_users WHERE username=? COLLATE NOCASE').get((req.user || {}).username);
-  if (row && row.is_platform_admin) { req.isPlatformAdmin = true; return next(); }
-  return res.status(403).json({ error: '仅平台管理员可以管理全局用户', code: 'PLATFORM_ADMIN_REQUIRED' });
-}
+// requirePlatformAdmin 已统一收敛到 server/middleware/platform-admin.js（含 status='active' 校验）
 
 // P1-3: 合法状态白名单。登录逻辑只认 'active'，其他一律视为停用；
 // 数据库暂不加 CHECK 约束（SQLite 不能 ALTER COLUMN），入口先拦住。
@@ -310,14 +306,30 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, require
     }
 
     // 逐项写「旧值 → 新值」：角色、状态、权限、密码（只记是否被重置，绝不记值）
+    // 日志边界（见 docs/project-system-and-platform-log-separation-plan.md 5.3）：
+    //  - 项目库 users.role / user_permissions 变更 → 只写项目库 audit_logs（系统日志）
+    //  - 中央库 control_users 的 name/status/password 变更 → 同时写平台日志 platform_logs
     if (roleChanged && afterBiz) {
       userAudit(req, 'role-change', { key: 'audit_detail_user_role', params: { target: cu.username, old: before.role, new: afterBiz.role } }, cu.username);
     }
     if (status && status !== before.status) {
       userAudit(req, 'status-change', { key: 'audit_detail_user_status', params: { target: cu.username, old: before.status, new: status } }, cu.username);
+      platformLog.record({
+        actor: (req.user && req.user.username) || 'system',
+        category: 'user', action: 'user-status-changed', target: cu.username,
+        targetType: 'control-user', targetId: String(id),
+        detail: { old: before.status, new: status },
+        description: `${cu.username}: ${before.status} → ${status}`,
+      });
     }
     if (password) {
       userAudit(req, 'password-reset', { key: 'audit_detail_user_pwd_reset', params: { target: cu.username } }, cu.username);
+      platformLog.record({
+        actor: (req.user && req.user.username) || 'system',
+        category: 'user', action: 'user-password-reset', target: cu.username,
+        targetType: 'control-user', targetId: String(id),
+        description: `重置 ${cu.username} 的登录密码`,
+      });
     }
     if (JSON.stringify(before.grants) !== JSON.stringify(afterGrants)) {
       const changed = [];
@@ -330,6 +342,14 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, require
     }
     if (!req.skipGenericAudit) {
       userAudit(req, 'update', { key: 'audit_detail_user_update', params: { target: cu.username, name: (afterCu && afterCu.name) || '' } }, cu.username);
+      // 改名写的是中央库 control_users.name，需同步平台日志
+      platformLog.record({
+        actor: (req.user && req.user.username) || 'system',
+        category: 'user', action: 'user-updated', target: cu.username,
+        targetType: 'control-user', targetId: String(id),
+        detail: { name: (afterCu && afterCu.name) || '' },
+        description: `更新 ${cu.username} 的资料`,
+      });
     }
 
     const out = controlUserOut({ ...afterCu, projects: controlUsers.getUserProjects(id) });

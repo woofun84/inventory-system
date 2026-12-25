@@ -12,7 +12,8 @@
     "check:tokens": "node tools/check-tokens.js",
     "check:dead": "node tools/check-unused.js",
     "smoke": "node tools/smoke.js",
-    "test:e2e": "node tests/e2e/prepare-db.js && playwright test"
+    "test:e2e": "node tests/e2e/prepare-db.js && playwright test",
+    "test:logsep": "node tests/log-separation.spec.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

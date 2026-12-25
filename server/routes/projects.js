@@ -17,6 +17,7 @@ const { createProjectDatabase } = require('../services/project-template');
 const controlUsers = require('../services/control-users');
 const projectHistory = require('../services/project-history');
 const platformLog = require('../services/platform-log');
+const { requirePlatformAdmin } = require('../middleware/platform-admin');
 
 // 当前平台操作人（requirePlatformAdmin 已把 control_user 挂到 req.user）
 function actorOf(req) { return (req.user && req.user.username) || 'system'; }
@@ -35,16 +36,7 @@ router.get('/api/projects/public', (req, res) => {
   res.json(rows);
 });
 
-function requirePlatformAdmin(req, res, next) {
-  // 平台管理员严格以中央库 control_users.is_platform_admin 为准（阶段六）。
-  // 过渡期已结束：业务库 role=admin 不再自动视为平台管理员，避免跨项目越权。
-  // 业务库 admin 在 syncUser 时会被镜像为 is_platform_admin=1，所以老管理员不受影响。
-  const u = req.user || {};
-  if (req.isPlatformAdmin) return next();
-  const row = controlDb.prepare('SELECT is_platform_admin FROM control_users WHERE username=? COLLATE NOCASE').get(u.username);
-  if (row && row.is_platform_admin) { req.isPlatformAdmin = true; return next(); }
-  return res.status(403).json({ error: '仅平台管理员可以管理项目', code: 'PLATFORM_ADMIN_REQUIRED' });
-}
+// requirePlatformAdmin 已统一收敛到 server/middleware/platform-admin.js（含 status='active' 校验）
 
 // 项目列表（管理页）
 router.get('/api/projects', requirePlatformAdmin, (req, res) => {
