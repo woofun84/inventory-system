@@ -96,7 +96,16 @@ router.post('/api/auth/login', async (req, res) => {
     "SELECT id, project_code, project_name, status FROM projects WHERE id=? AND deleted_at=''"
   ).get(pid);
   if (!project) return res.status(400).json({ error: '项目不存在', code: 'PROJECT_NOT_FOUND' });
-  if (project.status !== 'active') return res.status(403).json({ error: '项目已停用', code: 'PROJECT_DISABLED' });
+  // 项目停用：普通用户拒绝登录；平台管理员允许登录（用于恢复/管理，避免唯一项目被停用后死锁）。
+  // 必须先查中央库用户身份（不依赖项目上下文），再按身份决定是否放行。
+  const cu = controlDb.prepare(
+    'SELECT id, username, is_platform_admin, status FROM control_users WHERE username=? COLLATE NOCASE'
+  ).get(String(username).trim());
+  if (project.status !== 'active') {
+    if (!cu || !cu.is_platform_admin) {
+      return res.status(403).json({ error: '项目已停用', code: 'PROJECT_DISABLED' });
+    }
+  }
 
   const name = String(username).trim();
   const ip = clientIp(req);

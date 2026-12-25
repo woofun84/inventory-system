@@ -66,7 +66,10 @@ function requireAuth(req, res, next) {
     "SELECT id, project_code, project_name, status FROM projects WHERE id=? AND deleted_at=''"
   ).get(pid);
   if (!project) return res.status(401).json({ error: '项目不存在，请重新登录', code: 'PROJECT_NOT_FOUND' });
-  if (project.status !== 'active') return res.status(403).json({ error: '项目已停用', code: 'PROJECT_DISABLED' });
+  // 项目停用：普通用户拒绝访问；平台管理员放行（用于恢复/管理，避免唯一项目被停用后死锁）。
+  if (project.status !== 'active' && !cu.is_platform_admin) {
+    return res.status(403).json({ error: '项目已停用', code: 'PROJECT_DISABLED' });
+  }
 
   // ④ 用户必须被分配到该项目（平台管理员不限制）
   if (!cu.is_platform_admin) {

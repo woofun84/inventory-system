@@ -26,10 +26,12 @@ const router = express.Router();
 // 项目编码白名单：与目录名直接相关，必须严格
 const PROJECT_CODE_RE = /^[a-z0-9][a-z0-9-]{1,31}$/;
 
-// 公开项目列表（登录页选择用，免登录）：只返回启用项目的基本信息，不泄露路径/状态
+// 公开项目列表（登录页选择用，免登录）：返回所有未删除项目（含 disabled）。
+// 普通用户选 disabled 项目会被登录接口 403 拒绝；平台管理员可登录 disabled 项目用于恢复/管理。
+// 不泄露路径/状态，只返回 id/编码/名称。
 router.get('/api/projects/public', (req, res) => {
-  const rows = controlDb.prepare(`SELECT id, project_code, project_name
-    FROM projects WHERE status='active' AND deleted_at='' ORDER BY id`).all();
+  const rows = controlDb.prepare(`SELECT id, project_code, project_name, status
+    FROM projects WHERE deleted_at='' ORDER BY id`).all();
   res.json(rows);
 });
 

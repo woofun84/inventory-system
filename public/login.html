@@ -261,7 +261,9 @@
         list.forEach(function(p) {
           var opt = document.createElement('option');
           opt.value = p.id;
-          opt.textContent = p.project_name + ' (' + p.project_code + ')';
+          // 停用项目标注「(已停用)」：平台管理员可登录恢复，普通用户会被拒
+          var suffix = p.status === 'active' ? '' : ' (' + (p.status === 'archived' ? '已归档' : '已停用') + ')';
+          opt.textContent = p.project_name + ' (' + p.project_code + ')' + suffix;
           projectSelect.appendChild(opt);
         });
       })
