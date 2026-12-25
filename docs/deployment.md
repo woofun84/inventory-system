@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第十四轮：项目彻底删除硬删接口）
+### 2026-12-25（第十五轮：修复唯一项目停用后管理员死锁）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `d0b67b2` | 新增 `DELETE /api/projects/:id`（高风险不可恢复）。安全约束：① 仅平台管理员；② 项目必须先停用（active 拒绝直接删，返回 PROJECT_MUST_DISABLED）；③ 请求体 `confirm` 必须精确等于 `DELETE PROJECT {project_code}`。执行流程：关闭项目数据库连接（含 -wal/-shm）→ 删除 data/projects/{code}/ → 删除 data/archive/{code}/ → 删除 backups/{code}/ → 清中央库 user_projects + project_change_history + projects 记录 → 写平台日志。前端：停用/归档项目行显示「彻底删除」危险链接，弹窗要求输入确认文本后才调接口。i18n 中英文各 8 条成对（proj_delete_*） | `npm run check` 全绿（语法 80 项、i18n 1657 成对、css 无样式类=0）；多租户专项测试 32 项全部通过；构建模式部署，同步 97 个文件、上传 dist 产物（app.5593dcd99a.js），服务 active，index 200、/api/health 200 |
+| `09f4409` | Bug：管理员停用唯一项目 → 下次请求 403 → 重新登录也 403 → 永久死锁。修复：平台管理员允许登录/访问停用项目（用于恢复/管理），普通用户仍被拒。① 登录接口先查中央库用户身份，再按身份决定是否放行 disabled 项目；② 鉴权中间件对平台管理员放行 disabled 项目；③ 公开项目列表返回所有项目（含 disabled/archived），登录页下拉标注「(已停用)/(已归档)」，让平台管理员能选到停用项目 | `npm run check` 全绿（语法 80 项、i18n 1657 成对）；多租户专项测试 32 项全部通过；构建模式部署，同步 97 个文件、上传 dist 产物（app.5593dcd99a.js），服务 active，index 200、/api/health 200 |
