@@ -191,7 +191,15 @@ router.post('/api/auth/login', async (req, res) => {
     // 平台登录事件记入中央库项目变更历史（按项目归属）与平台统一日志。
     // 放在会话签发之前，保证记录与「成功登录」状态一致。
     projectHistory.record(pid, 'login', cu.username);
-    platformLog.record({ actor: cu.username, category: 'login', action: 'login', target: project.project_name || project.project_code, description: `project_id=${pid}` });
+    platformLog.record({
+      actor: cu.username,
+      category: 'auth', action: 'login',
+      target: project.project_name || project.project_code,
+      targetType: 'project', targetId: String(pid),
+      projectId: pid,
+      detail: { project_code: project.project_code },
+      description: `登录项目 ${project.project_name || project.project_code}（project_id=${pid}）`,
+    });
 
     // 系统日志：显式写入当前项目 audit_logs（中间件层 req.user 为空且 runWithProject 上下文
     // 在 res.on('finish') 时已退出，无法兜底），避免登录成功事件丢失或被误写到平台日志。

@@ -187,7 +187,13 @@ router.post('/api/users', requirePerm('users', 'create'), requireAdmin, requireP
     }
 
     userAudit(req, 'create', { key: 'audit_detail_user_create', params: { target: cu.username, role: cu.role } }, cu.username);
-    platformLog.record({ actor: req.user && req.user.username || 'system', category: 'user', action: 'user-created', target: cu.username, description: `role=${cu.role}` });
+    platformLog.record({
+      actor: (req.user && req.user.username) || 'system',
+      category: 'platform-user', action: 'user-created',
+      target: cu.username, targetType: 'control-user', targetId: String(cid),
+      detail: { role: cu.role },
+      description: `创建用户 ${cu.username}（role=${cu.role}）`,
+    });
     const out = controlUserOut({ ...cu, projects: controlUsers.getUserProjects(cid) });
     res.json(out);
   } catch (e) {
@@ -316,7 +322,7 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, require
       userAudit(req, 'status-change', { key: 'audit_detail_user_status', params: { target: cu.username, old: before.status, new: status } }, cu.username);
       platformLog.record({
         actor: (req.user && req.user.username) || 'system',
-        category: 'user', action: 'user-status-changed', target: cu.username,
+        category: 'platform-user', action: 'user-status-changed', target: cu.username,
         targetType: 'control-user', targetId: String(id),
         detail: { old: before.status, new: status },
         description: `${cu.username}: ${before.status} → ${status}`,
@@ -326,7 +332,7 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, require
       userAudit(req, 'password-reset', { key: 'audit_detail_user_pwd_reset', params: { target: cu.username } }, cu.username);
       platformLog.record({
         actor: (req.user && req.user.username) || 'system',
-        category: 'user', action: 'user-password-reset', target: cu.username,
+        category: 'platform-user', action: 'user-password-reset', target: cu.username,
         targetType: 'control-user', targetId: String(id),
         description: `重置 ${cu.username} 的登录密码`,
       });
@@ -345,7 +351,7 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, require
       // 改名写的是中央库 control_users.name，需同步平台日志
       platformLog.record({
         actor: (req.user && req.user.username) || 'system',
-        category: 'user', action: 'user-updated', target: cu.username,
+        category: 'platform-user', action: 'user-updated', target: cu.username,
         targetType: 'control-user', targetId: String(id),
         detail: { name: (afterCu && afterCu.name) || '' },
         description: `更新 ${cu.username} 的资料`,
@@ -383,7 +389,12 @@ router.delete('/api/users/:id', requirePerm('users', 'delete'), requireAdmin, re
   revokeAllSessions(id);
   invalidateGrantsCache();
   userAudit(req, 'delete', { key: 'audit_detail_user_delete', params: { target: cu.username, role: cu.role || '' } }, cu.username);
-  platformLog.record({ actor: req.user && req.user.username || 'system', category: 'user', action: 'user-deleted', target: cu.username });
+  platformLog.record({
+    actor: (req.user && req.user.username) || 'system',
+    category: 'platform-user', action: 'user-deleted', target: cu.username,
+    targetType: 'control-user', targetId: String(id),
+    description: `删除用户 ${cu.username}`,
+  });
   res.json({ success: true });
 });
 

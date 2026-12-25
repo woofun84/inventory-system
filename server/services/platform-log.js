@@ -73,8 +73,23 @@ function record(opts = {}) {
 }
 
 // 查询平台日志。
-// q: { category, keyword, status, projectId, page, pageSize, limit }
+// q: { category, keyword, status, projectId, page, pageSize, limit, callerUsername }
+//
+// 服务层强制保护（见 docs/project-system-and-platform-log-separation-plan.md 5.4）：
+// 必须传入 callerUsername（req.user.username），服务层独立校验该用户是活跃平台管理员，
+// 不依赖路由层中间件。即使未来其他路由直接调用本函数，也无法绕过权限约束。
 function list(q = {}) {
+  const caller = String(q.callerUsername || '').trim();
+  if (!caller) {
+    throw new Error('platformLog.list: 必须传入 callerUsername（req.user.username）以进行服务层权限校验');
+  }
+  const row = controlDb.prepare(
+    "SELECT is_platform_admin, status FROM control_users WHERE username=? COLLATE NOCASE"
+  ).get(caller);
+  if (!row || !row.is_platform_admin || row.status !== 'active') {
+    throw new Error('PLATFORM_ADMIN_REQUIRED');
+  }
+
   const where = [];
   const args = {};
   if (q.category) {
