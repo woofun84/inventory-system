@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第九轮：修复新项目看板串库显示旧项目金额）
+### 2026-12-25（第十轮：彻底移除旧单库兼容，业务库必须经项目上下文）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `3d7faad` | 根因：dashboard.js 的 `MONTH_STMT`/`TREND_STMT` 在模块顶层一次性 prepare，绑定在默认连接（demo/旧单库）上。多租户下 `runWithProject` 切换了 db 代理，但这两个 statement 仍指向默认库，导致新项目看板显示 demo 的入出库金额，而业务列表读的是新项目空库——出现「看板有数、列表为空」。修复：改为按 `db.name` 缓存（与 audit.cacheForDb / auto-backup upsert 同一思路），每个项目库各自持有一份 statement | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；本地 demo + 临时空项目验证 `db.name` 按项目切换、空项目读到 0；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200 |
+| `731b91d` | 项目未上线、开发中，按用户要求彻底移除旧单库（DB_PATH）兼容：① server/db.js 模块加载时不再 new Database(DB_PATH) / 不再执行 initSchema()（建表由 project-template 负责）；resolveCurrentDb() 无项目上下文时直接抛错「缺少项目上下文」，不再静默回退旧单库；close() 改为调用连接池 closeAll。② server.js 移除启动时 ensureOpeningBalances()（无上下文的旧遗留）。③ auth.js 登录流程整体包进 runWithProject(pid)，使 lockState/registerFailure/audit 都落到正确项目库。④ audit.js evidenceFile() 移除静默 DB_PATH 回退。⑤ auto-backup.js tick() 无 active 项目时跳过而非回退默认库。⑥ project-template.js 放宽 initSchema 抽取正则（不再要求末尾 initSchema() 调用） | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；多租户专项测试 32 项全部通过；本地验证无上下文调 db.prepare/db.name 抛明确错误、有上下文正常落项目库；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200 |
