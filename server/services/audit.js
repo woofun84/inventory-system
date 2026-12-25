@@ -13,7 +13,6 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('../db');
-const { DB_PATH } = require('../config');
 const { computeHash } = require('./audit-hash');
 const { packDetail } = require('./logdetail');
 const { kwTokens, likeTerm } = require('../utils/search');
@@ -68,15 +67,11 @@ function maskRowDetail(row, canViewPrice) {
 // 证据文件与当前业务库同目录（多租户按项目隔离）：
 // audit_logs 落在哪一个项目库，证据文件就写在该项目库所在目录，不同项目互不混淆。
 // db.name 是底层 better-sqlite3 连接的文件路径（见 cacheForDb 的同一思路）；
-// 无项目上下文（兼容模式）回退 DB_PATH 所在目录，与旧单库行为一致。
+// 无项目上下文时 db.name 会抛错（已移除旧单库回退），appendEvidence 捕获后记日志。
 function evidenceFile() {
-  let dir;
-  try {
-    const name = db.name;
-    if (name) dir = path.dirname(name);
-  } catch (e) { /* 回退默认目录 */ }
-  if (!dir) dir = path.dirname(DB_PATH);
-  return path.join(dir, 'audit-evidence.log');
+  const name = db.name;
+  if (!name) throw new Error('缺少项目上下文：无法定位审计证据目录');
+  return path.join(path.dirname(name), 'audit-evidence.log');
 }
 // 只追加留痕：失败不影响主流程（文件权限不足、磁盘满等）
 function appendEvidence(entry) {

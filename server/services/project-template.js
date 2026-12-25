@@ -45,7 +45,8 @@ function runInitDbTables(db) {
 // 兼容 CRLF 换行（服务器部署环境可能是 Windows 风格换行符）。
 function runSchemaOn(db) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'db.js'), 'utf8');
-  const m = /function initSchema\(\) \{([\s\S]*?)\r?\n\}\r?\n\r?\ninitSchema\(\)/.exec(src);
+  // 抽取 initSchema 函数体：兼容两种结尾（有/无模块末尾的 initSchema() 调用）
+  const m = /function initSchema\(\) \{([\s\S]*?)\r?\n\}/.exec(src);
   if (!m) throw new Error('project-template: 无法从 db.js 提取 initSchema');
   const config = require('../config');
   const bcrypt = require('bcryptjs');

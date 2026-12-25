@@ -27,10 +27,10 @@ const { auditMiddleware } = require('./server/middleware/audit');
 const audit = require('./server/services/audit');
 const { clientIp } = require('./server/utils/client-ip');
 
-// 加载数据库（执行迁移）
+// 加载数据库代理（多租户运行时入口；不打开任何数据库文件，建表由 project-template 负责）
 const db = require('./server/db');
-// 期初结存纳入流水，保证库存余额可由流水完整推导
-require('./server/services/costing').ensureOpeningBalances();
+// 期初结存流水由各项目库在首次访问时按需确保（见 costing.ensureOpeningBalances），
+// 启动时无项目上下文，不在此统一执行——旧单库时代的遗留调用已移除。
 // 自动覆盖式备份：按「参数设置」里保存的频率定时执行（设置存库，重启后仍生效）
 require('./server/services/auto-backup').start();
 

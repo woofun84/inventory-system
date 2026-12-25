@@ -100,7 +100,10 @@ router.post('/api/auth/login', async (req, res) => {
 
   const name = String(username).trim();
   const ip = clientIp(req);
+  // 锁定检查、密码校验、业务身份对齐、审计留痕都需要查项目业务库（login_attempts / users / audit_logs），
+  // 因此整个登录流程在项目上下文内执行。无项目上下文时 db 代理会抛错，不再回退旧单库。
   try {
+    await runWithProject(pid, async () => {
     // ① 锁定检查必须早于 bcrypt：锁定期内不跑哈希，避免被锁账号变成 CPU 放大器
     const lock = loginGuard.lockState(name);
     if (lock.locked) {
@@ -182,6 +185,7 @@ router.post('/api/auth/login', async (req, res) => {
       user: publicUser(uOut),
       project: { id: project.id, code: project.project_code, name: project.project_name },
     });
+    }); // runWithProject(pid, ...)
   } catch (e) {
     console.error('[auth] login failed:', e);
     res.status(500).json({ error: '登录失败，请稍后重试' });

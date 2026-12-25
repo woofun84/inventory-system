@@ -279,8 +279,7 @@ async function tick() {
   try {
     const projects = listActiveProjects();
     if (projects.length === 0) {
-      // 兼容模式（无项目 / 无中央库）：旧行为，读默认库配置写到统一目录
-      await backupOneInContext();
+      // 无 active 项目时不备份：不再回退旧单库（多租户运行时无此概念）。
       return;
     }
     for (const p of projects) {

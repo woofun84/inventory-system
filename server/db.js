@@ -1,26 +1,20 @@
 /**
- * 数据库连接与建表
+ * 数据库代理（多租户运行时入口）
  *
  * 约定（开发阶段）：不为任何历史数据/旧库/旧备份保留兼容迁移。
  * 结构变更新增的列一律直接写进建表语句；需要时清空库重建即可。
+ *
+ * 运行时业务库必须经过项目上下文（AsyncLocalStorage）：
+ *   - 有项目上下文 → 返回该项目的独立业务库连接（见 project-db.js）；
+ *   - 无项目上下文 → 直接抛错（不再回退旧单库 DB_PATH）。
+ * 这样能更早暴露遗漏项目上下文的代码问题，避免业务请求静默落到错库。
+ *
+ * 本模块只导出「带定点换算」的代理对象；不在这里打开任何数据库文件。
+ * 项目库的建表 SQL 由 initSchema() 提供，仅供 project-template.js 沙箱抽取复用；
+ * 模块加载时不再执行 initSchema()，也不再 new Database(DB_PATH)。
  */
-const fs = require('fs');
-const Database = require('better-sqlite3');
-const bcrypt = require('bcryptjs');
 const { DB_PATH, INITIAL_ADMIN_USERNAME, INITIAL_ADMIN_PASSWORD } = require('./config');
 const { grantsOf } = require('./permissions');
-
-// 自动初始化数据库
-if (!fs.existsSync(DB_PATH)) {
-  console.log('数据库不存在，正在初始化...');
-  require('../init-db.js').initDatabase();
-}
-
-const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
-// 多实例共用一个库时，BEGIN IMMEDIATE 的写锁等待上限；超时抛 SQLITE_BUSY 由路由转成 DB_BUSY
-db.pragma('busy_timeout = 5000');
 
 // 判断表是否已存在：用于区分「首次建表」和「结构已就绪」，避免每次启动都输出「建表」
 const tableExists = name => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
@@ -536,26 +530,24 @@ function initSchema() {
   console.log('数据库结构已就绪');
 }
 
-initSchema();
-
 // 对外统一导出「带定点换算」的数据库对象：
 // 库里存整数定点，路由/业务层继续使用普通数字（元 / 件），换算只发生在出入口。
 const { wrapDb } = require('./services/scaled-db');
 
-// 多租户代理（阶段三）：
+// 多租户代理（运行时）：
 //   - 有请求级项目上下文（AsyncLocalStorage）→ 返回该项目的独立业务库；
-//   - 没有项目上下文（兼容模式，现有业务未改造前）→ 用旧单例 DB_PATH 库。
+//   - 没有项目上下文 → 直接抛错，不再回退旧单库 DB_PATH。
 // 代理内部按上下文换连接，业务路由/服务的 SQL 写法零改动。
 // 严禁用全局变量保存当前项目（并发请求会串库），上下文必须走 AsyncLocalStorage。
 const { getCurrentProjectId } = require('./services/project-context');
 const projectDbService = require('./services/project-db');
 
-const defaultDb = wrapDb(db); // 兼容模式：旧单例
-
 function resolveCurrentDb() {
   const pid = getCurrentProjectId();
-  if (pid) return projectDbService.getProjectDb(pid);
-  return defaultDb;
+  if (!pid) {
+    throw new Error('缺少项目上下文：业务数据库访问必须在 runWithProject 内执行');
+  }
+  return projectDbService.getProjectDb(pid);
 }
 
 // 代理：把 prepare/exec/transaction 等调用转发到「当前应使用的库」。
@@ -577,5 +569,6 @@ module.exports = {
   get name() { return resolveCurrentDb().name; },
   get open() { return resolveCurrentDb().open; },
   get inTransaction() { return resolveCurrentDb().inTransaction; },
-  close() { return defaultDb.close(); }, // 兼容：只关默认库，项目库由连接池统一管理
+  // 项目库由连接池统一管理，进程退出时统一关闭（见 project-db.closeAll）
+  close() { return projectDbService.closeAll(); },
 };
