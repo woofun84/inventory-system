@@ -427,6 +427,63 @@ Object.assign(App, {
     return this.t(map[category] || 'plat_cat_all');
   },
 
+  // 平台日志说明文案：按 action 的 i18n key + detail_json 参数现拼，切语言时即时切换。
+  // 历史数据（无 detail_json 或无对应 key）fallback 到服务端写死的 description。
+  _platformLogDescription(r) {
+    const descKeyMap = {
+      'user-created': 'plat_desc_user_created',
+      'user-deleted': 'plat_desc_user_deleted',
+      'user-updated': 'plat_desc_user_updated',
+      'user-status-changed': 'plat_desc_user_status_changed',
+      'user-password-reset': 'plat_desc_user_password_reset',
+      'user-password-changed': 'plat_desc_user_password_changed',
+      'user-password-change-failed': 'plat_desc_user_password_change_failed',
+      'user-role-change': 'plat_desc_user_role_change',
+      'user-permission-change': 'plat_desc_user_permission_change',
+      'user-login-unlocked': 'plat_desc_user_login_unlocked',
+      'user-assigned': 'plat_desc_user_assigned',
+      'user-unassigned': 'plat_desc_user_unassigned',
+      'login': 'plat_desc_login',
+      'login-failed': 'plat_desc_login_failed',
+      'created': 'plat_desc_project_created',
+      'renamed': 'plat_desc_project_renamed',
+      'active': 'plat_desc_project_active',
+      'disabled': 'plat_desc_project_disabled',
+      'archived': 'plat_desc_project_archived',
+      'restored': 'plat_desc_project_restored',
+      'platform-log-cleared': 'plat_desc_platform_log_cleared',
+    };
+    const key = descKeyMap[r.action];
+    if (!key) return r.description || '';
+    // 解析 detail_json 取参数
+    let params = {};
+    try {
+      if (r.detail_json) params = JSON.parse(r.detail_json) || {};
+    } catch (_) { /* ignore */ }
+    // 项目名称优先用 detail 里的 project_name（含编码），否则用 target
+    let projectLabel = params.project_name || '';
+    if (projectLabel && params.project_code) projectLabel = `${projectLabel}（${params.project_code}）`;
+    return this.t(key, {
+      target: r.target || '',
+      project: projectLabel || r.target || '',
+      n: params.deleted || '',
+      old: params.old || '',
+      new: params.new || '',
+      changes: params.changes || '',
+    });
+  },
+
+  // 平台日志状态徽章：对齐系统日志的成功/失败/拒绝
+  _platformLogStatusBadge(status) {
+    const map = {
+      'success': ['plat_status_success', 'badge-ok'],
+      'failed': ['plat_status_failed', 'badge-err'],
+      'denied': ['plat_status_denied', 'badge-warn'],
+    };
+    const [key, cls] = map[status] || ['plat_status_success', 'badge-ok'];
+    return `<span class="badge ${cls}">${this.t(key)}</span>`;
+  },
+
   // 平台日志操作名映射：复用已有 i18n key
   _platformLogActionText(action) {
     const map = {
@@ -469,8 +526,8 @@ Object.assign(App, {
       this._tableTotals = this._tableTotals || {};
       this._tableTotals['platform-log'] = total;
       const body = rows.length
-        ? `<div class="table-wrap"><table><thead><tr><th>${this.t('plat_log_actor')}</th><th>${this.t('plat_log_category')}</th><th>${this.t('plat_log_action')}</th><th>${this.t('plat_log_target')}</th><th>${this.t('plat_log_detail')}</th><th>${this.t('ledger_date')}</th></tr></thead><tbody>${rows.map(r =>
-          `<tr><td>${this.docEsc(r.actor || '')}</td><td>${this.docEsc(this._platformLogCategoryText(r.category))}</td><td>${this.docEsc(this._platformLogActionText(r.action))}</td><td>${this.docEsc(r.target || '')}</td><td>${this.docEsc(r.description || '')}</td><td>${this.docEsc(this.fmtDateTime(r.created_at))}</td></tr>`
+        ? `<div class="table-wrap"><table><thead><tr><th>${this.t('plat_log_actor')}</th><th>${this.t('plat_log_category')}</th><th>${this.t('plat_log_action')}</th><th>${this.t('plat_log_target')}</th><th>${this.t('plat_log_detail')}</th><th>${this.t('plat_log_status')}</th><th>${this.t('ledger_date')}</th></tr></thead><tbody>${rows.map(r =>
+          `<tr><td>${this.docEsc(r.actor || '')}</td><td>${this.docEsc(this._platformLogCategoryText(r.category))}</td><td>${this.docEsc(this._platformLogActionText(r.action))}</td><td>${this.docEsc(r.target || '')}</td><td>${this.docEsc(this._platformLogDescription(r))}</td><td>${this._platformLogStatusBadge(r.status)}</td><td>${this.docEsc(this.fmtDateTime(r.created_at))}</td></tr>`
         ).join('')}</tbody></table></div>`
         : this.emptyState(this.t('plat_log_empty'));
       scroll.innerHTML = body;
