@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第十二轮：清理过时兼容模式注释）
+### 2026-12-25（第十三轮：备份文件名加 project_code 前缀）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `bebbd6e` | 纯注释清理（无运行时行为改动）：移除 10 个文件中残留的"兼容模式/旧单库回退"字样，改为直接描述当前契约（必须在项目上下文内调用，否则抛错）。涉及 db.js / auth.js / dashboard.js / settings-ops.js / audit.js / auto-backup.js / material-images.js / platform-log.js / project-history.js / project-paths.js。project-history 裸数组分页分支保留代码（最小破坏），仅把"兼容旧行为"注释改为"全量导出类调用点使用" | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；多租户专项测试 32 项全部通过；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200 |
+| `22b05cb` | 手动下载备份文件名改为 `inventory-backup-{project_code}-{timestamp}.zip`；自动备份文件名改为 `auto-backup-{project_code}-latest.zip`。目录已按项目隔离（backups/{code}/），文件名再加 code 前缀，下载到本地可直观看出归属。使用 project_code（安全：小写字母数字+中划线）而非 project_name（可能含中文/空格/斜杠）。同步更新前端 i18n 文案（set_auto_note 中英文成对） | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；多租户专项测试 32 项全部通过；构建模式部署，同步 97 个文件、上传 dist 产物（app.f9dbe7db39.js），服务 active，index 200、/api/health 200 |
