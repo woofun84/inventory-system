@@ -50,19 +50,28 @@ const insert = controlDb.prepare(`INSERT INTO platform_logs
    @actor_control_user_id, @project_id, @target_type, @target_id, @status, @ip, @detail_json)`);
 
 // 记录一条平台日志。向后兼容旧式 5 参数调用：{ actor, category, action, target, description }。
+// 如果未显式传 actorControlUserId，自动按 actor 用户名反查 control_users.id，
+// 保证历史日志即使在用户改名/删除后仍能通过中央用户 ID 关联。
 function record(opts = {}) {
   const actor = String(opts.actor || '').slice(0, 100);
   const category = String(opts.category || '').slice(0, 40);
   const action = String(opts.action || '').slice(0, 60);
   const target = String(opts.target || '').slice(0, 200);
   const description = String(opts.description || '').slice(0, 500);
+  let actorControlUserId = Number(opts.actorControlUserId) || null;
+  if (!actorControlUserId && actor) {
+    try {
+      const row = controlDb.prepare('SELECT id FROM control_users WHERE username=? COLLATE NOCASE').get(actor);
+      if (row) actorControlUserId = row.id;
+    } catch (_) { /* control_db 不可用时保持 null */ }
+  }
   insert.run({
     actor,
     category,
     action,
     target,
     description,
-    actor_control_user_id: Number(opts.actorControlUserId) || null,
+    actor_control_user_id: actorControlUserId,
     project_id: Number(opts.projectId) || null,
     target_type: String(opts.targetType || '').slice(0, 40),
     target_id: String(opts.targetId || '').slice(0, 60),

@@ -149,12 +149,25 @@ router.post('/api/auth/login', async (req, res) => {
     const lock = loginGuard.lockState(name);
     if (lock.locked) {
       authAudit(req, 'login-locked', { key: 'audit_detail_login_locked', params: { target: name, reason: 'locked', wait: waitText(lock.retryAfter) } }, 429, name);
+      // 全局登录锁定是平台安全事件，平台管理员需能从平台日志看到
+      platformLog.record({
+        actor: name, category: 'security', action: 'user-login-locked',
+        target: name, targetType: 'control-user', projectId: pid,
+        status: 'denied', ip,
+        detail: { scope: 'account', reason: 'locked', retry_after: lock.retryAfter },
+      });
       res.set('Retry-After', String(lock.retryAfter));
       return res.status(429).json({ error: `账号已锁定，请 ${waitText(lock.retryAfter)}后重试`, locked: true, scope: 'account', retryAfter: lock.retryAfter });
     }
     const ipLock = loginGuard.ipState(ip);
     if (ipLock.blocked) {
       authAudit(req, 'login-locked', { key: 'audit_detail_login_locked', params: { target: name, reason: 'ip', wait: waitText(ipLock.retryAfter) } }, 429, name);
+      platformLog.record({
+        actor: name, category: 'security', action: 'user-login-locked',
+        target: name, targetType: 'control-user', projectId: pid,
+        status: 'denied', ip,
+        detail: { scope: 'ip', reason: 'ip-blocked', retry_after: ipLock.retryAfter },
+      });
       res.set('Retry-After', String(ipLock.retryAfter));
       return res.status(429).json({ error: `尝试过于频繁，请 ${waitText(ipLock.retryAfter)}后重试`, locked: true, scope: 'ip', retryAfter: ipLock.retryAfter });
     }
@@ -180,6 +193,12 @@ router.post('/api/auth/login', async (req, res) => {
       authAudit(req, 'login-failed', { key: 'audit_detail_login_failed', params: { target: cu.username, reason: 'bad-password' } }, 401, cu.username);
       if (r.locked) {
         authAudit(req, 'login-locked', { key: 'audit_detail_login_locked', params: { target: cu.username, reason: 'bad-password', wait: waitText(r.retryAfter) } }, 429, cu.username);
+        platformLog.record({
+          actor: cu.username, actorControlUserId: cu.id, category: 'security', action: 'user-login-locked',
+          target: cu.username, targetType: 'control-user', targetId: String(cu.id), projectId: pid,
+          status: 'denied', ip,
+          detail: { scope: 'account', reason: 'bad-password', retry_after: r.retryAfter },
+        });
         res.set('Retry-After', String(r.retryAfter));
         return res.status(429).json({ error: `密码错误，账号已锁定 ${waitText(r.retryAfter)}`, locked: true, scope: 'account', retryAfter: r.retryAfter });
       }
