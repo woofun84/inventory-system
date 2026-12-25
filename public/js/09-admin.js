@@ -414,6 +414,19 @@ Object.assign(App, {
     );
   },
 
+  // 平台日志分类名映射：category 是中划线格式（platform-user），i18n key 是下划线（plat_cat_platform_user）
+  _platformLogCategoryText(category) {
+    const map = {
+      'project': 'plat_cat_project',
+      'platform-user': 'plat_cat_platform_user',
+      'assignment': 'plat_cat_assignment',
+      'auth': 'plat_cat_auth',
+      'security': 'plat_cat_security',
+      'system': 'plat_cat_system',
+    };
+    return this.t(map[category] || 'plat_cat_all');
+  },
+
   // 平台日志操作名映射：复用已有 i18n key
   _platformLogActionText(action) {
     const map = {
@@ -424,6 +437,16 @@ Object.assign(App, {
       'archived': 'proj_history_archived', 'restored': 'proj_history_restored',
       'login': 'proj_history_login',
       'user-created': 'plat_act_user_created', 'user-deleted': 'plat_act_user_deleted',
+      'user-updated': 'plat_act_user_updated',
+      'user-status-changed': 'plat_act_user_status_changed',
+      'user-password-reset': 'plat_act_user_password_reset',
+      'user-password-changed': 'plat_act_user_password_changed',
+      'user-password-change-failed': 'plat_act_user_password_change_failed',
+      'user-role-change': 'plat_act_user_role_change',
+      'user-permission-change': 'plat_act_user_permission_change',
+      'user-login-unlocked': 'plat_act_user_login_unlocked',
+      'login-failed': 'plat_act_login_failed',
+      'platform-log-cleared': 'plat_act_cleared',
     };
     return this.t(map[action] || action);
   },
@@ -447,7 +470,7 @@ Object.assign(App, {
       this._tableTotals['platform-log'] = total;
       const body = rows.length
         ? `<div class="table-wrap"><table><thead><tr><th>${this.t('plat_log_actor')}</th><th>${this.t('plat_log_category')}</th><th>${this.t('plat_log_action')}</th><th>${this.t('plat_log_target')}</th><th>${this.t('plat_log_detail')}</th><th>${this.t('ledger_date')}</th></tr></thead><tbody>${rows.map(r =>
-          `<tr><td>${this.docEsc(r.actor || '')}</td><td>${this.docEsc(this.t('plat_cat_' + (r.category || 'all')))}</td><td>${this.docEsc(this._platformLogActionText(r.action))}</td><td>${this.docEsc(r.target || '')}</td><td>${this.docEsc(r.description || '')}</td><td>${this.docEsc(this.fmtDateTime(r.created_at))}</td></tr>`
+          `<tr><td>${this.docEsc(r.actor || '')}</td><td>${this.docEsc(this._platformLogCategoryText(r.category))}</td><td>${this.docEsc(this._platformLogActionText(r.action))}</td><td>${this.docEsc(r.target || '')}</td><td>${this.docEsc(r.description || '')}</td><td>${this.docEsc(this.fmtDateTime(r.created_at))}</td></tr>`
         ).join('')}</tbody></table></div>`
         : this.emptyState(this.t('plat_log_empty'));
       scroll.innerHTML = body;
