@@ -51,7 +51,9 @@ function getProjectDb(projectId) {
 }
 
 function openAndCache(pid, row) {
-  if (row.status !== 'active') throw new Error('项目已停用');
+  // 注意：不在连接池层强制拒绝 disabled 项目。
+  // 项目状态校验由 auth 中间件负责（普通用户被拒，平台管理员放行用于恢复）。
+  // 连接池只负责"能不能打开 SQLite 文件"，不负责"该不该访问"。
   if (!row.db_path) throw new Error('项目数据库路径缺失');
   const raw = openRaw(row.db_path);
   const wrapped = wrapDb(raw);

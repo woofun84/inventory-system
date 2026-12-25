@@ -197,8 +197,7 @@ router.post('/api/auth/login', async (req, res) => {
     }); // runWithProject(pid, ...)
   } catch (e) {
     console.error('[auth] login failed:', e);
-    // 临时诊断：把错误详情返回前端（排查 500 根因后移除）
-    res.status(500).json({ error: '登录失败，请稍后重试', debug: String(e && e.message || e), stack: String(e && e.stack || '').split('\n').slice(0, 5) });
+    res.status(500).json({ error: '登录失败，请稍后重试' });
   }
 });
 
