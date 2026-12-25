@@ -44,15 +44,14 @@ const DEFAULTS = {
 };
 
 // 备份目录按项目隔离（阶段八）：backups/{project_code}/
-// 与 settings-ops.js 的 backupDir() 同一口径；无项目上下文（兼容模式）用默认目录。
+// 与 settings-ops.js 的 backupDir() 同一口径；无项目上下文直接抛错（已移除旧单库兼容回退）。
 // 这里不引入 settings-ops 反向依赖，直接按项目上下文解析目录。
 function backupDir() {
   const pid = require('./project-context').getCurrentProjectId();
-  if (pid) {
-    const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
-    if (row && row.project_code) return path.join(BACKUP_DIR, row.project_code);
-  }
-  return BACKUP_DIR;
+  if (!pid) throw new Error('缺少项目上下文：无法定位当前项目自动备份目录');
+  const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
+  if (row && row.project_code) return path.join(BACKUP_DIR, row.project_code);
+  throw new Error('项目不存在或已删除：' + pid);
 }
 
 function targetFile() {

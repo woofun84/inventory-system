@@ -42,14 +42,13 @@ const controlDb = require('../control-db');
 const { getCurrentProjectId } = require('../services/project-context');
 
 // 备份目录按项目隔离（阶段八）：backups/{project_code}/
-// 无项目上下文时（兼容模式）用默认目录，保证老业务不破坏。
+// 无项目上下文时直接抛错（已移除旧单库兼容回退）。
 function backupDir() {
   const pid = getCurrentProjectId();
-  if (pid) {
-    const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
-    if (row && row.project_code) return path.join(BACKUP_DIR, row.project_code);
-  }
-  return BACKUP_DIR;
+  if (!pid) throw new Error('缺少项目上下文：无法定位当前项目备份目录');
+  const row = controlDb.prepare("SELECT project_code FROM projects WHERE id=? AND deleted_at=''").get(pid);
+  if (row && row.project_code) return path.join(BACKUP_DIR, row.project_code);
+  throw new Error('项目不存在或已删除：' + pid);
 }
 
 // 只清业务数据要清空的表（保留物料/供应商/用户/参数/类别/单位/去向词库）

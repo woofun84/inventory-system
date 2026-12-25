@@ -5,8 +5,8 @@
  *   {PROJECTS_DIR}/{project_code}/uploads/materials/<id>.<ext>
  *
  * 路径解析统一走 services/project-paths.js（P1-01 修复）：
- *  - 写操作（saveImage / deleteImageFiles / clearImages）：调用方必须处于项目上下文（runWithProject）
- *    否则回退到旧单库目录 uploads/materials/（兼容无项目上下文的迁移期）。
+ *  - 写操作（saveImage / deleteImageFiles / clearImages）：调用方必须处于项目上下文（runWithProject），
+ *    否则 currentImageDir() 会抛错（已移除旧单库目录回退）。
  *  - 匿名读图片（GET /uploads/:projectCode/materials/:name）：URL 里显式携带 projectCode，
  *    服务端按 projectCode 解析真实路径，前端不能提交任意目录路径。
  *
@@ -18,8 +18,6 @@ const fs = require('fs');
 const path = require('path');
 const { currentImageDir, projectImageDir, sanitizeProjectCode } = require('./project-paths');
 
-// 兼容回退根目录（旧单库模式）
-const LEGACY_ROOT = path.join(__dirname, '..', '..', 'uploads');
 const REL_PREFIX = 'materials/';
 const MAX_BYTES = 300 * 1024;
 const ALLOWED_EXT = ['jpg', 'png', 'webp'];

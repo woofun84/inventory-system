@@ -74,7 +74,8 @@ function writeGrants(userId, grants) {
 // ==================== 授权读取缓存 ====================
 // 鉴权中间件每个请求都要解析一次授权。授权只会经由本模块的写路径变更（writeGrants），
 // 因此按用户缓存解析结果并在写后立即失效；另加短 TTL 兜住外部直接改库的情形。
-// 多租户：缓存键 = `${projectId}:${uid}`（无项目上下文时 pid=0，兼容旧单库模式）。
+// 多租户：缓存键 = `${projectId}:${uid}`（项目业务库各自自增 users.id，不同项目库下 id 可能撞号，
+// 必须按项目隔离缓存键；无项目上下文时 pid=0 仅作兜底命名空间，不会被实际命中，因为 db.prepare 会先抛错）。
 const GRANTS_TTL_MS = 5000;
 const grantsCache = new Map(); // "pid:uid" -> { at, grants }
 

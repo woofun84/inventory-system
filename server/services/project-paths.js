@@ -73,20 +73,13 @@ function currentProjectCode() {
   return pid ? projectCodeById(pid) : null;
 }
 
-// 当前项目图片目录（写操作用）
+// 当前项目图片目录（写操作用；无项目上下文直接抛错，不再回退旧 uploads/materials）
 function currentImageDir() {
   const code = currentProjectCode();
-  if (code) {
-    const dir = projectImageDir(code);
-    if (dir) {
-      fs.mkdirSync(dir, { recursive: true });
-      return dir;
-    }
-  }
-  // 兼容：无项目上下文（旧单库模式 / 迁移期）
-  const legacy = path.join(__dirname, '..', '..', 'uploads', 'materials');
-  fs.mkdirSync(legacy, { recursive: true });
-  return legacy;
+  if (!code) throw new Error('缺少项目上下文：无法定位当前项目图片目录');
+  const dir = projectImageDir(code);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 module.exports = {

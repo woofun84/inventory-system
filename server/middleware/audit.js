@@ -13,6 +13,7 @@ const { record, summarize } = require('../services/audit');
 const { clientIp } = require('../utils/client-ip');
 const db = require('../db');
 const platformLog = require('../services/platform-log');
+const { getCurrentProjectId } = require('../services/project-context');
 
 // 镜像到平台统一日志的模块类别（仅管理类活动，不含单据流水；users 已由路由显式记录）。
 // key 必须与 resolveModule 返回的模块名一致（params 路由归 settings 模块）。
@@ -132,7 +133,21 @@ function auditMiddleware(req, res, next) {
         level: 'info', source: 'user',
         detail: (action === 'login' || action === 'change-password') ? '' : summarize(body),
       };
-      record(entry);
+
+      // 无项目上下文（如项目不存在的登录失败、未选项目）时，项目库 audit_logs 不可写，
+      // 改写中央库 platform_logs，避免认证失败事件丢失与服务日志污染。
+      const hasProjectCtx = !!getCurrentProjectId();
+      if (hasProjectCtx) {
+        record(entry);
+      } else {
+        platformLog.record({
+          actor: entry.username || entry.target || 'anonymous',
+          category: 'auth',
+          action,
+          target: entry.target || entry.path,
+          description: `${entry.path} status=${entry.status} ip=${entry.ip}`,
+        });
+      }
 
       // 成功的管理类写操作镜像到中央库 platform_logs（仅 materials/suppliers/params）。
       // 4xx 以上失败不镜像，避免错误刷屏。
