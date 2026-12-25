@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-26（第二十四轮：用户管理全部归口平台日志）
+### 2026-12-26（第二十五轮：平台日志说明文字写清楚）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `6797f7f` | 按用户确认的新边界重构日志归口：项目系统日志只记录登录/退出/业务操作（物料/单据）；用户管理（创建/改角色/改状态/改权限/改密码/删除/解除锁定）全部属于平台级事件。① userAudit() 从写项目 audit_logs 改为写 platform_logs（category=platform-user）；② 删除 update/create/delete 路由里重复的显式 platformLog.record（userAudit 已统一写）；③ unlock 保留显式 security 日志（category=security）；④ 删除 8 个不再使用的 i18n key | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、上传 dist 产物（app.a00cdd550f.js），服务 active，index 200、/api/health 200 |
+| `80cc4e5` | 平台日志 description 全部改为可读中文：① 分配/移除项目归属从「到项目 5」改为「到项目 默认项目（demo）」；② 启用/停用项目从「启用项目 5」改为「启用项目 默认项目（demo）」；③ userAudit 的 action 从机器名（role-change）改为中文（修改角色）；④ 认证失败从「status=400 reason=project-not-found」改为「登录失败：admin（项目不存在）」；⑤ 登录成功去掉 project_id= 后缀；⑥ 改密成功/失败、解除锁定补 description | `npm run check` 全绿；日志拆分专项测试 24/24 通过；构建模式部署，同步 100 个文件、服务 active，index 200、/api/health 200 |
