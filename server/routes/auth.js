@@ -285,6 +285,13 @@ router.post('/api/auth/change-password', async (req, res) => {
     if (!cu) return res.status(401).json({ error: '用户不存在，请重新登录' });
     if (!(await bcrypt.compare(String(oldPassword), cu.password_hash))) {
       authAudit(req, 'password-change-failed', { key: 'audit_detail_pwd_change_failed' }, 400, cu.username);
+      // 密码属于平台身份事件，原密码错误也写平台 security 日志（留痕防暴力试探）
+      platformLog.record({
+        actor: cu.username, category: 'security', action: 'user-password-change-failed',
+        targetType: 'control-user', targetId: String(cid), target: cu.username, projectId: req.projectId,
+        status: 'failed', ip: (req.ip || '').replace('::ffff:', ''),
+        detail: { reason: 'wrong-old-password' },
+      });
       return res.status(400).json({ error: '原密码不正确' });
     }
     const pwdHash = await bcrypt.hash(String(newPassword), 10);
@@ -299,6 +306,13 @@ router.post('/api/auth/change-password', async (req, res) => {
       JWT_SECRET, { expiresIn: JWT_EXPIRES }
     );
     authAudit(req, 'change-password', { key: 'audit_detail_change_pwd' }, 200, cu.username);
+    // 密码属于平台身份事件，成功改密同步写平台 platform-user 日志
+    platformLog.record({
+      actor: cu.username, category: 'platform-user', action: 'user-password-changed',
+      targetType: 'control-user', targetId: String(cid), target: cu.username, projectId: req.projectId,
+      status: 'success', ip: (req.ip || '').replace('::ffff:', ''),
+      detail: { must_change_pwd_cleared: true },
+    });
     res.json({ success: true, token });
   } catch (e) {
     console.error('[auth] change-password failed:', e);

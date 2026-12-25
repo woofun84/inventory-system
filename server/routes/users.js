@@ -112,6 +112,13 @@ router.post('/api/users/:id/unlock', requirePerm('users', 'edit'), requireAdmin,
   if (!u) return res.status(404).json({ error: '用户不存在' });
   loginGuard.clear(u.username);
   userAudit(req, 'unlock', { key: 'audit_detail_unlock', params: { target: u.username } }, u.username);
+  // 解除的是全局登录保护状态，属于平台安全事件，写平台 security 日志
+  platformLog.record({
+    actor: (req.user || {}).username || 'system', category: 'security', action: 'user-login-unlocked',
+    targetType: 'control-user', targetId: String(id), target: u.username, projectId: req.projectId,
+    status: 'success', ip: (req.ip || '').replace('::ffff:', ''),
+    detail: { cleared_lock: true },
+  });
   res.json({ success: true });
 });
 
