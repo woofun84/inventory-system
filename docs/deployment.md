@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第八轮：多租户审计证据与自动备份按项目隔离）
+### 2026-12-25（第九轮：修复新项目看板串库显示旧项目金额）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `4309d4c` | 修复审查报告指出的两处多租户隔离缺陷：① 审计证据文件 `audit-evidence.log` 从全局常量改为 `evidenceFile()`，按当前项目业务库目录（`db.name` 的 dirname）解析，各项目清库/恢复证据落到各自项目库同目录，兼容模式回退 DB_PATH 目录；② 自动备份定时任务 `tick()` 改为遍历所有 active 项目并在 `runWithProject(pid)` 上下文内执行一次，各项目读自己库的配置、备份到 `backups/{code}/auto-backup-latest.zip`、状态写回自己项目库；同时把 upsert statement 按 `db.name` 缓存，避免绑定默认连接写错库 | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；本地两项目（demo + 临时 demo2）验证证据路径按项目隔离、自动备份 status 各自独立读取；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200 |
+| `3d7faad` | 根因：dashboard.js 的 `MONTH_STMT`/`TREND_STMT` 在模块顶层一次性 prepare，绑定在默认连接（demo/旧单库）上。多租户下 `runWithProject` 切换了 db 代理，但这两个 statement 仍指向默认库，导致新项目看板显示 demo 的入出库金额，而业务列表读的是新项目空库——出现「看板有数、列表为空」。修复：改为按 `db.name` 缓存（与 audit.cacheForDb / auto-backup upsert 同一思路），每个项目库各自持有一份 statement | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；本地 demo + 临时空项目验证 `db.name` 按项目切换、空项目读到 0；构建模式部署，同步 97 个文件、上传 dist 产物（app.6c76e5fd28.js），服务 active，index 200、/api/health 200 |
