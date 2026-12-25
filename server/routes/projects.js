@@ -82,6 +82,9 @@ router.get('/api/platform-log', requirePlatformAdmin, (req, res) => {
 // 清空平台日志（破坏性操作：仅平台管理员 + 确认短语）
 // 对齐系统日志 DELETE /api/audit-logs 的模式：输入确认短语后才执行
 router.delete('/api/platform-log', requirePlatformAdmin, (req, res) => {
+  // 清空平台日志是纯平台级安全事件，路由内部已写 platformLog.record 留痕；
+  // 跳过通用审计中间件兜底，避免在项目系统日志产生归口错误的记录。
+  req.skipGenericAudit = true;
   const confirm = (req.body && req.body.confirm) || '';
   const expected = 'CLEAR PLATFORM LOGS';
   if (confirm.trim().toUpperCase() !== expected) {
@@ -110,6 +113,7 @@ router.delete('/api/platform-log', requirePlatformAdmin, (req, res) => {
 
 // 创建项目
 router.post('/api/projects', requirePlatformAdmin, (req, res) => {
+  req.skipGenericAudit = true; // 平台级事件，路由内部已写 platformLog.record + projectHistory.record
   try {
   const projectCode = String((req.body || {}).project_code || '').trim().toLowerCase();
   const projectName = String((req.body || {}).project_name || '').trim();
@@ -146,6 +150,7 @@ router.post('/api/projects', requirePlatformAdmin, (req, res) => {
 
 // 修改项目名称（编码/库路径不可改，避免破坏已建的独立数据库文件）
 router.put('/api/projects/:id', requirePlatformAdmin, (req, res) => {
+  req.skipGenericAudit = true; // 平台级事件，路由内部已写 platformLog.record + projectHistory.record
   const id = Number(req.params.id);
   const projectName = String((req.body || {}).project_name || '').trim();
   if (!projectName || projectName.length > 64) {
@@ -166,6 +171,7 @@ router.put('/api/projects/:id', requirePlatformAdmin, (req, res) => {
 
 // 停用 / 启用项目：停用后登录与业务接口拒绝访问（阶段四起生效），数据库文件保留
 router.post('/api/projects/:id/status', requirePlatformAdmin, (req, res) => {
+  req.skipGenericAudit = true; // 平台级事件，路由内部已写 platformLog.record + projectHistory.record
   const id = Number(req.params.id);
   const status = String((req.body || {}).status || '').trim();
   if (!['active', 'disabled'].includes(status)) {
@@ -187,6 +193,7 @@ router.post('/api/projects/:id/status', requirePlatformAdmin, (req, res) => {
 // 归档项目（阶段九）：停用 + 关闭连接 + 把项目库移到 data/archive/{code}/
 // 归档不物理删除，可恢复。第一版不做物理删除（文档建议）。
 router.post('/api/projects/:id/archive', requirePlatformAdmin, (req, res) => {
+  req.skipGenericAudit = true; // 平台级事件，路由内部已写 platformLog.record + projectHistory.record
   const id = Number(req.params.id);
   const project = controlDb.prepare("SELECT id, project_code, db_path, status FROM projects WHERE id=? AND deleted_at=''").get(id);
   if (!project) return res.status(404).json({ error: '项目不存在' });
@@ -227,6 +234,7 @@ router.post('/api/projects/:id/archive', requirePlatformAdmin, (req, res) => {
 
 // 恢复归档项目：把库从 archive 移回 data/projects/{code}/，状态回 active
 router.post('/api/projects/:id/restore', requirePlatformAdmin, (req, res) => {
+  req.skipGenericAudit = true; // 平台级事件，路由内部已写 platformLog.record + projectHistory.record
   const id = Number(req.params.id);
   const project = controlDb.prepare("SELECT id, project_code, db_path, status FROM projects WHERE id=? AND deleted_at=''").get(id);
   if (!project) return res.status(404).json({ error: '项目不存在' });
@@ -264,6 +272,7 @@ router.post('/api/projects/:id/restore', requirePlatformAdmin, (req, res) => {
 //  4. 系统必须保留至少一个项目（不能删最后一个），否则登录/新建项目全锁死；
 //  5. 删除后项目目录/归档目录/备份目录全部物理清除，中央库关系一并清除。
 router.delete('/api/projects/:id', requirePlatformAdmin, (req, res) => {
+  req.skipGenericAudit = true; // 平台级事件，路由内部已写 platformLog.record + projectHistory.record
   const fs = require('fs');
   const id = Number(req.params.id);
   const project = controlDb.prepare("SELECT id, project_code, project_name, db_path, status FROM projects WHERE id=? AND deleted_at=''").get(id);
