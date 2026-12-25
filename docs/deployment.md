@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-25（第十三轮：备份文件名加 project_code 前缀）
+### 2026-12-25（第十四轮：项目彻底删除硬删接口）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `22b05cb` | 手动下载备份文件名改为 `inventory-backup-{project_code}-{timestamp}.zip`；自动备份文件名改为 `auto-backup-{project_code}-latest.zip`。目录已按项目隔离（backups/{code}/），文件名再加 code 前缀，下载到本地可直观看出归属。使用 project_code（安全：小写字母数字+中划线）而非 project_name（可能含中文/空格/斜杠）。同步更新前端 i18n 文案（set_auto_note 中英文成对） | `npm run check` 全绿（语法 80 项、i18n 1649 成对）；多租户专项测试 32 项全部通过；构建模式部署，同步 97 个文件、上传 dist 产物（app.f9dbe7db39.js），服务 active，index 200、/api/health 200 |
+| `d0b67b2` | 新增 `DELETE /api/projects/:id`（高风险不可恢复）。安全约束：① 仅平台管理员；② 项目必须先停用（active 拒绝直接删，返回 PROJECT_MUST_DISABLED）；③ 请求体 `confirm` 必须精确等于 `DELETE PROJECT {project_code}`。执行流程：关闭项目数据库连接（含 -wal/-shm）→ 删除 data/projects/{code}/ → 删除 data/archive/{code}/ → 删除 backups/{code}/ → 清中央库 user_projects + project_change_history + projects 记录 → 写平台日志。前端：停用/归档项目行显示「彻底删除」危险链接，弹窗要求输入确认文本后才调接口。i18n 中英文各 8 条成对（proj_delete_*） | `npm run check` 全绿（语法 80 项、i18n 1657 成对、css 无样式类=0）；多租户专项测试 32 项全部通过；构建模式部署，同步 97 个文件、上传 dist 产物（app.5593dcd99a.js），服务 active，index 200、/api/health 200 |
