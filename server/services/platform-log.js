@@ -127,4 +127,22 @@ function list(q = {}) {
   return listResponse(rows, total, pg.page, pg.size, null, null);
 }
 
-module.exports = { record, list };
+// 清空全部平台日志（破坏性操作）。
+// 与系统日志清空对齐：服务层强制校验调用者是活跃平台管理员，不通过抛 PLATFORM_ADMIN_REQUIRED。
+// 返回被清空的条数。
+function clear(callerUsername) {
+  const caller = String(callerUsername || '').trim();
+  if (!caller) {
+    throw new Error('platformLog.clear: 必须传入 callerUsername（req.user.username）以进行服务层权限校验');
+  }
+  const row = controlDb.prepare(
+    "SELECT is_platform_admin, status FROM control_users WHERE username=? COLLATE NOCASE"
+  ).get(caller);
+  if (!row || !row.is_platform_admin || row.status !== 'active') {
+    throw new Error('PLATFORM_ADMIN_REQUIRED');
+  }
+  const info = controlDb.prepare('DELETE FROM platform_logs').run();
+  return info.changes;
+}
+
+module.exports = { record, list, clear };

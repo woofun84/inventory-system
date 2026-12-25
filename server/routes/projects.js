@@ -79,6 +79,35 @@ router.get('/api/platform-log', requirePlatformAdmin, (req, res) => {
   }
 });
 
+// 清空平台日志（破坏性操作：仅平台管理员 + 确认短语）
+// 对齐系统日志 DELETE /api/audit-logs 的模式：输入确认短语后才执行
+router.delete('/api/platform-log', requirePlatformAdmin, (req, res) => {
+  const confirm = (req.body && req.body.confirm) || '';
+  const expected = 'CLEAR PLATFORM LOGS';
+  if (confirm.trim().toUpperCase() !== expected) {
+    return res.status(400).json({
+      error: `请输入确认短语「${expected}」后重试`,
+      error_en: `Type the confirmation phrase "${expected}" to continue.`,
+    });
+  }
+  try {
+    const deleted = platformLog.clear((req.user || {}).username);
+    // 清空前写一条操作记录（记录本次清空行为）
+    platformLog.record({
+      actor: (req.user || {}).username || 'system',
+      category: 'system', action: 'platform-log-cleared',
+      description: `清空平台日志，删除 ${deleted} 条`,
+    });
+    res.json({ success: true, deleted });
+  } catch (e) {
+    if (e.message === 'PLATFORM_ADMIN_REQUIRED') {
+      return res.status(403).json({ error: '仅活跃的平台管理员可以清空平台日志', code: 'PLATFORM_ADMIN_REQUIRED' });
+    }
+    console.error('[platform-log] clear failed:', e);
+    res.status(500).json({ error: '清空失败，请稍后重试', error_en: 'Failed to clear logs. Please retry.' });
+  }
+});
+
 // 创建项目
 router.post('/api/projects', requirePlatformAdmin, (req, res) => {
   try {

@@ -352,8 +352,8 @@ Object.assign(App, {
   // ========== 平台统一日志 ==========
   async showPlatformLog() {
     const catOpts = [
-      ['', 'plat_cat_all'], ['project', 'plat_cat_project'], ['user', 'plat_cat_user'],
-      ['login', 'plat_cat_login'], ['auth', 'plat_cat_auth'], ['setting', 'plat_cat_setting'],
+      ['', 'plat_cat_all'], ['project', 'plat_cat_project'], ['platform-user', 'plat_cat_platform_user'],
+      ['assignment', 'plat_cat_assignment'], ['auth', 'plat_cat_auth'], ['security', 'plat_cat_security'], ['system', 'plat_cat_system'],
     ].map(([v, k]) => `<option value="${v}">${this.t(k)}</option>`).join('');
     const toolbar = `<div class="u-flex-wrap-center u-flex-wrap-center--gap">
       <button type="button" class="btn btn-outline" data-act="gotoPage" data-goto-page="projects">${this.t('nav_projects')}</button>
@@ -362,6 +362,7 @@ Object.assign(App, {
         <input id="pl_keyword" type="text" placeholder="${this.t('quick_filter_ph')}" style="width:100%">
       </div>
       <button type="button" class="btn btn-outline btn-sm" data-act="clearPlatformLogFilter" title="${this.t('pu_clear_filter')}">${this.t('pu_clear_filter')}</button>
+      <button type="button" class="btn btn-danger btn-sm" data-act="clearPlatformLog">${this.t('plat_clear')}</button>
     </div>`;
     this.setMain(this.pageWrap(this.icon('settings', 'icon--title') + ' ' + this.t('plat_log'), '', '',
       `<div class="data-page"><div class="data-toolbar">${toolbar}</div><div class="data-scroll" id="platform-log-scroll"></div><div class="pu-pager" id="platform-log-pager"></div></div>`));
@@ -384,6 +385,33 @@ Object.assign(App, {
     if (kw) kw.value = '';
     if (cat) cat.value = '';
     this.onPlatformLogFilter();
+  },
+
+  // 清空平台日志：二次确认 + 输入确认短语（破坏性操作，后端校验平台管理员 + 短语）
+  clearPlatformLog() {
+    const phrase = 'CLEAR PLATFORM LOGS';
+    const bodyHtml = `<div class="confirm-input-row">${this.t('plat_clear_phrase_hint', { phrase })}<input id="cf-plat-clear-phrase" class="confirm-input" type="text" autocomplete="off"></div>`;
+    this.confirmDialog(
+      this.t('plat_clear_confirm_title'),
+      this.t('plat_clear_confirm_msg'),
+      async () => {
+        const v = (document.getElementById('cf-plat-clear-phrase') || {}).value || '';
+        if (String(v).trim().toUpperCase() !== phrase) { this.toast(this.t('plat_clear_phrase_bad'), 'error'); return; }
+        try {
+          const data = await this.api('/api/platform-log', 'DELETE', { confirm: phrase });
+          this.getTableState('platform-log').page = 1;
+          this.toast(this.t('plat_clear_done', { n: data.deleted || 0 }));
+          await this.loadPlatformLog();
+        } catch (e) {
+          this.toast(e.message, 'error');
+        }
+      },
+      undefined, 'danger',
+      { bodyHtml, onOpened: () => {
+        const input = document.getElementById('cf-plat-clear-phrase');
+        if (input) { input.focus(); input.onkeydown = e => { if (e.key === 'Enter') document.getElementById('cf-ok').click(); }; }
+      }}
+    );
   },
 
   // 平台日志操作名映射：复用已有 i18n key
