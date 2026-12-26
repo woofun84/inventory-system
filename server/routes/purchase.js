@@ -72,6 +72,18 @@ const LINE_SEL = `
 
 const r2 = v => Math.round(Number(v || 0) * 100) / 100;
 
+// 采购明细汇总的唯一口径：列表、采购单详情、合同详情共用。
+// 这里只做纯内存累加，不改变任何库存或成本计算。
+function summarizePurchaseLines(lines) {
+  return (lines || []).reduce((sum, l) => {
+    sum.orderQty += Number(l.order_qty || 0);
+    sum.orderAmount += Number(l.order_amount || 0);
+    sum.receivedQty += Number(l.received_qty || 0);
+    sum.receivedAmount += Number(l.received_qty || 0) * Number(l.order_price || 0);
+    return sum;
+  }, { orderQty: 0, orderAmount: 0, receivedQty: 0, receivedAmount: 0 });
+}
+
 // 计算单行的到货状态 / 逾期天数 / 未到数量
 function enrichLine(l) {
   const ordered = Number(l.order_qty || 0);
@@ -382,10 +394,7 @@ function mapPurchaseOrders(orders) {
   const linesByPo = linesOfOrders(orders.map(o => o.po_no));
   return orders.map(po => {
     const lines = linesByPo.get(po.po_no) || [];
-    const orderQty = lines.reduce((s, l) => s + Number(l.order_qty || 0), 0);
-    const orderAmount = lines.reduce((s, l) => s + Number(l.order_amount || 0), 0);
-    const receivedQty = lines.reduce((s, l) => s + Number(l.received_qty || 0), 0);
-    const receivedAmount = lines.reduce((s, l) => s + Number(l.received_qty || 0) * Number(l.order_price || 0), 0);
+    const { orderQty, orderAmount, receivedQty, receivedAmount } = summarizePurchaseLines(lines);
     const delivery_status = poDeliveryStatus(po.manual_status, lines, receivedQty, orderQty);
     const contractNos = [...new Set(lines.map(l => l.contract_no_eff).filter(Boolean))];
     if (contractNos.length === 0 && po.contract_no) contractNos.push(po.contract_no);
@@ -451,10 +460,7 @@ router.get('/api/purchase/orders/:poNo', requirePerm('purchase', 'view'), (req, 
 
   const lines = db.prepare(`${LINE_SEL} WHERE ol.po_no = ? ORDER BY ol.id`).all(poNo).map(enrichLine);
 
-  const orderQty = lines.reduce((s, l) => s + Number(l.order_qty || 0), 0);
-  const orderAmount = lines.reduce((s, l) => s + Number(l.order_amount || 0), 0);
-  const receivedQty = lines.reduce((s, l) => s + Number(l.received_qty || 0), 0);
-  const receivedAmount = lines.reduce((s, l) => s + Number(l.received_qty || 0) * Number(l.order_price || 0), 0);
+  const { orderQty, orderAmount, receivedQty, receivedAmount } = summarizePurchaseLines(lines);
   const delivery_status = poDeliveryStatus(po.manual_status, lines, receivedQty, orderQty);
 
   // 该采购单关联的入库单据（含明细行直接核销到本单明细的情况）
@@ -1337,10 +1343,7 @@ router.get('/api/purchase/contracts/:contractNo', requirePerm('purchase', 'view'
     ? db.prepare(`SELECT * FROM purchase_orders WHERE po_no IN (${poNos.map(() => '?').join(',')}) ORDER BY date DESC`).all(...poNos)
     : [];
 
-  const orderAmount = lines.reduce((s, l) => s + Number(l.order_amount || 0), 0);
-  const receivedAmount = lines.reduce((s, l) => s + Number(l.received_qty || 0) * Number(l.order_price || 0), 0);
-  const receivedQty = lines.reduce((s, l) => s + Number(l.received_qty || 0), 0);
-  const orderQty = lines.reduce((s, l) => s + Number(l.order_qty || 0), 0);
+  const { orderQty, orderAmount, receivedQty, receivedAmount } = summarizePurchaseLines(lines);
 
   const inboundDocs = db.prepare(`
     SELECT d.doc_no, d.date, d.txn_type, d.supplier, d.handler, d.status, d.po_no, d.contract_no, d.confirmed_at,

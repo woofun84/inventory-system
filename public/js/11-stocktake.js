@@ -248,18 +248,13 @@ Object.assign(App, {
   // 盘点单不提供批量确认：确认前需要核对差异/处理盘盈成本依据，
   // 逐单弹窗是业务必需步骤，这里只提供导出与打印。
   stPicks() { return this.batchPicks('st'); },
-  stPickRows() {
-    const p = this.stPicks();
-    return (this._stList || []).filter(r => p.has(r.stocktake_no));
-  },
+  stPickRows() { return this.batchPickRows('st', this._stList, 'stocktake_no'); },
   stPickToggle(no, on) {
-    const p = this.stPicks();
-    if (on) p.add(no); else p.delete(no);
+    this.batchPickToggle('st', no, on);
     this.stRenderBatch();
   },
   stPickAll(on) {
-    const p = this.stPicks();
-    (this._stList || []).forEach(r => { if (on) p.add(r.stocktake_no); else p.delete(r.stocktake_no); });
+    this.batchPickAll('st', this._stList, 'stocktake_no', on);
     this.stRenderList();
   },
   stRenderBatch() {
@@ -275,15 +270,11 @@ Object.assign(App, {
     if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
     const head = [this.t('st_no'), this.t('adj_date'), this.t('st_status'), this.t('st_scope'),
       this.t('st_handler'), this.t('st_lines'), this.t('st_counted'), this.t('st_diff'), this.t('st_remark')];
-    const statusText = s => this.stStatusBadge(s).replace(/<[^>]+>/g, '');
-    const out = [head.map(h => this.csvCell(h)).join(',')];
-    rows.forEach(r => {
-      const cells = [r.stocktake_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), statusText(r.status),
-        this.stScopeLabel(r), r.handler || '', r.line_count || 0, r.counted_count || 0, r.diff_count || 0, r.remarks || ''];
-      out.push(cells.map(v => this.csvCell(v)).join(','));
-    });
+    const statusText = s => this.plainText(this.stStatusBadge(s));
+    const data = rows.map(r => [r.stocktake_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), statusText(r.status),
+        this.stScopeLabel(r), r.handler || '', r.line_count || 0, r.counted_count || 0, r.diff_count || 0, r.remarks || '']);
     const name = 'stocktake-batch-' + this.today() + '.csv';
-    this.downloadCsv(name, out.join('\r\n'));
+    this.downloadTableCsv(name, head, data);
     this.toast(this.t('doc_export_done', { name }));
   },
 
@@ -861,7 +852,7 @@ Object.assign(App, {
       [this.t('st_no'), d.stocktake_no || ''],
       [this.t('adj_date'), this.fmtDate(d.date) || ''],
       [this.t('st_scope'), this.stScopeLabel(d)],
-      [this.t('st_status'), this.stStatusBadge(d.status).replace(/<[^>]+>/g, '')],
+      [this.t('st_status'), this.plainText(this.stStatusBadge(d.status))],
       [this.t('st_handler'), d.handler || ''],
       [this.t('st_remark'), d.remarks || ''],
     ];

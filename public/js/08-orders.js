@@ -180,8 +180,7 @@ Object.assign(App, {
     const n = Number(ms);
     if (!n) return '-';
     const d = new Date(n);
-    const p = x => String(x).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    return `${d.getFullYear()}-${this.pad2(d.getMonth() + 1)}-${this.pad2(d.getDate())} ${this.pad2(d.getHours())}:${this.pad2(d.getMinutes())}`;
   },
 
   autoSizeText(bytes) {
@@ -194,7 +193,6 @@ Object.assign(App, {
   renderAutoBackupPanel(st) {
     // 读取失败时降级为「未启用 + 默认值」，仍可保存设置
     const s = st || { enabled: false, mode: 'daily', hour: 2, minute: 0, weekday: 1 };
-    const pad2 = n => String(n).padStart(2, '0');
     const modeOpts = [['hourly', 'set_auto_hourly'], ['daily', 'set_auto_daily'], ['weekly', 'set_auto_weekly']]
       .map(([v, k]) => `<option value="${v}"${s.mode === v ? ' selected' : ''}>${this.t(k)}</option>`).join('');
     const wdOpts = [0, 1, 2, 3, 4, 5, 6]
@@ -218,7 +216,7 @@ Object.assign(App, {
           <div class="form-group u-min-w-140"><label>${this.t('set_auto_freq')}</label>
             <select id="set_auto_mode">${modeOpts}</select></div>
           <div class="form-group" id="set_auto_time_wrap" style="min-width:120px;${timeStyle}"><label>${this.t('set_auto_time')}</label>
-            <input id="set_auto_time" type="time" value="${pad2(s.hour)}:${pad2(s.minute)}"></div>
+            <input id="set_auto_time" type="time" value="${this.pad2(s.hour)}:${this.pad2(s.minute)}"></div>
           <div class="form-group" id="set_auto_wd_wrap" style="min-width:120px;${wdStyle}"><label>${this.t('set_auto_weekday')}</label>
             <select id="set_auto_wd">${wdOpts}</select></div>
         </div>

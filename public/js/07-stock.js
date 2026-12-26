@@ -485,18 +485,13 @@ Object.assign(App, {
 
   // ========== 库存查询：批量勾选（打印/导出所选物料的台账明细） ==========
   qStockPicks() { return this.batchPicks('qstock'); },
-  qStockPickRows() {
-    const p = this.qStockPicks();
-    return (this._stockData || []).filter(m => p.has(String(m.code)));
-  },
+  qStockPickRows() { return this.batchPickRows('qstock', this._stockData, m => String(m.code)); },
   qStockPickToggle(code, on) {
-    const p = this.qStockPicks();
-    if (on) p.add(String(code)); else p.delete(String(code));
+    this.batchPickToggle('qstock', String(code), on);
     this.qStockTable();
   },
   qStockPickAll(on) {
-    const p = this.qStockPicks();
-    (this._stockData || []).forEach(m => { if (on) p.add(String(m.code)); else p.delete(String(m.code)); });
+    this.batchPickAll('qstock', this._stockData, m => String(m.code), on);
     this.qStockTable();
   },
   qStockBatchRender() {
@@ -1990,18 +1985,13 @@ Object.assign(App, {
 
   // ========== 单据查询：批量勾选（导出 / 打印所选） ==========
   qPicks() { return this.batchPicks('q'); },
-  qPickRows() {
-    const p = this.qPicks();
-    return (this._qDocsPageRows || []).filter(r => p.has(r.doc_no));
-  },
+  qPickRows() { return this.batchPickRows('q', this._qDocsPageRows, 'doc_no'); },
   qPickToggle(no, on) {
-    const p = this.qPicks();
-    if (on) p.add(no); else p.delete(no);
+    this.batchPickToggle('q', no, on);
     this.qDocsBatchRender();
   },
   qPickAll(on) {
-    const p = this.qPicks();
-    (this._qDocsPageRows || []).forEach(r => { if (on) p.add(r.doc_no); else p.delete(r.doc_no); });
+    this.batchPickAll('q', this._qDocsPageRows, 'doc_no', on);
     if (this._qDocsData) this.qDocsRender(this._qDocsData);
   },
   qDocsBatchRender() {
@@ -2348,21 +2338,14 @@ Object.assign(App, {
 
   // ========== 领用人查询：批量勾选（打印/导出所选领用人的单据明细） ==========
   qRcvPicks() { return this.batchPicks('qrcv'); },
-  qRcvPickRows() {
-    const p = this.qRcvPicks();
-    return (this._qRcvData || []).filter(r => p.has(String(r.receiver)));
-  },
+  qRcvPickRows() { return this.batchPickRows('qrcv', this._qRcvData, r => String(r.receiver)); },
   qRcvPickToggle(name, on) {
-    const p = this.qRcvPicks();
-    if (on) p.add(String(name)); else p.delete(String(name));
+    this.batchPickToggle('qrcv', String(name), on);
     this.qReceiversTable();
   },
   qRcvPickAll(on) {
-    const p = this.qRcvPicks();
     const { st, sorted } = this.qReceiversRows();
-    this.paginate(sorted, st.page, st.pageSize).forEach(r => {
-      if (on) p.add(String(r.receiver)); else p.delete(String(r.receiver));
-    });
+    this.batchPickAll('qrcv', this.paginate(sorted, st.page, st.pageSize), r => String(r.receiver), on);
     this.qReceiversTable();
   },
   qRcvBatchRender() {

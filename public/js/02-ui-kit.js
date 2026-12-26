@@ -662,6 +662,21 @@ Object.assign(App, {
     this._batchPicks[ns] = new Set();
   },
 
+  batchPickRows(ns, rows, key) {
+    const picks = this.batchPicks(ns);
+    const getKey = typeof key === 'function' ? key : row => row && row[key];
+    return (rows || []).filter(row => picks.has(getKey(row)));
+  },
+  batchPickToggle(ns, key, on) {
+    const picks = this.batchPicks(ns);
+    if (on) picks.add(key); else picks.delete(key);
+  },
+  batchPickAll(ns, rows, key, on) {
+    const getKey = typeof key === 'function' ? key : row => row && row[key];
+    const picks = this.batchPicks(ns);
+    (rows || []).forEach(row => { const value = getKey(row); if (on) picks.add(value); else picks.delete(value); });
+  },
+
   // 批量失败明细：逐单列出失败原因，避免只报「失败 N 张」查不到是哪张
   batchFailHtml(errors) {
     const rows = (errors || []).map(e =>
@@ -1585,8 +1600,9 @@ Object.assign(App, {
   },
   // 业务日期（date 列，日历日，不做时区换算）
   fmtDate(d) { if (!d) return ''; return String(d).slice(0, 10); },
+  pad2(n) { return String(n).padStart(2, '0'); },
   // 本机日历日期 YYYY-MM-DD（业务日期默认值；不要用 toISOString，那是 UTC 日期）
-  today() { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; },
+  today() { const d = new Date(); return `${d.getFullYear()}-${this.pad2(d.getMonth() + 1)}-${this.pad2(d.getDate())}`; },
   // 解析数据库里的 UTC 时刻（"YYYY-MM-DD HH:MM:SS"，无时区标记）为 Date
   parseUtc(s) {
     if (!s) return null;
@@ -1600,9 +1616,8 @@ Object.assign(App, {
   fmtDateTime(s, withSeconds) {
     const d = this.parseUtc(s);
     if (!d) return '';
-    const p = n => String(n).padStart(2, '0');
-    let out = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-    if (withSeconds) out += ':' + p(d.getSeconds());
+    let out = `${d.getFullYear()}-${this.pad2(d.getMonth() + 1)}-${this.pad2(d.getDate())} ${this.pad2(d.getHours())}:${this.pad2(d.getMinutes())}`;
+    if (withSeconds) out += ':' + this.pad2(d.getSeconds());
     return out;
   },
   // 单据业务日期（显示到分钟）：date 列本身只有日历日粒度（YYYY-MM-DD），
@@ -1779,6 +1794,16 @@ Object.assign(App, {
     const safe = !isNum && /^[\s]*[=+\-@]/.test(s) ? "'" + s : s;
     return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
   },
+
+  // 统一生成表格型 CSV；业务模块只负责列定义和行数据。
+  downloadTableCsv(filename, headers, rows) {
+    const out = [headers.map(h => this.csvCell(h)).join(',')];
+    rows.forEach(cells => out.push(cells.map(v => this.csvCell(v)).join(',')));
+    this.downloadCsv(filename, out.join('\r\n'));
+  },
+
+  // 将徽章等受控 HTML 转为导出/打印所需的纯文本。
+  plainText(value) { return String(value == null ? '' : value).replace(/<[^>]+>/g, ''); },
 
   // 导出 CSV：单据头信息 + 明细行，UTF-8 BOM 保证 Excel 中文不乱码
   exportDocCsv(doc) {

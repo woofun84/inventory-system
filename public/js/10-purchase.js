@@ -59,9 +59,14 @@ Object.assign(App, {
   },
 
   // 到货进度条（已到 / 订购）
+  puRatePercent(recv, qty) {
+    const r = Number(recv || 0), q = Number(qty || 0);
+    return q ? Math.min(100, Math.round(r / q * 100)) : 0;
+  },
+
   puRateBar(recv, qty) {
     const r = Number(recv || 0), q = Number(qty || 0);
-    const p = q ? Math.min(100, Math.round(r / q * 100)) : 0;
+    const p = this.puRatePercent(r, q);
     return `<span class="pu-rate"><span class="pu-bar" aria-hidden="true"><i style="width:${p}%"></i></span>${this.fmtQty(r)} / ${this.fmtQty(q)}</span>`;
   },
 
@@ -400,18 +405,13 @@ Object.assign(App, {
   // ========== 批量选择（采购单 / 合同） ==========
   puPicks() { return this.batchPicks('pu'); },
   puPickKey(r) { return r[this.puRowIdKey()]; },
-  puPickRows() {
-    const p = this.puPicks();
-    return (this._puList || []).filter(r => p.has(this.puPickKey(r)));
-  },
+  puPickRows() { return this.batchPickRows('pu', this._puList, r => this.puPickKey(r)); },
   puPickToggle(key, on) {
-    const p = this.puPicks();
-    if (on) p.add(key); else p.delete(key);
+    this.batchPickToggle('pu', key, on);
     this.puRenderBatch();
   },
   puPickAll(on) {
-    const p = this.puPicks();
-    (this._puList || []).forEach(r => { const k = this.puPickKey(r); if (on) p.add(k); else p.delete(k); });
+    this.batchPickAll('pu', this._puList, r => this.puPickKey(r), on);
     this.puRenderList();
   },
   puRenderBatch() {
@@ -545,7 +545,7 @@ Object.assign(App, {
 
     const sum = (k) => lines.reduce((a, l) => a + Number(l[k] || 0), 0);
     const q = sum('order_qty'), r = sum('received_qty');
-    const p = q ? Math.min(100, Math.round(r / q * 100)) : 0;
+    const p = this.puRatePercent(r, q);
     const amt = lines.reduce((a, l) => a + Number(l.order_amount || 0), 0);
 
     const metaRows = isPo
@@ -714,7 +714,7 @@ Object.assign(App, {
     }
     html += `<ul class="pu-lines">` + f.slice(0, shown).map(l => {
       const ex = s.ex.has(String(l.id));
-      const p = Number(l.order_qty) ? Math.min(100, Math.round(Number(l.received_qty) / Number(l.order_qty) * 100)) : 0;
+      const p = this.puRatePercent(l.received_qty, l.order_qty);
       const od = Number(l.overdue_days || 0);
       return `<li class="pu-line">
         <button type="button" class="pu-line-h" data-pu="ex" data-id="${l.id}" aria-expanded="${ex}">
@@ -1020,24 +1020,22 @@ Object.assign(App, {
     if (!rows.length) { this.toast(this.t('pu_batch_none'), 'warning'); return; }
     const isPo = this.puState().tab === 'orders';
     const text = s => String(s || '');
-    const statusText = s => (isPo ? this.puOrderStatusBadge(s) : this.puContractStatusBadge(s)).replace(/<[^>]+>/g, '');
-    const deliveryText = s => s ? this.puDeliveryBadge(s).replace(/<[^>]+>/g, '') : '';
+    const statusText = s => this.plainText(isPo ? this.puOrderStatusBadge(s) : this.puContractStatusBadge(s));
+    const deliveryText = s => s ? this.plainText(this.puDeliveryBadge(s)) : '';
     const head = isPo
       ? [this.t('pu_po_no_filter'), this.t('pu_date'), this.t('pu_supplier'), this.t('pu_line_count'),
          this.t('pu_order_amount'), this.t('pu_delivery'), this.t('pu_expected'), this.t('pu_order_status')]
       : [this.t('pu_contract_no'), this.t('pu_contract_name'), this.t('pu_supplier'), this.t('pu_sign_date'),
          this.t('pu_contract_amount'), this.t('pu_po_count'), this.t('pu_line_count'), this.t('pu_status')];
-    const out = [head.map(h => this.csvCell(h)).join(',')];
-    rows.forEach(r => {
-      const cells = isPo
+    const data = rows.map(r => {
+      return isPo
         ? [r.po_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), text(r.supplier), r.line_count || 0,
            r.order_amount == null ? '' : r.order_amount, deliveryText(r.delivery_status), this.fmtDate(r.expected_date), statusText(r.status)]
         : [r.contract_no, text(r.name), text(r.supplier), this.fmtDate(r.sign_date),
            r.amount == null ? '' : r.amount, r.po_count || 0, r.line_count || 0, statusText(r.status)];
-      out.push(cells.map(v => this.csvCell(v)).join(','));
     });
     const name = 'purchase-batch-' + this.today() + '.csv';
-    this.downloadCsv(name, out.join('\r\n'));
+    this.downloadTableCsv(name, head, data);
     this.toast(this.t('doc_export_done', { name }));
   },
 
@@ -1104,8 +1102,7 @@ Object.assign(App, {
       remarks: ''
     }));
 
-    const now = new Date();
-    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    const date = this.today();
     try {
       const r = await this.api('/api/inbound-docs', 'POST', {
         date,

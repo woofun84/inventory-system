@@ -163,7 +163,7 @@ Object.assign(App, {
     this._ibList = res.rows || [];
     this._ibListMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
     // 列表换页/换筛选后清空勾选：避免「看不见的选中」被批量操作误伤
-    this._ibPick = new Set();
+    this.batchPicksClear('ib');
   },
 
   async ibRefreshList() {
@@ -242,16 +242,14 @@ Object.assign(App, {
   },
 
   // ========== 批量选择 ==========
-  ibPicks() { if (!this._ibPick) this._ibPick = new Set(); return this._ibPick; },
-  ibPickRows() { const p = this.ibPicks(); return (this._ibList || []).filter(r => p.has(r.doc_no)); },
+  ibPicks() { return this.batchPicks('ib'); },
+  ibPickRows() { return this.batchPickRows('ib', this._ibList, 'doc_no'); },
   ibPickToggle(no, on) {
-    const p = this.ibPicks();
-    if (on) p.add(no); else p.delete(no);
+    this.batchPickToggle('ib', no, on);
     this.ibRenderBatch();
   },
   ibPickAll(on) {
-    const p = this.ibPicks();
-    (this._ibList || []).forEach(r => { if (on) p.add(r.doc_no); else p.delete(r.doc_no); });
+    this.batchPickAll('ib', this._ibList, 'doc_no', on);
     this.ibRenderList();
   },
   ibRenderBatch() {
@@ -506,8 +504,7 @@ Object.assign(App, {
   // presetType: 「采购入库」/「零星入库」由类型选择弹窗带入；「采购退货」/「零星退货」由退货模块复用本页
   // originDocNo: 由原单选择器/入库详情带入的原入库单，进入页面即带出可退明细
   async newInboundDoc(presetType, originDocNo) {
-    const now = new Date();
-    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    const date = this.today();
     const preset = ['采购入库', '零星入库', '采购退货', '零星退货'].includes(presetType) ? presetType : '';
     const isMiscReturn = preset === '零星退货';
     const isReturn = preset === '采购退货' || isMiscReturn;
@@ -1556,7 +1553,7 @@ Object.assign(App, {
       case 'del': return this.deleteInboundDoc(s.sel);
       case 'print': return this.ibPrintDoc();
       case 'export': return this.ibExportDoc();
-      case 'batch-clear': this._ibPick = new Set(); return this.ibRenderList();
+      case 'batch-clear': this.batchPicksClear('ib'); return this.ibRenderList();
       case 'batch-confirm': return this.ibBatchConfirm();
       case 'batch-export': return this.ibBatchExport();
       case 'batch-print': return this.ibBatchPrint();
@@ -1652,7 +1649,7 @@ Object.assign(App, {
         } catch (e) { errors.push({ no: r.doc_no, msg: e.message }); }
       }
       this.toast(this.t('pu_batch_done', { ok, fail: errors.length }), errors.length ? 'warning' : 'success');
-      this._ibPick = new Set();
+      this.batchPicksClear('ib');
       await this.ibRefreshList();
       if (errors.length) {
         this.showModal(`<h3>${this.t('pu_batch_confirm_title')}</h3>`, this.batchFailHtml(errors),
@@ -1672,16 +1669,15 @@ Object.assign(App, {
     const statusText = {
       draft: this.t('ibd_status_draft'), posted: this.t('ibd_status_posted'), voided: this.t('ibd_status_voided'),
     };
-    const out = [head.map(h => this.csvCell(h)).join(',')];
-    rows.forEach(r => {
+    const data = rows.map(r => {
       const cells = [r.doc_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), this.ibTypeLabel(r.txn_type),
         r.supplier || '', r.line_count || 0, this.qtyAbs(r.total_qty)];
       if (vp) cells.push(r.total_amount == null ? '' : r.total_amount);
       cells.push(r.handler || '', statusText[r.status] || r.status || '', r.remarks || '');
-      out.push(cells.map(v => this.csvCell(v)).join(','));
+      return cells;
     });
     const name = 'inbound-batch-' + this.today() + '.csv';
-    this.downloadCsv(name, out.join('\r\n'));
+    this.downloadTableCsv(name, head, data);
     this.toast(this.t('doc_export_done', { name }));
   },
 

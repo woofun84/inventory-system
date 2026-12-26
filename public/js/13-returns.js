@@ -639,18 +639,13 @@ Object.assign(App, {
 
   // ========== 批量选择 ==========
   retPicks() { return this.batchPicks('ret'); },
-  retPickRows() {
-    const p = this.retPicks();
-    return (this._retList || []).filter(r => p.has(r.doc_no));
-  },
+  retPickRows() { return this.batchPickRows('ret', this._retList, 'doc_no'); },
   retPickToggle(no, on) {
-    const p = this.retPicks();
-    if (on) p.add(no); else p.delete(no);
+    this.batchPickToggle('ret', no, on);
     this.retRenderBatch();
   },
   retPickAll(on) {
-    const p = this.retPicks();
-    (this._retList || []).forEach(r => { if (on) p.add(r.doc_no); else p.delete(r.doc_no); });
+    this.batchPickAll('ret', this._retList, 'doc_no', on);
     this.retRenderList();
   },
   retRenderBatch() {
@@ -695,17 +690,16 @@ Object.assign(App, {
     const head = [this.t('ret_no'), this.t('ret_date'), this.t('ret_subtype'), this.t('ret_party'),
       this.t('ret_lines'), this.t('ret_qty_all'), vp ? this.t('ret_amount') : '', this.t('ret_status'), this.t('ibd_remarks')]
       .filter(Boolean);
-    const statusText = s => this.retStatusBadge(s).replace(/<[^>]+>/g, '');
-    const out = [head.map(h => this.csvCell(h)).join(',')];
-    rows.forEach(r => {
+    const statusText = s => this.plainText(this.retStatusBadge(s));
+    const data = rows.map(r => {
       const cells = [r.doc_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), this.retTypeLabel(r),
         r.party || '', r.line_count || 0, this.qtyAbs(r.total_qty)];
       if (vp) cells.push(r.total_amount == null ? '' : r.total_amount);
       cells.push(statusText(r.status), r.remarks || '');
-      out.push(cells.map(v => this.csvCell(v)).join(','));
+      return cells;
     });
     const name = 'returns-batch-' + this.today() + '.csv';
-    this.downloadCsv(name, out.join('\r\n'));
+    this.downloadTableCsv(name, head, data);
     this.toast(this.t('doc_export_done', { name }));
   },
 
@@ -1202,7 +1196,7 @@ Object.assign(App, {
       [this.t(d.sub_type === '零星退货' ? 'ret_source_unit' : 'ret_party'), d.party || ''],
       [this.t('ret_handler'), d.handler || ''],
       [this.t('ret_ref'), d.ref_no || ''],
-      [this.t('ret_status'), this.retStatusBadge(d.status).replace(/<[^>]+>/g, '')],
+      [this.t('ret_status'), this.plainText(this.retStatusBadge(d.status))],
       [this.t('ret_lines'), String((d.lines || []).length)],
       [this.retQtyLabel(d), this.fmtQty(Math.abs(Number(sum.total_qty || 0)))],
     ];

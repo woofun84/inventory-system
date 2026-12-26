@@ -88,13 +88,7 @@ function logOutboundDoc(docNo, action, operator, detail) {
 // ==================== 出库更正（作废重开） ====================
 const CORRECTION_SOURCE_TYPES = ['正常出库', '领料退库'];
 
-function routeFail(code, message, details) {
-  const e = new Error(message);
-  e.code = code;
-  e.status = 400;
-  if (details !== undefined) e.details = details;
-  return e;
-}
+const routeFail = businessError;
 
 function isCorrectionDraft(docLike) {
   return !!docLike && docLike.status === 'draft' && String(docLike.corrects_doc_no || '').trim() !== '';

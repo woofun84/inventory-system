@@ -22,8 +22,7 @@
   Object.assign(App, {
     // 把本地 Date 转成 UTC 字符串（用于给后端传时间边界）
     _auditUtcString(d) {
-      const p = n => String(n).padStart(2, '0');
-      return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+      return `${d.getUTCFullYear()}-${App.pad2(d.getUTCMonth() + 1)}-${App.pad2(d.getUTCDate())} ${App.pad2(d.getUTCHours())}:${App.pad2(d.getUTCMinutes())}:${App.pad2(d.getUTCSeconds())}`;
     },
     // 用户本地日历日的起止时刻 → UTC 边界（跨时区查询也准确）
     auditDayStartUtc(day) { const [y, m, d] = day.split('-').map(Number); return this._auditUtcString(new Date(y, m - 1, d, 0, 0, 0)); },

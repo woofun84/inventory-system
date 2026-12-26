@@ -212,8 +212,7 @@ Object.assign(App, {
   // 剩余秒数 → 「HH:mm」，只用于展示「锁定至」；跨天不特殊处理，仍显示时刻
   lockUntilText(sec) {
     const d = new Date(Date.now() + Math.max(0, Number(sec) || 0) * 1000);
-    const p = n => String(n).padStart(2, '0');
-    return p(d.getHours()) + ':' + p(d.getMinutes());
+    return this.pad2(d.getHours()) + ':' + this.pad2(d.getMinutes());
   },
 
   unlockUser(id) {

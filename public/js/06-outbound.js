@@ -141,7 +141,7 @@ Object.assign(App, {
     if (st.page > pages) { st.page = pages; return this.obFetchList(); }
     this._obList = res.rows || [];
     // 列表换页/换筛选后清空勾选：避免「看不见的选中」被批量操作误伤
-    this._obPick = new Set();
+    this.batchPicksClear('ob');
     this._obListMeta = { total, summary: res.summary || null, kpiCounts: res.kpiCounts || null };
   },
 
@@ -211,16 +211,14 @@ Object.assign(App, {
   },
 
   // ========== 批量选择 ==========
-  obPicks() { if (!this._obPick) this._obPick = new Set(); return this._obPick; },
-  obPickRows() { const p = this.obPicks(); return (this._obList || []).filter(r => p.has(r.doc_no)); },
+  obPicks() { return this.batchPicks('ob'); },
+  obPickRows() { return this.batchPickRows('ob', this._obList, 'doc_no'); },
   obPickToggle(no, on) {
-    const p = this.obPicks();
-    if (on) p.add(no); else p.delete(no);
+    this.batchPickToggle('ob', no, on);
     this.obRenderBatch();
   },
   obPickAll(on) {
-    const p = this.obPicks();
-    (this._obList || []).forEach(r => { if (on) p.add(r.doc_no); else p.delete(r.doc_no); });
+    this.batchPickAll('ob', this._obList, 'doc_no', on);
     this.obRenderList();
   },
   obRenderBatch() {
@@ -441,7 +439,7 @@ Object.assign(App, {
       case 'confirm': return this.confirmOutboundDoc();
       case 'print': return this.obPrintDoc();
       case 'export': return this.obExportDoc();
-      case 'batch-clear': this._obPick = new Set(); return this.obRenderList();
+      case 'batch-clear': this.batchPicksClear('ob'); return this.obRenderList();
       case 'batch-confirm': return this.obBatchConfirm();
       case 'batch-export': return this.obBatchExport();
       case 'batch-print': return this.obBatchPrint();
@@ -527,8 +525,7 @@ Object.assign(App, {
       return;
     }
     this._obNoOrigin = !!preset && !!noOrigin;
-    const now = new Date();
-    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    const date = this.today();
     let docNo = '';
     try {
       const next = await this.api('/api/outbound-docs/next-no?date=' + date + '&txnType=' + encodeURIComponent(preset || '正常出库'));
@@ -1029,7 +1026,7 @@ Object.assign(App, {
       [this.t(isReturn ? 'out_return_destination' : 'obd_destination'), d.destination || ''],
       [this.t(isReturn ? 'out_return_receiver' : 'obd_receiver'), d.receiver || ''],
       [this.t('obd_handler'), d.handler || ''],
-      [this.t('obd_status'), this.obdStatusBadge(d.status).replace(/<[^>]+>/g, '')],
+      [this.t('obd_status'), this.plainText(this.obdStatusBadge(d.status))],
       [this.t('obd_lines'), String(lines.length)],
       [this.docQtyLabel(d.txn_type), this.fmtQty(Math.abs(sum('qty')))],
     ];
@@ -1073,7 +1070,7 @@ Object.assign(App, {
         } catch (e) { errors.push({ no: r.doc_no, msg: e.message }); }
       }
       this.toast(this.t('pu_batch_done', { ok, fail: errors.length }), errors.length ? 'warning' : 'success');
-      this._obPick = new Set();
+      this.batchPicksClear('ob');
       await this.obRefreshList();
       if (errors.length) {
         this.showModal(`<h3>${this.t('pu_batch_confirm_title')}</h3>`, this.batchFailHtml(errors),
@@ -1093,16 +1090,15 @@ Object.assign(App, {
     const statusText = {
       draft: this.t('obd_status_draft'), posted: this.t('obd_status_posted'), voided: this.t('ibd_status_voided'),
     };
-    const out = [head.map(h => this.csvCell(h)).join(',')];
-    rows.forEach(r => {
+    const data = rows.map(r => {
       const cells = [r.doc_no, this.fmtDocDate(r.date, r.created_at, r.confirmed_at), this.obTypeLabel(r.txn_type),
         r.destination || '', r.line_count || 0, this.qtyAbs(r.total_qty)];
       if (vp) cells.push(r.total_amount == null ? '' : r.total_amount);
       cells.push(r.handler || '', statusText[r.status] || r.status || '', r.remarks || '');
-      out.push(cells.map(v => this.csvCell(v)).join(','));
+      return cells;
     });
     const name = 'outbound-batch-' + this.today() + '.csv';
-    this.downloadCsv(name, out.join('\r\n'));
+    this.downloadTableCsv(name, head, data);
     this.toast(this.t('doc_export_done', { name }));
   },
 

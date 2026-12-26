@@ -97,12 +97,7 @@ function normalizeReturnTier(raw) {
   return RETURN_TIERS.includes(v) ? v : '';
 }
 
-function routeFail(code, message) {
-  const e = new Error(message);
-  e.code = code;
-  e.status = 400;
-  return e;
-}
+const routeFail = businessError;
 
 // 校验单据头的档位字段是否完整、互斥、权限合规
 function validateReturnTierHeader(docLike, user) {
