@@ -109,7 +109,7 @@
   <form class="login-form" id="login-form">
     <div class="form-group">
       <label id="lbl-project" for="project">项目</label>
-      <select id="project" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:14px;background:var(--card-bg);color:var(--text);box-sizing:border-box;">
+      <select id="project" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:14px;background:var(--card-bg);color:var(--text);box-sizing:border-box;">
         <option value="" id="project-loading-opt">加载项目中…</option>
       </select>
     </div>
@@ -215,6 +215,9 @@
     document.getElementById('lbl-project').textContent = t.project;
     var loadingOpt = document.getElementById('project-loading-opt');
     if (loadingOpt) loadingOpt.textContent = t.project_loading;
+    // 项目列表加载后的 placeholder option（value=''）同步更新语言
+    var phOpt = projectSelect && projectSelect.querySelector('option[value=""]');
+    if (phOpt) phOpt.textContent = t.ph_project;
     document.getElementById('btn-login').textContent = t.btn;
     document.getElementById('hint').textContent = t.hint;
     document.getElementById('username').setAttribute('placeholder', t.ph_user);
