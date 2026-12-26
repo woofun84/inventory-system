@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-26（第二十九轮：登录页项目选择占位符和状态标注双语）
+### 2026-12-27（第三十轮：批量勾选/CSV导出/采购汇总公共实现统一）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `d68bcea` | 登录页项目选择下拉框两处硬编码中文改为 i18n：① 「加载项目中…」改为 project_loading key；② 项目状态标注「(已归档)/(已停用)」改为 project_archived/project_disabled key。切换语言时即时翻译 | `npm run check` 全绿（i18n zh=1693 en=1693）；构建模式部署，服务 active，index 200、/api/health 200 |
+| `88e7560` | 02-ui-kit 新增 batchPickRows/batchPickToggle/batchPickAll/downloadTableCsv/plainText/pad2 公共方法；入库/出库/采购/退货/盘点/库存查询/领用人查询批量勾选统一接入公共实现；修复入库/出库勾选状态新旧两套 Set 不同步导致批量勾选计数与实际勾选行不一致的问题；各模块批量导出统一复用 downloadTableCsv，徽标文本统一走 plainText 去 HTML；服务端 inbound/outbound 的 routeFail 复用统一 businessError，purchase 采购明细汇总提取 summarizePurchaseLines 公共函数 | `npm run check` 全绿（i18n zh=1693 en=1693）；`node tools/smoke.js` 13 项全过；`node tests/log-separation.spec.js` 24 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
