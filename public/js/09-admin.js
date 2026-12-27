@@ -483,6 +483,43 @@ Object.assign(App, {
     return `<span class="badge ${cls}">${this.t(key)}</span>`;
   },
 
+  // 平台日志详情 modal：与系统日志详情同构，meta 用平台日志自身字段，
+  // 结构化 detail_json 复用系统日志的 auditDetailModel + auditFieldsHtml 渲染。
+  showPlatformLogDetail(idOrEl) {
+    const id = idOrEl instanceof Element ? Number(idOrEl.dataset.id) : idOrEl;
+    const rows = this._platformLogRows || [];
+    const r = rows.find(x => String(x.id) === String(id));
+    if (!r) return;
+    const esc = v => this.docEsc(v == null ? '' : String(v));
+    // 平台日志只有 detail_json（没有 detail 纯文本字段），auditDetailModel 已兼容该形态
+    const m = this.auditDetailModel(r);
+    const statusText = r.status === 'success' ? this.t('plat_status_success')
+      : r.status === 'failed' ? this.t('plat_status_failed')
+        : r.status === 'denied' ? this.t('plat_status_denied') : (r.status || '—');
+    const meta = [
+      [this.t('plat_log_actor'), r.actor || '—'],
+      [this.t('plat_log_category'), this._platformLogCategoryText(r.category)],
+      [this.t('plat_log_action'), this._platformLogActionText(r.action)],
+      [this.t('plat_log_target'), r.target || '—'],
+      [this.t('plat_log_status'), statusText],
+      [this.t('audit_col_ip'), r.ip || '—'],
+      [this.t('ledger_date'), this.fmtDateTime(r.created_at, true) || '—'],
+    ];
+    const metaHtml = `<dl class="audit-kv">${meta.map(([k, v]) =>
+      `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+    let content;
+    if (m.kind === 'obj') content = this.auditFieldsHtml(m.obj);
+    else if (m.kind === 'text-key') content = `<div class="audit-val">${esc(this._platformLogDescription(r) || '—')}</div>`;
+    else if (m.kind === 'text') {
+      content = `${(m.invalid || m.loose) ? `<p class="audit-note">${esc(this.t('audit_detail_invalid'))}</p>` : ''}<pre class="audit-raw">${esc(m.text)}</pre>`;
+    } else content = '<span class="audit-nil">—</span>';
+    const body = `<h4 class="audit-sec-title">${esc(this.t('audit_detail_meta'))}</h4>${metaHtml}
+      <h4 class="audit-sec-title">${esc(this.t('audit_detail_content'))}</h4>${content}`;
+    this.showModal(`<h3>${esc(this.t('audit_detail_title'))}</h3>`, body, this.t('close'), () => this.closeModal());
+    const cancelBtn = document.getElementById('modal-cancel-btn');
+    if (cancelBtn) cancelBtn.style.display = 'none';
+  },
+
   // 平台日志操作名映射：复用已有 i18n key
   _platformLogActionText(action) {
     const map = {
@@ -524,10 +561,16 @@ Object.assign(App, {
       const total = res.total != null ? res.total : rows.length;
       this._tableTotals = this._tableTotals || {};
       this._tableTotals['platform-log'] = total;
+      // 缓存当前页行数据，供说明列点击弹详情 modal 按 id 查找
+      this._platformLogRows = rows;
       const body = rows.length
-        ? `<div class="table-wrap"><table><thead><tr><th>${this.t('plat_log_actor')}</th><th>${this.t('plat_log_category')}</th><th>${this.t('plat_log_action')}</th><th>${this.t('plat_log_target')}</th><th>${this.t('plat_log_detail')}</th><th>${this.t('plat_log_status')}</th><th>${this.t('ledger_date')}</th></tr></thead><tbody>${rows.map(r =>
-          `<tr><td>${this.docEsc(r.actor || '')}</td><td>${this.docEsc(this._platformLogCategoryText(r.category))}</td><td>${this.docEsc(this._platformLogActionText(r.action))}</td><td>${this.docEsc(r.target || '')}</td><td>${this.docEsc(this._platformLogDescription(r))}</td><td>${this._platformLogStatusBadge(r.status)}</td><td>${this.docEsc(this.fmtDateTime(r.created_at))}</td></tr>`
-        ).join('')}</tbody></table></div>`
+        ? `<div class="table-wrap"><table><thead><tr><th>${this.t('plat_log_actor')}</th><th>${this.t('plat_log_category')}</th><th>${this.t('plat_log_action')}</th><th>${this.t('plat_log_target')}</th><th>${this.t('plat_log_detail')}</th><th>${this.t('plat_log_status')}</th><th>${this.t('ledger_date')}</th></tr></thead><tbody>${rows.map(r => {
+          const desc = this._platformLogDescription(r);
+          const descCell = desc
+            ? `<div class="audit-detail-cell" title="${this.docEsc(desc)}" data-act="showPlatformLogDetail" data-id="${Number(r.id)}">${this.docEsc(desc)}</div>`
+            : '<span class="audit-nil">—</span>';
+          return `<tr><td>${this.docEsc(r.actor || '')}</td><td>${this.docEsc(this._platformLogCategoryText(r.category))}</td><td>${this.docEsc(this._platformLogActionText(r.action))}</td><td>${this.docEsc(r.target || '')}</td><td>${descCell}</td><td>${this._platformLogStatusBadge(r.status)}</td><td>${this.docEsc(this.fmtDateTime(r.created_at))}</td></tr>`;
+        }).join('')}</tbody></table></div>`
         : this.emptyState(this.t('plat_log_empty'));
       scroll.innerHTML = body;
       if (pager) pager.innerHTML = total > st.pageSize ? this.renderPager('platform-log', total) : '';
