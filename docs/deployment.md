@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-27（第三十轮：批量勾选/CSV导出/采购汇总公共实现统一）
+### 2026-12-28（第三十一轮：平台日志说明列截断 + 详情弹窗）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `88e7560` | 02-ui-kit 新增 batchPickRows/batchPickToggle/batchPickAll/downloadTableCsv/plainText/pad2 公共方法；入库/出库/采购/退货/盘点/库存查询/领用人查询批量勾选统一接入公共实现；修复入库/出库勾选状态新旧两套 Set 不同步导致批量勾选计数与实际勾选行不一致的问题；各模块批量导出统一复用 downloadTableCsv，徽标文本统一走 plainText 去 HTML；服务端 inbound/outbound 的 routeFail 复用统一 businessError，purchase 采购明细汇总提取 summarizePurchaseLines 公共函数 | `npm run check` 全绿（i18n zh=1693 en=1693）；`node tools/smoke.js` 13 项全过；`node tests/log-separation.spec.js` 24 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `d1b31b2` | 平台日志「说明」列复用系统日志 `.audit-detail-cell` 样式（max-width 360px 单行省略 + title 悬停全文），修复权限修改等长文本把列宽撑爆的问题；说明列可点击弹出详情 modal，与系统日志详情同构（meta 区显示操作人/类别/动作/目标/状态/IP/时间，detail_json 结构化内容复用 auditDetailModel + auditFieldsHtml 渲染），缓存当前页行到 `_platformLogRows` 按 id 查找，无需新增后端接口 | `npm run check` 全绿（i18n zh=1693 en=1693）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
