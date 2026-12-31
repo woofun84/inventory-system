@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2026-12-28（第三十一轮：平台日志说明列截断 + 详情弹窗）
+### 2027-01-01（第三十二轮：登录页流程/布局/可读性/辅助功能优化）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `d1b31b2` | 平台日志「说明」列复用系统日志 `.audit-detail-cell` 样式（max-width 360px 单行省略 + title 悬停全文），修复权限修改等长文本把列宽撑爆的问题；说明列可点击弹出详情 modal，与系统日志详情同构（meta 区显示操作人/类别/动作/目标/状态/IP/时间，detail_json 结构化内容复用 auditDetailModel + auditFieldsHtml 渲染），缓存当前页行到 `_platformLogRows` 按 id 查找，无需新增后端接口 | `npm run check` 全绿（i18n zh=1693 en=1693）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `b6a9fa6` | 登录页六组优化：① 记住上次项目、单项目隐藏下拉、按钮未填完禁用；② 左右分栏改 7fr/5fr，左侧特性从 3 条精简为 2 条；③ placeholder 用 color-mix 提亮、底部 hint 提到 13px、表单组间距统一 --space-5；④ 字段级错误（项目/用户名/密码独立标红+边框高亮）、密码框大写锁定检测（warning 色提示）、底部「联系管理员」改为 mailto 可点击链接；⑤ 右下角水印溢出从 -70/-80px 收到 -40/-40px、opacity 从 0.08 减到 0.06 | `npm run check` 全绿（i18n zh=1693 en=1693，tokens 零违规）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
