@@ -14,7 +14,7 @@ const router = express.Router();
 
 // 确认短语（支持中英双语）：客户端按界面语言发送对应短语，服务端接受任一合法短语。
 const PHRASES = {
-  clear: { zh: '清空日志', en: 'Clear all logs' },
+  clear: { zh: '确认', en: 'CONFIRM' },
   prune: { zh: '清理日志', en: 'Prune old logs' },
 };
 function validPhrase(kind, input) {

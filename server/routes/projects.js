@@ -86,7 +86,7 @@ router.delete('/api/platform-log', requirePlatformAdmin, (req, res) => {
   // 跳过通用审计中间件兜底，避免在项目系统日志产生归口错误的记录。
   req.skipGenericAudit = true;
   const confirm = (req.body && req.body.confirm) || '';
-  const expected = 'CLEAR PLATFORM LOGS';
+  const expected = 'CONFIRM';
   if (confirm.trim().toUpperCase() !== expected) {
     return res.status(400).json({
       error: `请输入确认短语「${expected}」后重试`,

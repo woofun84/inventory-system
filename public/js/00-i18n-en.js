@@ -736,7 +736,7 @@ I18N.en = {
     audit_clear_confirm_msg: 'All log records will be permanently deleted. This cannot be undone (one record of this clearing action will be kept).',
     audit_clear_done: 'Cleared {n} log record(s)',
     audit_clear_phrase_hint: 'This cannot be undone. Type "{phrase}" to confirm:',
-    audit_clear_phrase: 'Clear all logs',
+    audit_clear_phrase: 'CONFIRM',
     audit_clear_phrase_bad: 'Confirmation phrase did not match; cancelled',
     audit_export_btn: 'Export CSV', audit_export_done: 'Exported {n} log record(s)',
     audit_verify_btn: 'Verify integrity', audit_verify_ok: 'Integrity OK: {n} record(s) chained ({legacy} pre-chain legacy)',
