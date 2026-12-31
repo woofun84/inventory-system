@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第三十二轮：登录页流程/布局/可读性/辅助功能优化）
+### 2027-01-01（第三十三轮：侧边栏图标区分 + 用户卡片项目名 tooltip）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `b6a9fa6` | 登录页六组优化：① 记住上次项目、单项目隐藏下拉、按钮未填完禁用；② 左右分栏改 7fr/5fr，左侧特性从 3 条精简为 2 条；③ placeholder 用 color-mix 提亮、底部 hint 提到 13px、表单组间距统一 --space-5；④ 字段级错误（项目/用户名/密码独立标红+边框高亮）、密码框大写锁定检测（warning 色提示）、底部「联系管理员」改为 mailto 可点击链接；⑤ 右下角水印溢出从 -70/-80px 收到 -40/-40px、opacity 从 0.08 减到 0.06 | `npm run check` 全绿（i18n zh=1693 en=1693，tokens 零违规）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `e2aee29` | 「项目管理」图标从齿轮（settings）换成四宫格（grid），与「参数设置」的齿轮图标区分；左下角用户卡片「当前项目：xxx」行加 title 属性，悬停显示完整项目名，避免被 ellipsis 截断后无法辨认 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
