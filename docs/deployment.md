@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第三十四轮：登录默认落到看板页）
+### 2027-01-01（第三十五轮：缩短清空日志确认短语）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `8a9881d` | 登录成功后跳转逻辑改为 `'/' + (next || '#dashboard')`：没有深链 next 参数时默认落主页看板页，不再读 localStorage.wms_last_page；被权限拦截踢回登录页时带的 ?next= 深链仍保留，登录后回到原页面 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `931bccd` | 平台日志清空确认短语从「CLEAR PLATFORM LOGS」缩短为「CONFIRM」（前端 09-admin.js + 后端 projects.js）；系统日志清空从「清空日志 / Clear all logs」对齐为「确认 / CONFIRM」（i18n 中英 + 后端 audit.js）；清理旧日志（prune）短语保持不变 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
