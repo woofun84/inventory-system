@@ -1242,7 +1242,7 @@ const App = {
       ]},
       { section: this.t('nav_sec_system'), items: [
         { key: 'users', icon: 'user', label: this.t('nav_users') },
-        { key: 'projects', icon: 'settings', label: this.t('nav_projects'), adminOnly: true },
+        { key: 'projects', icon: 'grid', label: this.t('nav_projects'), adminOnly: true },
         { key: 'settings', icon: 'settings', label: this.t('nav_settings') },
         { key: 'audit', icon: 'audit', label: this.t('nav_audit') },
       ]}
@@ -1274,7 +1274,7 @@ const App = {
         <div class="sidebar-user-info">
           <span class="sidebar-user-name">${displayName}</span>
           <span class="sidebar-user-role">${roleLabel}</span>
-          ${this.user.project && this.user.project.name ? `<span class="sidebar-user-role">${this.docEsc(this.t('current_project'))}：${this.docEsc(this.user.project.name)}</span>` : ''}
+          ${this.user.project && this.user.project.name ? `<span class="sidebar-user-role" title="${this.docEsc(this.user.project.name)}">${this.docEsc(this.t('current_project'))}：${this.docEsc(this.user.project.name)}</span>` : ''}
         </div>
         <button type="button" class="tool-btn tool-btn-sm" data-act="showChangePwdModal" data-pwd-force="false" title="${this.t('change_password')}" aria-label="${this.t('change_password')}">${this.icon('key', 'icon--tool')}</button>
         <button type="button" class="tool-btn tool-btn-sm" data-act="logout" title="${this.t('hdr_logout_tip')}" aria-label="${this.t('hdr_logout_tip')}">${this.icon('logout', 'icon--tool')}</button>
