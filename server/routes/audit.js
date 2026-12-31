@@ -14,17 +14,23 @@ const router = express.Router();
 
 // 确认短语（支持中英双语）：客户端按界面语言发送对应短语，服务端接受任一合法短语。
 const PHRASES = {
-  clear: { zh: '确认', en: 'CONFIRM' },
+  clear: 'CONFIRM',
   prune: { zh: '清理日志', en: 'Prune old logs' },
 };
+// 短语可以是字符串（单语言）或 { zh, en } 对象（双语）：统一取出候选数组
+function phraseCandidates(kind) {
+  const p = PHRASES[kind];
+  if (!p) return [];
+  return typeof p === 'string' ? [p] : [p.zh, p.en];
+}
 function validPhrase(kind, input) {
-  const s = String((input || '')).trim();
-  const p = PHRASES[kind] || {};
-  return s === p.zh || s === p.en;
+  const s = String((input || '')).trim().toUpperCase();
+  return phraseCandidates(kind).some(c => c.toUpperCase() === s);
 }
 function phraseHint(kind, lang) {
-  const p = PHRASES[kind] || {};
-  return lang === 'en' ? p.en : p.zh;
+  const p = PHRASES[kind];
+  if (!p) return '';
+  return typeof p === 'string' ? p : (lang === 'en' ? p.en : p.zh);
 }
 const EXPORT_LIMIT = 5000;
 

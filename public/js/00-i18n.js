@@ -739,7 +739,7 @@ const I18N = {
     audit_clear_confirm_msg: '将永久删除系统中全部日志记录，清空后不可恢复（仅保留一条本次清空的操作记录）。',
     audit_clear_done: '已清空 {n} 条日志',
     audit_clear_phrase_hint: '此操作不可恢复，请输入「{phrase}」确认：',
-    audit_clear_phrase: '确认',
+    audit_clear_phrase: 'CONFIRM',
     audit_clear_phrase_bad: '确认短语不正确，已取消',
     audit_export_btn: '导出 CSV', audit_export_done: '已导出 {n} 条日志',
     audit_verify_btn: '校验完整性', audit_verify_ok: '完整性校验通过：{n} 条记录哈希链连续（{legacy} 条链前遗留）',
