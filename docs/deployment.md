@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第三十七轮：修复用户角色修改不生效）
+### 2027-01-01（第三十八轮：后端兜底拦截自降级）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `ecd0341` | 根因1：GET /api/users 列表只返回中央库 role，PUT 只更新项目库 business role，导致保存后列表显示旧角色。后端 GET JOIN 当前项目库返回 business_role/grants，前端列表优先显示 business_role。根因2：u_role select 没绑 change 事件，切角色时权限矩阵不联动。showModal 插入后绑定 change，切角色时权限矩阵按新角色默认值重置 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `d38ea31` | 根因：前端「编辑自己时禁止降级」拦截写了但从未生效——publicUser 序列化没暴露 control_id，this.user.control_id 永远 undefined。后端 PUT /api/users/:id 增加自降级硬拦截：被编辑用户是当前登录用户时，拒绝把当前项目业务角色从 admin 改成非 admin；publicUser 补 control_id 字段，前端拦截真正能比对 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
