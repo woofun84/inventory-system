@@ -98,9 +98,8 @@ Object.assign(App, {
     const colgroup = `<colgroup>${colW.map(w => `<col style="width:${w}px">`).join('')}</colgroup>`;
     let tbody = '';
     if (pageData.length === 0) {
-      tbody = this.emptyRow(shown.length + 2, null, this.can('materials', 'create')
-        ? { actionLabel: this.t('mat_add'), action: 'App.editMaterial()' }
-        : {});
+      // 空状态行只显示「暂无数据」：顶部工具栏已有「+ 新增物料」按钮，空行内再放一个是冗余入口
+      tbody = this.emptyRow(shown.length + 2, null, {});
     }
     else {
       tbody = pageData.map(m => {

@@ -37,9 +37,8 @@ Object.assign(App, {
     const colCount = headers.length + 2;
     let tbody = '';
     if (pageData.length === 0) {
-      tbody = this.emptyRow(colCount, null, this.can('suppliers', 'create')
-        ? { actionLabel: this.t('sup_add'), action: 'App.editSupplier()' }
-        : {});
+      // 空状态行只显示「暂无数据」：顶部工具栏已有「+ 新增供应商」按钮，空行内再放一个是冗余入口
+      tbody = this.emptyRow(colCount, null, {});
     }
     else {
       const startIdx = (st.page - 1) * st.pageSize;

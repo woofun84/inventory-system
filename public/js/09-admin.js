@@ -261,7 +261,8 @@ Object.assign(App, {
     const thHtml = headers.map(h => this.sortTh(h[1], h[0], 'projects', h[2])).join('') + `<th class="text-center"></th>`;
     let tbody;
     if (filtered.length === 0) {
-      tbody = this.emptyRow(headers.length + 1, null, { actionLabel: this.t('proj_add'), action: 'App.editProject()' });
+      // 空状态行只显示「暂无数据」：顶部工具栏已有「+ 新建项目」按钮，空行内再放一个是冗余入口
+      tbody = this.emptyRow(headers.length + 1, null, {});
     } else {
       tbody = filtered.map(p => {
         const stBadge = this.badgeHtml(p.status === 'active' ? 'badge-success' : (p.status === 'archived' ? 'badge-muted' : 'badge-warning'), this.t(p.status === 'active' ? 'status_active' : (p.status === 'archived' ? 'proj_archived' : 'status_disabled')));
