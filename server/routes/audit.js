@@ -14,7 +14,7 @@ const router = express.Router();
 
 // 确认短语（支持中英双语）：客户端按界面语言发送对应短语，服务端接受任一合法短语。
 const PHRASES = {
-  clear: 'CONFIRM',
+  clear: { zh: '确认', en: 'CONFIRM' },
   prune: { zh: '清理日志', en: 'Prune old logs' },
 };
 // 短语可以是字符串（单语言）或 { zh, en } 对象（双语）：统一取出候选数组

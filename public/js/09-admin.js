@@ -386,9 +386,9 @@ Object.assign(App, {
     this.onPlatformLogFilter();
   },
 
-  // 清空平台日志：二次确认 + 输入确认短语（破坏性操作，后端校验平台管理员 + 短语）
+  // 清空平台日志：二次确认 + 输入确认短语（破坏性操作，后端校验平台管理员 + 双语短语）
   clearPlatformLog() {
-    const phrase = 'CONFIRM';
+    const phrase = this.t('plat_clear_phrase');
     const bodyHtml = `<div class="confirm-input-row">${this.t('plat_clear_phrase_hint', { phrase })}<input id="cf-plat-clear-phrase" class="confirm-input" type="text" autocomplete="off"></div>`;
     this.confirmDialog(
       this.t('plat_clear_confirm_title'),

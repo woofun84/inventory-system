@@ -86,11 +86,12 @@ router.delete('/api/platform-log', requirePlatformAdmin, (req, res) => {
   // 跳过通用审计中间件兜底，避免在项目系统日志产生归口错误的记录。
   req.skipGenericAudit = true;
   const confirm = (req.body && req.body.confirm) || '';
-  const expected = 'CONFIRM';
-  if (confirm.trim().toUpperCase() !== expected) {
+  // 双语确认短语：中文界面输「确认」，英文界面输「CONFIRM」，后端都接受（大小写不敏感）
+  const candidates = ['确认', 'CONFIRM'];
+  if (!candidates.some(c => c.toUpperCase() === confirm.trim().toUpperCase())) {
     return res.status(400).json({
-      error: `请输入确认短语「${expected}」后重试`,
-      error_en: `Type the confirmation phrase "${expected}" to continue.`,
+      error: '请输入确认短语「确认 / CONFIRM」后重试',
+      error_en: 'Type the confirmation phrase "CONFIRM" to continue.',
     });
   }
   try {

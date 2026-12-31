@@ -280,7 +280,7 @@ I18N.en = {
     plat_cat_all: 'All', plat_cat_project: 'Project', plat_cat_platform_user: 'Platform User', plat_cat_assignment: 'Assignment', plat_cat_auth: 'Auth', plat_cat_security: 'Security', plat_cat_system: 'System',
     plat_clear: 'Clear Logs', plat_clear_confirm_title: 'Clear Platform Logs',
     plat_clear_confirm_msg: 'This will delete all platform logs and cannot be undone. Continue?',
-    plat_clear_phrase_hint: 'Type the confirmation phrase {phrase}', plat_clear_phrase_bad: 'Confirmation phrase incorrect',
+    plat_clear_phrase_hint: 'Type the confirmation phrase {phrase}', plat_clear_phrase: 'CONFIRM', plat_clear_phrase_bad: 'Confirmation phrase incorrect',
     plat_clear_done: 'Cleared {n} platform logs',
     plat_act_user_created: 'User created', plat_act_user_deleted: 'User deleted',
     plat_act_user_updated: 'Profile updated',
