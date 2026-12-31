@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第三十六轮：移除空表格冗余新增按钮）
+### 2027-01-01（第三十七轮：修复用户角色修改不生效）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `5f3c884` | 物料档案、供应商档案、项目管理三个模块的空状态行原本嵌入了「新增」按钮，与顶部工具栏的「+ 新增」按钮冗余且点击无反应（data-empty-action 委托未生效）。统一改为只显示「暂无数据」文字，新增操作仅保留顶部工具栏入口 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `ecd0341` | 根因1：GET /api/users 列表只返回中央库 role，PUT 只更新项目库 business role，导致保存后列表显示旧角色。后端 GET JOIN 当前项目库返回 business_role/grants，前端列表优先显示 business_role。根因2：u_role select 没绑 change 事件，切角色时权限矩阵不联动。showModal 插入后绑定 change，切角色时权限矩阵按新角色默认值重置 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
