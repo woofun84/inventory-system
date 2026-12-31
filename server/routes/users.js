@@ -281,6 +281,11 @@ router.put('/api/users/:id', requirePerm('users', 'edit'), requireAdmin, require
   if (Number(id) === Number(req.user.control_id) && status === 'disabled') {
     return res.status(400).json({ error: '不能停用当前登录的账号' });
   }
+  // 后端兜底：防止当前登录用户把自己从 admin 降级成非 admin（项目内业务角色）
+  // 前端拦截可能因 control_id 比对偏差而失效，后端必须硬拦，否则会把自己锁在当前项目之外
+  if (Number(id) === Number(req.user.control_id) && biz && role && role !== 'admin' && biz.role === 'admin') {
+    return res.status(400).json({ error: '不能把自己从管理员降级，避免失去当前项目管理权限' });
+  }
 
   try {
     const roleChanged = !!role && biz && role !== biz.role;

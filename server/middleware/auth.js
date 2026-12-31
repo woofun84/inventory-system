@@ -169,6 +169,8 @@ function requirePerm(module, action) {
 function publicUser(u, grants) {
   return {
     id: u.id, username: u.username, name: u.name, role: u.role, status: u.status,
+    // control_id 必须暴露给前端：用户管理页「编辑自己时禁止降级/停用」的拦截要靠它比对被编辑行 id
+    control_id: u.control_id,
     must_change_pwd: !!u.must_change_pwd, last_login: u.last_login || '',
     is_platform_admin: !!u.is_platform_admin,
     project: u.project || null,
