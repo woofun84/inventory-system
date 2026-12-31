@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第三十三轮：侧边栏图标区分 + 用户卡片项目名 tooltip）
+### 2027-01-01（第三十四轮：登录默认落到看板页）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `e2aee29` | 「项目管理」图标从齿轮（settings）换成四宫格（grid），与「参数设置」的齿轮图标区分；左下角用户卡片「当前项目：xxx」行加 title 属性，悬停显示完整项目名，避免被 ellipsis 截断后无法辨认 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `8a9881d` | 登录成功后跳转逻辑改为 `'/' + (next || '#dashboard')`：没有深链 next 参数时默认落主页看板页，不再读 localStorage.wms_last_page；被权限拦截踢回登录页时带的 ?next= 深链仍保留，登录后回到原页面 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
