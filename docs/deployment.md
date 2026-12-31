@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第三十五轮：清空日志确认短语统一为 CONFIRM）
+### 2027-01-01（第三十五轮：清空日志确认短语统一为双语「确认 / CONFIRM」）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `03bcec3` | 平台日志清空确认短语为 CONFIRM（前端 09-admin.js + 后端 projects.js）；系统日志清空统一为英文 CONFIRM（前端 i18n 中英文界面都展示 CONFIRM，后端 audit.js clear 短语从双语对象改为单字符串 'CONFIRM'，validPhrase/phraseHint 兼容字符串与双语对象两种形态）；清理旧日志（prune）短语保持不变 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `8566863` | 平台日志清空：前端 09-admin.js 短语从硬编码 'CONFIRM' 改为走 i18n（plat_clear_phrase），中文界面显示「确认」、英文界面显示「CONFIRM」；后端 projects.js 接受双语候选 ['确认', 'CONFIRM']，大小写不敏感。系统日志清空：后端 audit.js clear 短语为 { zh: '确认', en: 'CONFIRM' }，前端中文 i18n 显示「确认」、英文显示「CONFIRM」。两个入口行为完全对齐 | `npm run check` 全绿（i18n zh=1694 en=1694）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
