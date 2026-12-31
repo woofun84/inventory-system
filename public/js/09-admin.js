@@ -57,7 +57,9 @@ Object.assign(App, {
       // 行内 id 一律用 control_id（中央库 users.id），编辑/解锁/删除都按全局用户定位
       const unlock = (u.lock_remain > 0 && this.can('users', 'edit'))
         ? `<span class="action-link" data-act="unlockUser" data-id="${u.control_id}">${this.t('user_unlock')}</span>` : '';
-      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td class="text-center">${platAdminCell}</td><td>${this.roleLabel(u.role)}</td><td>${projCell}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', 'editUser', 'id', u.control_id, 'deleteUser', 'id', u.control_id)}</td></tr>`;
+      // 列表角色列：优先显示当前项目业务角色，没有（项目内无业务身份）时回落中央库 role
+      const rowRole = u.business_role || u.role;
+      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td class="text-center">${platAdminCell}</td><td>${this.roleLabel(rowRole)}</td><td>${projCell}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', 'editUser', 'id', u.control_id, 'deleteUser', 'id', u.control_id)}</td></tr>`;
     }).join(''); }
     document.getElementById('users-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('users-pager').innerHTML = this.renderPager(tid, sorted.length);
@@ -120,7 +122,7 @@ Object.assign(App, {
     this.showModal(`<h3>${id ? this.t('user_edit') : this.t('user_add')}</h3>`, `<div class="form-grid form-grid--mid">
       <div class="form-group"><label>${this.t('user_username')} *</label><input id="u_username" value="${this.docEsc(u.username)}" ${id ? 'readonly' : ''} autocapitalize="none" autocorrect="off" spellcheck="false"><div class="form-error" id="u_username_error"></div></div>
       <div class="form-group"><label>${this.t('user_name')}</label><input id="u_name" value="${this.docEsc(u.name || '')}"></div>
-      <div class="form-group"><label>${this.t('user_role')} *</label><select id="u_role">${roleOpts}</select>${roleHint}</div>
+      <div class="form-group"><label>${this.t('user_role')} *</label><select id="u_role" data-role-select>${roleOpts}</select>${roleHint}</div>
       <div class="form-group"><label>${this.t('user_status')}</label><select id="u_status">${statusOpts}</select></div>
       ${projectField}
       <div class="form-group u-full"><label>${this.t('user_password')} ${id ? `<span class="u-muted-xxs">(${this.t('user_password_hint')})</span>` : '*'}</label><input id="u_password" type="password" ${id ? 'placeholder="' + this.t('user_password_hint') + '"' : ''}><div class="form-error" id="u_password_error"></div></div>
@@ -167,6 +169,9 @@ Object.assign(App, {
         this.renderUsers();
       } catch (e) { this.toast(e.message, 'error'); }
     });
+    // 弹窗插入后绑定角色选择联动：切角色时权限矩阵按新角色默认值重置
+    const roleSelect = document.getElementById('u_role');
+    if (roleSelect) roleSelect.addEventListener('change', () => this.onUserRoleChange(roleSelect.value));
   },
 
   async loadPermCatalog() {

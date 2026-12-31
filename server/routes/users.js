@@ -118,10 +118,23 @@ router.get('/api/users', requirePerm('users', 'view'), requireAdmin, requirePlat
   // 登录锁定剩余秒数（0 = 未锁定）：列表直接显示「锁定至 HH:mm」，避免再点开详情
   // 计数键统一小写（Admin 与 admin 是同一份计数），取用时同步规范化
   const locks = loginGuard.lockRemainMap();
-  res.json(users.map(u => ({
-    ...controlUserOut(u),
-    lock_remain: locks.get(loginGuard.normUser(u.username)) || 0,
-  })));
+  // 列表补充当前项目业务角色与权限：前端列表与编辑回显以业务角色为准，
+  // 中央库 role 仅作登录镜像默认值，避免「改了角色但列表显示旧值」的视觉错位
+  const bizByUser = new Map();
+  try {
+    const bizRows = db.prepare('SELECT id, username, role FROM users').all();
+    for (const b of bizRows) bizByUser.set(b.username.toLowerCase(), b);
+  } catch (e) { /* 项目库未初始化时忽略 */ }
+  res.json(users.map(u => {
+    const biz = bizByUser.get(u.username.toLowerCase());
+    const grants = biz ? grantsForUser(biz) : {};
+    return {
+      ...controlUserOut(u),
+      lock_remain: locks.get(loginGuard.normUser(u.username)) || 0,
+      business_role: biz ? biz.role : u.role,
+      grants,
+    };
+  }));
 });
 
 // 解除登录锁定：清空失败计数与 locked_until，不动密码与会话
