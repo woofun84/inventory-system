@@ -485,7 +485,10 @@
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       localStorage.removeItem('project');
-      location.href = '/' + next;
+      // 没有深链 next 参数时，默认落到主页看板页（dashboard），而不是读上次停留页
+      // 这样每次登录都从看板开始，符合「登录即到看板」的预期；
+      // 被权限拦截踢回登录页时带的 ?next= 深链仍保留，登录后回到原页面
+      location.href = '/' + (next || '#dashboard');
     }).catch(function() {
       // 请求没有响应 = 服务没起来或网络断开，给出区别于「密码错误」的提示
       err.textContent = t.netfail; restoreBtn();
