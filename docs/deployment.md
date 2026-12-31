@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第三十五轮：清空日志确认短语统一为双语「确认 / CONFIRM」）
+### 2027-01-01（第三十五轮：清空日志弹窗对齐）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `8566863` | 平台日志清空：前端 09-admin.js 短语从硬编码 'CONFIRM' 改为走 i18n（plat_clear_phrase），中文界面显示「确认」、英文界面显示「CONFIRM」；后端 projects.js 接受双语候选 ['确认', 'CONFIRM']，大小写不敏感。系统日志清空：后端 audit.js clear 短语为 { zh: '确认', en: 'CONFIRM' }，前端中文 i18n 显示「确认」、英文显示「CONFIRM」。两个入口行为完全对齐 | `npm run check` 全绿（i18n zh=1694 en=1694）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `c4592b5` | 清空日志弹窗文案对齐：① 标题统一为「清空平台日志」/「清空系统日志」（去掉系统日志原「清空全部日志？」的问号）；② 正文统一为「此操作将删除所有X日志，不可恢复（附加说明）。确定继续吗？」结构；③ 短语提示统一为「请输入确认短语「{phrase}」」（英文 Type the confirmation phrase \"{phrase}\"），平台日志原提示补上引号。两个弹窗视觉与措辞结构完全对齐 | `npm run check` 全绿（i18n zh=1694 en=1694）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
