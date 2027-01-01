@@ -566,7 +566,7 @@ function postAdjustment(adj, opts = {}) {
     sourceLineId: adjId,
     businessType: adj.adj_type || '其它',
     businessDate: adj.date,
-    postingTime: (saved && saved.created_at) || new Date().toISOString().slice(0, 19).replace('T', ' '),
+    postingTime: (saved && saved.created_at) || '',
     qtyIn: qtyInt > 0n ? fromQtyInt(absQty) : 0,
     qtyOut: qtyInt < 0n ? fromQtyInt(absQty) : 0,
     amountIn: 0,
