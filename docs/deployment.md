@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第三十八轮：后端兜底拦截自降级）
+### 2027-01-01（第三十九轮：P0 数据可信度修复）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `d38ea31` | 根因：前端「编辑自己时禁止降级」拦截写了但从未生效——publicUser 序列化没暴露 control_id，this.user.control_id 永远 undefined。后端 PUT /api/users/:id 增加自降级硬拦截：被编辑用户是当前登录用户时，拒绝把当前项目业务角色从 admin 改成非 admin；publicUser 补 control_id 字段，前端拦截真正能比对 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `e984b1d` | ① 领用人列表聚合接口直接 SUM 微单位原始值没走 scaled-db 代理，前端拿到放大 100 万倍的值（25000000=25 单位）。后端列表返回时 qty/amount 按 1e6/100 换算，前端列表行补 fmtQty/fmtMoney 千分位。② 自动备份状态矛盾：lastRunAt 与 exists 独立判断，旧 state 残留 + 文件不存在时界面同时显示「最近备份时间」和「备份文件尚未生成」；lastError 含服务器 tmp 完整路径直接拼到界面。status() 文件不存在时不返回 lastRunAt，错误信息正则清理路径只保留人话原因，原始错误写服务端日志。③ 管理员能删自己/最后一个管理员：后端 DELETE 已硬拦但前端列表仍显示删除按钮误导。后端列表新增 is_last_platform_admin 标记，前端对自己的行和最后一个平台管理员隐藏删除按钮 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
