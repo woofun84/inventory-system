@@ -298,7 +298,8 @@ ret_only AS (
 ),
 returned_map AS (
   -- 复用 out_rows 的筛选结果（避免 __OUT_WHERE__ 被 replaceAll 复制两次导致参数数不匹配）
-  SELECT od.receiver AS receiver, COALESCE(SUM(r.qty),0) AS total_qty
+  -- 领料退库 qty 存储为负数，这里取绝对值：returned_qty 显示正数，net_qty = 出库 - 退库
+  SELECT od.receiver AS receiver, COALESCE(ABS(SUM(r.qty)),0) AS total_qty
   FROM outbound r
   JOIN outbound origin ON origin.id = r.origin_line_id
   JOIN outbound_docs od ON od.doc_no = origin.doc_no
