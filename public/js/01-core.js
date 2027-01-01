@@ -442,6 +442,7 @@ const App = {
             else if ('row' in ds) fn.call(App, Number(ds.row));
             else if ('scope' in ds) fn.call(App, ds.scope);
             else if ('days' in ds) fn.call(App, Number(ds.days));
+            else if ('code' in ds) fn.call(App, ds.code);  // 物料/供应商等按 code 主键编辑的行内按钮
             else if ('module' in ds) fn.call(App, ds.module);
             else if ('keyword' in ds) fn.call(App, ds.keyword);
             else if ('extra' in ds) fn.call(App, ds.extra);
