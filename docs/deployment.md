@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第四十六轮：物料行内编辑按钮传 data-code 参数，修复编辑变新增）
+### 2027-01-02（第四十七轮：库存调整流水 postingTime 统一 SQLite datetime('now')）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `17c5ca5` | 物料列表行「编辑」按钮 `data-act="editMaterial" data-code="MAT-0001"` 命中全局兜底委托，但 01-core.js 的参数派发白名单不含 `data-code`，导致 `editMaterial(undefined)` → 走新增分支。修复：在派发白名单中 `days` 与 `module` 之间增加 `else if ('code' in ds) fn.call(App, ds.code)` 分支。物料/供应商等按 code 主键编辑的行内按钮统一受益 | `npm run check` 全绿（语法 81/0、tokens PASS、unused PASS）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `3118d4e` | postAdjustment 的 postingTime 原本以 `saved.created_at`（stock_adjustments 表 DEFAULT datetime('now')）为主，`|| new Date().toISOString().slice(0,19).replace('T',' ')` 为兜底。该兜底是流水过账路径中唯一的 Node 侧时间源，与其他过账（postInboundDoc/postOutboundDoc 均取自 `l.created_at || doc.created_at`）口径不一致，极端情况下同一秒的流水排序可能不稳定。由于 `saved.created_at` 始终由表 DEFAULT 填充，兜底属死代码，直接移除为 `|| ''`，与入库/出库过账的回退口径对齐 | `npm run check` 全绿（语法 81/0、tokens PASS、unused PASS）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
