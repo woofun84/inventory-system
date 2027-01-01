@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第四十轮：回退领用人双重除法 + 修复自动备份 worker 无项目上下文）
+### 2027-01-01（第四十一轮：领用人净领用=出库-退库口径修正）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `74671df` | ① 上轮误把 total_qty/total_amount 又除了 1e6/100，但 scaled-db 已按列名自动换算（total_qty 在 QTY_COLS、total_amount 在 AMOUNT_COLS），造成双重除法出库数量从 0.1 变成 0.0001。回退：out_qty/amount 直接用 scaled-db 已换算的值，只对 CTE 聚合别名 returned_qty/net_qty 手动除 1e6。② 自动备份一直失败「缺少项目上下文」：worker_threads 是独立事件循环，AsyncLocalStorage 不跨线程传递，worker 里 db.prepare('VACUUM INTO ?') 抛错。修复：主线程在项目上下文先 VACUUM INTO 导出 db 快照 + listFiles 列图片清单传给 worker，worker 改成纯文件 ZIP 打包（读快照+读图片+SHA256+writeZip），不再调 db 代理 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `06e5965` | 领料退库 qty 在数据库存储为负数（反向出库），列表 CTE returned_map 直接 SUM 负数，导致 net_qty = 出库 - (-退库) = 出库 + 退库（反而变大），演示领用人5显示出库109、已退25、净领用134（应为84）。修复：returned_map 用 ABS(SUM(r.qty)) 取绝对值，net_qty = 出库 - 退库 口径正确 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
