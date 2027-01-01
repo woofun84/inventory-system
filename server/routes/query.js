@@ -327,6 +327,32 @@ returned_map AS (
   )
   GROUP BY receiver
 ),
+ret_doc_count_map AS (
+  -- 按 receiver 统计关联的退库单数（按退库单 doc_no 去重），口径与 returned_map 双场景互斥一致
+  -- 用于列表行 doc_count = 正常出库单数 + 退库单数，与详情卡顶部单据数、页签「领用单据 N」一致
+  SELECT receiver, COUNT(DISTINCT doc_no) AS ret_doc_count FROM (
+    SELECT od.receiver AS receiver, r.doc_no
+    FROM outbound r
+    JOIN outbound origin ON origin.id = r.origin_line_id
+    JOIN outbound_docs od ON od.doc_no = origin.doc_no
+    WHERE r.txn_type='领料退库' AND r.status='posted' AND origin.status='posted'
+      AND TRIM(COALESCE(od.receiver,''))<>''
+    UNION ALL
+    SELECT rd.receiver AS receiver, r.doc_no
+    FROM outbound r
+    JOIN outbound_docs rd ON rd.doc_no = r.doc_no
+    WHERE r.txn_type='领料退库' AND r.status='posted' AND rd.status='posted'
+      AND TRIM(COALESCE(rd.receiver,''))<>''
+      AND NOT EXISTS (
+        SELECT 1 FROM outbound origin2
+        JOIN outbound_docs od2 ON od2.doc_no = origin2.doc_no
+        WHERE origin2.id = r.origin_line_id
+          AND origin2.status='posted'
+          AND TRIM(COALESCE(od2.receiver,''))<>''
+      )
+  )
+  GROUP BY receiver
+),
 all_rows AS MATERIALIZED (
   SELECT * FROM out_rows
   UNION ALL
@@ -334,8 +360,12 @@ all_rows AS MATERIALIZED (
 )
 SELECT x.*,
   COALESCE(rm.total_qty,0) AS returned_qty,
-  x.total_qty - COALESCE(rm.total_qty,0) AS net_qty
-FROM all_rows x LEFT JOIN returned_map rm ON rm.receiver = x.receiver`;
+  x.total_qty - COALESCE(rm.total_qty,0) AS net_qty,
+  -- 单据数 = 正常出库单数 + 退库单数（与详情卡顶部、页签一致）
+  x.doc_count + COALESCE(rdcm.ret_doc_count,0) AS doc_count
+FROM all_rows x
+LEFT JOIN returned_map rm ON rm.receiver = x.receiver
+LEFT JOIN ret_doc_count_map rdcm ON rdcm.receiver = x.receiver`;
 
 function receiversBuildWhere(q) {
   const outW = ["od.txn_type='正常出库'", "od.status='posted'", "TRIM(COALESCE(od.receiver,''))<>''"];
