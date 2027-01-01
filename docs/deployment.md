@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第四十四轮：领用人详情卡单据数=明细总行数）
+### 2027-01-01（第四十五轮：领用人列表行单据数=正常出库+退库）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `6ac6d63` | 详情卡顶部「单据数 5」与页签「领用单据 8」、明细表格 8 行不一致。根因：summary.reduce 里 kind==='return' 的退库单被跳过，doc_count 只数正常出库单（5）；但页签 n:docs.length 和明细表格 rows 含退库单（8）。修复：summary.doc_count = rows.length（全部已过账单据含退库），与页签和明细表格一致。出库量/金额/退库数量口径不变 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `b552735` | 列表行「单据数 5」只数正常出库单，但详情卡顶部已改成 8（含退库单），两处口径分裂。修复：CTE 新增 ret_doc_count_map（按 receiver 统计退库单数，双场景互斥口径与 returned_map 一致），外层 doc_count = out_rows.doc_count + COALESCE(rdcm.ret_doc_count, 0)。服务器实测验证：演示领用人5 正常出库5 + 退库3 = 8，与详情卡顶部一致 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；服务器实测列表行 doc_count=8 与详情卡一致；构建模式部署，服务 active，index 200、/api/health 200 |
