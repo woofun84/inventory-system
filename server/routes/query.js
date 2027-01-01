@@ -501,16 +501,18 @@ router.get('/api/query/receivers/:name', requirePerm('query', 'view'), (req, res
   rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.doc_no).localeCompare(String(a.doc_no)));
 
   const summary = rows.reduce((s, d) => {
-    // 退库单只进清单，不计入单据数/出库量：那部分已由 returned_qty 扣减，
+    // 退库单只进清单，不计入出库量：那部分已由 returned_qty 扣减，
     // 再累加会重复扣、并与列表页 doc_count 口径分裂
     if (d.kind === 'return') return s;
     const next = {
-      doc_count: s.doc_count + 1,
       qty: s.qty + d.qty,
     };
     if (vp) next.amount = s.amount + d.amount;
     return next;
-  }, vp ? { doc_count: 0, qty: 0, amount: 0 } : { doc_count: 0, qty: 0 });
+  }, vp ? { qty: 0, amount: 0 } : { qty: 0 });
+  // 单据数 = 该领用人关联的全部已过账单据（正常出库 + 领料退库），
+  // 与页签「领用单据 N」和明细表格行数一致，避免顶部显示 5、下面明细 8 的口径分裂
+  summary.doc_count = rows.length;
   // returned_qty 用双场景互斥口径的全部退库绝对值（与列表 returned_map 一致），
   // 不按每单 back 累加——back 只覆盖原出库行归属，会漏算单头归属的退库
   summary.returned_qty = allReturnedQty;
