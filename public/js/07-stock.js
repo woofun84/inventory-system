@@ -2452,9 +2452,9 @@ Object.assign(App, {
           `<td title="${esc(r.receiver)}"><span class="q-h-clip q-h-w-party">${esc(r.receiver)}</span></td>`,
           `<td class="text-right">${r.doc_count}</td>`,
           `<td class="text-right">${r.material_kinds}</td>`,
-          `<td class="text-right">${r.out_qty}</td>`,
-          `<td class="text-right">${r.returned_qty == null ? '' : r.returned_qty}</td>`,
-          `<td class="text-right"><strong>${r.net_qty}</strong></td>`,
+          `<td class="text-right">${this.fmtQty(r.out_qty)}</td>`,
+          `<td class="text-right">${r.returned_qty == null ? '' : this.fmtQty(r.returned_qty)}</td>`,
+          `<td class="text-right"><strong>${this.fmtQty(r.net_qty)}</strong></td>`,
         ];
         if (vp) cells.push(`<td class="text-right">${this.fmtMoney(r.amount || 0)}</td>`);
         cells.push(`<td>${esc(r.last_date)}</td>`);

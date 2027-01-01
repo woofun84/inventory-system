@@ -59,7 +59,13 @@ Object.assign(App, {
         ? `<span class="action-link" data-act="unlockUser" data-id="${u.control_id}">${this.t('user_unlock')}</span>` : '';
       // 列表角色列：优先显示当前项目业务角色，没有（项目内无业务身份）时回落中央库 role
       const rowRole = u.business_role || u.role;
-      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td class="text-center">${platAdminCell}</td><td>${this.roleLabel(rowRole)}</td><td>${projCell}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${this.rowActions('users', 'editUser', 'id', u.control_id, 'deleteUser', 'id', u.control_id)}</td></tr>`;
+      // 删除按钮显示条件：不是当前登录自己、且不是最后一个启用平台管理员（后端已硬拦，前端同步隐藏避免误导）
+      const isSelf = Number(u.control_id) === Number(this.user.control_id);
+      const canDeleteRow = !isSelf && !u.is_last_platform_admin;
+      const actions = canDeleteRow
+        ? this.rowActions('users', 'editUser', 'id', u.control_id, 'deleteUser', 'id', u.control_id)
+        : this.rowActions('users', 'editUser', 'id', u.control_id);
+      return `<tr><td class="cell-code">${this.docEsc(u.username)}${u.must_change_pwd ? ' <span class="badge badge-warning">' + this.icon('alert') + '</span>' : ''}</td><td>${this.docEsc(u.name || '')}</td><td class="text-center">${platAdminCell}</td><td>${this.roleLabel(rowRole)}</td><td>${projCell}</td><td class="text-center">${this.badgeHtml(u.status === 'active' ? 'badge-success' : 'badge-muted', this.t(u.status === 'active' ? 'status_active' : 'status_disabled'))}</td><td class="text-center">${lockCell}</td><td>${this.fmtDateTime(u.last_login) || '-'}</td><td>${this.fmtDateTime(u.created_at)}</td><td class="text-center">${unlock}${actions}</td></tr>`;
     }).join(''); }
     document.getElementById('users-scroll').innerHTML = `<div class="table-wrap"><table><thead><tr>${thHtml}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     document.getElementById('users-pager').innerHTML = this.renderPager(tid, sorted.length);

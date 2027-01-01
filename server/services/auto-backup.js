@@ -244,14 +244,26 @@ function status() {
     const stat = fs.statSync(targetFile());
     exists = true; size = stat.size; mtime = stat.mtimeMs;
   } catch (e) { /* 尚未生成 */ }
+  // 状态矛盾清理：文件不存在时「最近备份时间」已无意义（可能是旧 state 残留或文件被外部删了），
+  // 不返回 lastRunAt 给前端，避免界面同时显示「最近备份 2026-12-25」和「备份文件尚未生成」
+  // 错误信息清理：lastError 是 e.message，含服务器 tmp 完整路径（如 /home/app/.../auto-backup.zip.12345.1700000000000.tmp），
+  // 不直接外泄到前端界面；只保留人话原因，路径细节写服务端日志
+  const cleanError = s.last_error
+    ? String(s.last_error)
+        .replace(/备份文件未生成（路径不可见）：[^\s]+/, '备份文件未生成')
+        .replace(/备份文件为空：[^\s]+/, '备份文件为空')
+        .replace(/备份工作线程异常退出：[^\s]+/, '备份工作线程异常退出')
+        .replace(/[^\s]*\.tmp\b/g, '备份文件')
+    : '';
+  if (s.last_error) console.error('[auto-backup] last_error (redacted for UI):', s.last_error);
   return {
     enabled: s.enabled,
     mode: s.mode,
     hour: s.hour,
     minute: s.minute,
     weekday: s.weekday,
-    lastRunAt: s.last_run_at || 0,
-    lastError: s.last_error || '',
+    lastRunAt: exists ? (s.last_run_at || 0) : 0,
+    lastError: exists ? '' : cleanError,
     file: fileName(),
     exists,
     size,

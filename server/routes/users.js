@@ -125,6 +125,8 @@ router.get('/api/users', requirePerm('users', 'view'), requireAdmin, requirePlat
     const bizRows = db.prepare('SELECT id, username, role FROM users').all();
     for (const b of bizRows) bizByUser.set(b.username.toLowerCase(), b);
   } catch (e) { /* 项目库未初始化时忽略 */ }
+  // 统计启用平台管理员总数：最后一个时前端隐藏删除按钮（与后端保护逻辑一致）
+  const activePlatformAdminCount = controlDb.prepare("SELECT COUNT(*) c FROM control_users WHERE is_platform_admin=1 AND status='active'").get().c;
   res.json(users.map(u => {
     const biz = bizByUser.get(u.username.toLowerCase());
     const grants = biz ? grantsForUser(biz) : {};
@@ -133,6 +135,8 @@ router.get('/api/users', requirePerm('users', 'view'), requireAdmin, requirePlat
       lock_remain: locks.get(loginGuard.normUser(u.username)) || 0,
       business_role: biz ? biz.role : u.role,
       grants,
+      // 最后一个启用平台管理员：前端隐藏删除按钮，避免视觉误导（后端已硬拦）
+      is_last_platform_admin: u.is_platform_admin && u.status === 'active' && activePlatformAdminCount <= 1,
     };
   }));
 });
