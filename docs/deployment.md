@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第四十二轮：领用人退库归属双场景互斥覆盖）
+### 2027-01-01（第四十三轮：领用人详情卡 summary 口径对齐列表）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `5aa715a` | 演示领用人5 手算净领用 74，列表显示 84。SSH 到服务器查 demo/inventory.db 深度定位：returned_map CTE 只按「退库行 origin_line_id 关联原出库行 receiver」归集，漏算「退库单头 receiver 直接是该领用人」的场景。GIT-202611-0001-R1(-14) 通过原出库行被算进 returned，但 GIT-202612-0002(-11)、GIT-202612-0003(-10) 单头 receiver=演示领用人5 但 origin_line_id 指向的原出库行 receiver 不是该领用人，被漏掉。修复：returned_map 用 UNION ALL + NOT EXISTS 互斥覆盖场景①原出库行 receiver / 场景②退库单头 receiver。服务器实测验证：returned_qty=35, out_qty=109, net_qty=74，与手算一致 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；服务器实测 net_qty=74 与手算一致；构建模式部署，服务 active，index 200、/api/health 200 |
+| `34397f8` | 列表行已正确（109/35/74），但详情卡顶部仍显示 109/25/84。根因：详情接口 summary.returned_qty 按每单 back Map 累加，back 只按「退库行 origin_line_id 关联原出库行」归集，漏算「退库单头 receiver 直接归属」的 21（GIT-202612-0002 -11、GIT-202612-0003 -10）。修复：summary.returned_qty 改用双场景互斥口径（与列表 returned_map 一致），不按每单 back 累加。服务器实测验证：summary.qty=109, returned_qty=35, net_qty=74，与列表行完全一致 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；服务器实测 summary.returned_qty=35、net_qty=74 与列表一致；构建模式部署，服务 active，index 200、/api/health 200 |
