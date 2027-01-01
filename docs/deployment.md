@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第四十五轮：领用人列表行单据数=正常出库+退库）
+### 2027-01-01（第四十六轮：物料行内编辑按钮传 data-code 参数，修复编辑变新增）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `b552735` | 列表行「单据数 5」只数正常出库单，但详情卡顶部已改成 8（含退库单），两处口径分裂。修复：CTE 新增 ret_doc_count_map（按 receiver 统计退库单数，双场景互斥口径与 returned_map 一致），外层 doc_count = out_rows.doc_count + COALESCE(rdcm.ret_doc_count, 0)。服务器实测验证：演示领用人5 正常出库5 + 退库3 = 8，与详情卡顶部一致 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；服务器实测列表行 doc_count=8 与详情卡一致；构建模式部署，服务 active，index 200、/api/health 200 |
+| `17c5ca5` | 物料列表行「编辑」按钮 `data-act="editMaterial" data-code="MAT-0001"` 命中全局兜底委托，但 01-core.js 的参数派发白名单不含 `data-code`，导致 `editMaterial(undefined)` → 走新增分支。修复：在派发白名单中 `days` 与 `module` 之间增加 `else if ('code' in ds) fn.call(App, ds.code)` 分支。物料/供应商等按 code 主键编辑的行内按钮统一受益 | `npm run check` 全绿（语法 81/0、tokens PASS、unused PASS）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
