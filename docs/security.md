@@ -60,6 +60,19 @@
 - 单据类另有 `server/middleware/doc-permission.js`：按库里的 `txn_type` 动态选模块（采购退货、零星退货、领料退库 → `returns`），避免入库/出库权限越界；更正草稿按 `correct` 或 `void` 放行，更正确认时「有明细 = `correct`、零行 = `void`」。
 - 退货与退库是独立模块：读写只校验 `returns`，不叠加 `inbound` / `outbound`；前端 `App.can(module, action)` 只控制显隐。
 
+## 多租户隔离
+
+系统为多租户架构，中央库与项目业务库分离：
+
+- **双库分离**：中央库 `data/control.db` 存放项目列表、平台用户、用户-项目关系与平台日志；每个项目拥有独立业务库 `data/projects/{code}/inventory.db`，存放该项目的全部业务数据。
+- **请求级上下文**：`middleware/auth.js` 从 JWT 解析 `project_id`，通过 AsyncLocalStorage 挂载到当前请求；业务代码统一通过 `project-db.js` 代理获取当前项目库连接，不使用全局 db 实例，避免并发请求串库。
+- **路径安全**：前端禁止提交数据库路径，服务端仅从 JWT 解析 `project_id` 并经 `project-paths.js` 生成项目库路径，禁止路径穿越。
+- **平台权限与业务权限分离**：平台管理权限（项目增删、平台用户分配）由中央库 `control_users.is_platform_admin` 控制，与项目内业务权限（`user_permissions`）互不影响。平台管理路由统一过 `requirePlatformAdmin` 中间件，服务层独立强制校验，不依赖路由层。
+- **项目停用优先于物理删除**：归档操作仅移动项目库到 `data/archive/{code}/`；彻底删除仅允许平台管理员操作，需输入确认文本「DELETE PROJECT {project_code}」，且项目必须处于已停用状态；系统必须保留至少一个项目。
+- **无项目上下文的认证失败**：审计写入中央库 `platform_logs`，不写入项目业务库审计表。
+- **权限收缩即撤销会话**：用户权限发生收缩（无论是否伴随角色降级）时，立即撤销该用户所有现有会话，强制重新登录，避免旧 token 在多实例部署场景下继续持有旧权限。
+- **自降级自锁防护**：用户管理接口增加后端兜底拦截——当前登录管理员将自己从 admin 降级为非 admin 时直接拒绝（400），防止项目内无可用管理员。
+
 ## 价格脱敏
 
 价格权限拆成两项，各自独立，`admin` 恒为真（`server/permissions.js:priceGranted()`）：
@@ -76,7 +89,7 @@
 
 ## 会话与登录态
 
-- JWT（`JWT_SECRET` 签名，`expiresIn: 7d`）载荷含 `id`、`username`、`role`、`sid`；`JWT_SECRET` 不足 32 字符时服务直接拒绝启动。
+- JWT（`JWT_SECRET` 签名，`expiresIn: 7d`）载荷含 `id`、`username`、`role`、`sid`、`project_id`；`JWT_SECRET` 不足 32 字符时服务直接拒绝启动。
 - `token` / `user` 只写 `sessionStorage`（刷新保持登录，关闭标签页即失效）；终端标识存浏览器 `localStorage`（同一浏览器多标签共享）。会话表 `user_sessions` 每账号一行，记录 `sid`、`terminal`、`login_at`、`last_seen`、`ip`、`user_agent`。
 
 ### 单终端登录与挤下线

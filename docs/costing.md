@@ -55,7 +55,7 @@
 
 同一物料内固定按「业务日期 → 过账时间 → 流水 id」的顺序核算，并固化为 `posting_sequence`：
 
-- `posting_time`：入库/出库取明细行 `created_at`，回退单据 `created_at`；调整取 `stock_adjustments.created_at`；期初固定 `1970-01-01 00:00:00`，永远排在第一位。
+- `posting_time`：入库/出库取明细行 `created_at`，回退单据 `created_at`；调整取 `stock_adjustments.created_at`（表 DEFAULT `datetime('now')`）；期初固定 `1970-01-01 00:00:00`，永远排在第一位。所有 `posting_time` 一律源自 SQLite `datetime('now')`，不使用 Node 侧 `toISOString()`，保证排序口径统一。
 - 更正单不排到当天末尾：`postInboundDoc` / `postOutboundDoc` 接受 `anchor`，沿用原单的 `business_date` 与 `posting_time`，在原核算位置生效。
 - 新流水不追加到末尾：`settle()` 重新定位插入点，`renumberFrom` 重排该物料从插入点起的序号，`recomputeFrom` 重算其后的全部有效流水。补录历史单据也能得到正确成本。
 

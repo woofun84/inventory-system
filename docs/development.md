@@ -57,32 +57,36 @@
 server.js               入口：中间件顺序、路由挂载、监听、优雅关闭
 init-db.js              首次建库（基础表 + 索引 + 可选 seed_data.json）
 server/
-  config.js             环境变量与默认值
-  db.js                 连接、补表、唯一索引、初始管理员、按角色初始化授权
+  config.js             环境变量与默认值（含中央库 / 项目库 / 备份路径）
+  db.js                 项目库连接、补表、唯一索引、初始管理员、按角色初始化授权
   permissions.js        角色矩阵、模块与动作全集、hasGrant、价格权限判定
-  middleware/           auth.js / doc-permission.js / audit.js
-  routes/               参数校验 + 权限校验 + 事务编排
-  services/             领域逻辑（成本、库存、编号、会话、备份、脱敏…）
+  middleware/           auth.js / doc-permission.js / platform-admin.js / audit.js
+  routes/               16 个路由模块（含 projects.js 平台管理）
+  services/             27 个领域服务（含多租户 / 平台日志相关服务）
   utils/                search.js / doc-list.js / client-ip.js
 public/
   index.html login.html SPA 与登录页入口
   js/  css/  vendor/    前端源码、样式、第三方库
   dist/                 构建产物（不进 git）
 docs/ tools/ tests/     文档、脚本、e2e
+data/                   运行时：control.db（中央库）+ projects/{code}/inventory.db（项目库）
+backups/                运行时：按项目隔离的备份目录 backups/{project_code}/
 ```
 
 ### 2.1 后端模块
 
 | 文件 | 职责 |
 | --- | --- |
-| `server/config.js` | `DB_PATH`、`HOST`、`PORT`、`JWT_SECRET`、`JWT_EXPIRES`、`SESSION_IDLE_HOURS`（默认 12，范围 1~720）、`LOGIN_LOCK_DEFAULTS`、初始管理员账号密码 |
-| `server/db.js` | 连接与建表；物料四字段唯一索引预检；初始管理员；`user_perm_state` 未初始化的用户按角色写一份授权；清理废弃参数；导出 `wrapDb(db)` |
+| `server/config.js` | `DB_PATH`（仅初始化脚本用）、`CONTROL_DB_PATH`（中央库，默认 `data/control.db`）、`PROJECTS_DIR`（项目库根，默认 `data/projects`）、`BACKUP_DIR`（按项目隔离，默认 `backups`）、`HOST`、`PORT`、`JWT_SECRET`、`JWT_EXPIRES`、`SESSION_IDLE_HOURS`（默认 12，范围 1~720）、`LOGIN_LOCK_DEFAULTS`、初始管理员账号密码 |
+| `server/db.js` | 项目库连接与建表（由 `project-db.js` 代理按请求切换）；物料四字段唯一索引预检；初始管理员；`user_perm_state` 未初始化的用户按角色写一份授权；清理废弃参数；导出 `wrapDb(db)` |
 | `server/permissions.js` | `ROLE_PERMISSIONS`（admin/manager/operator/viewer）、`MODULES`、`MODULE_ACTIONS`、`actionsOf`、`grantsOf`、`hasGrant`、`canViewPrice`、`canEditPrice` |
-| `middleware/auth.js` | `requireAuth`（JWT + sid 比对 + 空闲过期 + 强制改密拦截 → `req.user` / `req.grants` / `req.canViewPrice` / `req.canEditPrice`）、`requirePerm` |
+| `middleware/auth.js` | `requireAuth`（JWT + sid 比对 + 空闲过期 + 强制改密拦截 → `req.user` / `req.grants` / `req.canViewPrice` / `req.canEditPrice`；从 JWT 解析 project_id 并挂载 AsyncLocalStorage 项目上下文）、`requirePerm` |
 | `middleware/doc-permission.js` | `createDocPermissions()` 工厂：`requireTypeAction`、`requireDocAction`、`requireNextNoView`、`requireDocEditOrCorrect`、`requireCorrectionStart`、`requireCorrectionAction` |
+| `middleware/platform-admin.js` | `requirePlatformAdmin`：仅校验中央库 `control_users.is_platform_admin`，与项目内业务权限无关；平台管理路由统一使用 |
 | `middleware/audit.js` | `/api` 写操作统一落 `audit_logs`（路由可置 `skipGenericAudit` 自行记录） |
-| `routes/auth.js` | 登录、`me`、会话心跳、退出、改密 |
-| `routes/users.js` | 用户增删改查、用户级授权保存、解锁登录失败计数、`/api/permissions/catalog`、保护最后一个管理员 |
+| `routes/auth.js` | 登录（含项目选择）、`me`、会话心跳、退出、改密 |
+| `routes/projects.js` | 平台管理：项目创建 / 停用 / 归档 / 恢复 / 彻底删除、项目列表、变更历史；仅平台管理员可访问 |
+| `routes/users.js` | 用户增删改查、用户级授权保存、解锁登录失败计数、`/api/permissions/catalog`、保护最后一个管理员、自降级拦截 |
 | `routes/materials.js` | 物料档案（分页/排序/筛选）、编码生成、类别下拉、图片上传/读取/删除、批量新增、CSV 导入模板 |
 | `routes/suppliers.js` | 供应商档案、软停用 / 启用、`options` 放宽给单据模块 |
 | `routes/inbound.js` / `outbound.js` | 入库单 / 出库单全生命周期：建单、明细保存、确认过账、更正重开、整单作废、删除草稿；按 `txn_type` 切权限模块 |
@@ -110,7 +114,9 @@ docs/ tools/ tests/     文档、脚本、e2e
 | `services/audit.js` / `audit-hash.js` | 审计写入与哈希链（`record` / `verifyChain` / `chainHead` / `pruneBefore` / `appendEvidence`） |
 | `services/errors.js` | `businessError` / `bizBody` / `stockBody` / `busyBody`，`SQLITE_BUSY` → `DB_BUSY`，补英文文案 |
 | `services/price-mask.js` | `maskRows` 删价格键、`requirePriceEdit` 拦截无权限写价 |
-| `services/logdetail.js` / `sign.js` / `time.js` | 单据操作日志与脱敏、留痕辅助、时间辅助 |
+| `services/logdetail.js` / `sign.js` / `time.js` | 单据操作日志与脱敏、留痕辅助、时间辅助（`nowUtc()` 与 `datetime('now')` 同口径） |
+| `services/control-users.js` / `platform-log.js` | 中央库平台用户管理（`control_users`）、平台级日志写入与查询（`platform_logs`，分类集合固定为 project / platform-user / assignment / auth / security / system） |
+| `services/project-context.js` / `project-db.js` / `project-paths.js` / `project-template.js` / `project-history.js` | AsyncLocalStorage 请求级项目上下文；项目库连接代理（按 project_id 切换，不直接改 require 缓存）；项目路径解析（`data/projects/{code}/`、`data/archive/{code}/`、`backups/{code}/`）；多租户项目库模板生成器（复用建表 SQL，不维护第二份 schema）；项目变更历史记录与查询（`project_change_history`） |
 
 ## 3. 请求链路
 
@@ -146,6 +152,16 @@ docs/ tools/ tests/     文档、脚本、e2e
 - 写入自动挂哈希链：`record()` 取上一行 `hash` 作 `prev_hash`，`computeHash()` 生成当前行；字段顺序固定在 `HASH_FIELDS`。`verifyChain()` 返回首个断点，`audit_logs.prev_hash=''` 的历史行按「链前遗留」跳过。
 - 清空日志、按日期清理、清库、恢复前，先把链尾写入数据目录下只追加的 `audit-evidence.log`；按日期清理会把被删末条的 `hash` 写成链锚点（`params.audit_chain_anchor`）。
 - 涉及已有库存与单据状态的写路径统一用 `tx.immediate()`（`BEGIN IMMEDIATE`），状态守卫、库存/可退量/超收校验与写流水在同一临界区；`SQLITE_BUSY` 由 `services/errors.js` 转成 `DB_BUSY`。
+
+### 3.6 多租户隔离
+
+- **双库架构**：中央库 `data/control.db` 存放 `projects`（项目列表）、`control_users`（平台用户，含 `is_platform_admin`）、`user_projects`（用户-项目关系）、`project_change_history`（项目变更历史）、`platform_logs`（平台级日志）；项目库 `data/projects/{project_code}/inventory.db` 存放该项目的全部业务表（物料、单据、库存、审计、用户权限等）。
+- **请求级上下文**：`middleware/auth.js` 从 JWT 解析 `project_id`，通过 `services/project-context.js`（AsyncLocalStorage）挂载到当前请求；业务代码不直接引用全局 db 实例，统一通过 `services/project-db.js` 的代理转发获取当前项目库连接。代理只转发业务路由实际用到的方法，不滥用 Proxy。
+- **路径安全**：前端禁止提交数据库路径，服务端仅从 JWT 解析 `project_id` 并经 `project-paths.js` 生成对应项目库路径，禁止路径穿越。
+- **平台权限与业务权限分离**：平台管理权限（项目增删、平台用户分配）由中央库 `control_users.is_platform_admin` 控制，业务权限由项目库 `user_permissions` 控制，两套权限互不影响。平台管理路由统一过 `requirePlatformAdmin` 中间件。
+- **项目生命周期**：项目创建时由 `project-template.js` 复用建表 SQL 生成项目库模板；停用优先于物理删除，归档操作仅移动项目库文件到 `data/archive/{code}/`；彻底删除仅允许平台管理员操作，必须输入精确匹配的确认文本「DELETE PROJECT {project_code}」，且项目必须处于已停用状态；系统必须保留至少一个项目。
+- **备份隔离**：多租户备份目录按项目隔离，路径为 `backups/{project_code}/`，备份文件名包含 `project_code` 前缀。
+- **无项目上下文的认证失败**：审计写入中央库 `platform_logs`，不写入项目业务库审计表。
 
 ## 4. 数据库表分组与关键字段
 
@@ -202,6 +218,16 @@ docs/ tools/ tests/     文档、脚本、e2e
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
 | `audit_logs` | `created_at`(UTC), `user_id`, `username`, `role`, `module`, `action`, `target`, `method`, `path`, `ip`, `status`, `detail`, `detail_json`, `level`, `source`, `prev_hash`, `hash` | 审计为唯一允许「补列」的例外（日志不能因升级丢弃），`level`/`source`/`prev_hash`/`hash` 启动时补列 |
+
+### 4.7 中央库（`data/control.db`，多租户）
+
+| 表 | 关键列 | 说明 |
+| --- | --- | --- |
+| `projects` | `id` PK, `code` UNIQUE, `name`, `status`(active/disabled/archived), `created_at` | 项目列表；`code` 用于生成项目库路径 `data/projects/{code}/inventory.db` |
+| `control_users` | `id` PK, `username` UNIQUE, `password_hash`, `name`, `is_platform_admin`, `status`, `must_change_pwd` | 平台用户（跨项目）；`is_platform_admin` 控制平台管理权限 |
+| `user_projects` | `user_id`, `project_id`, `created_at`, `UNIQUE(user_id, project_id)` | 用户-项目分配关系 |
+| `project_change_history` | `id`, `project_id`, `action`(created/renamed/enabled/disabled/archived/restored/deleted), `detail`, `operator`, `ip`, `created_at` | 项目变更历史 |
+| `platform_logs` | `id`, `target_type`, `target_id`, `project_id`, `category`(project/platform-user/assignment/auth/security/system), `status`, `ip`, `detail`, `created_at` | 平台级日志；分类集合固定，不使用自定义分类名 |
 
 主要索引：物料唯一索引 `uq_materials_identity(lower(trim(...)) 四列)`（建前检测重复组，冲突则阻断启动）；`inbound` / `outbound` 的 `code`、`date`、`doc_no`、`origin_line_id`、`order_line_id`；单据头 `status`、`corrects_doc_no`、`corrected_by_doc_no`、`receiver`；`stock_ledger(code,status,posting_sequence)`、`(source_type,source_line_id,status,posting_sequence)`、`(status,source_type,code)`、`business_date`；`cost_variances` 唯一部分索引 `(ledger_id) WHERE status='open'`；`audit_logs` 按 `created_at`、`username`、`module`、`(module,action)`、`(id,hash,prev_hash)`。
 
@@ -291,20 +317,31 @@ docs/ tools/ tests/     文档、脚本、e2e
 | POST/DELETE | `/api/audit-logs/prune`、`/api/audit-logs` | `audit:delete` + `admin` + 确认短语；清理保留截止日之后并写链锚点，清空写入 `audit-evidence.log` |
 | POST | `/api/client-errors` | 公开；只收类型 + 消息，4KB 上限 + IP 限流 |
 
+### 平台管理（中央库，仅平台管理员）
+
+| 方法 | 路径 | 权限 |
+| --- | --- | --- |
+| GET/POST | `/api/projects` | `requirePlatformAdmin`；项目列表 / 创建项目（自动生成项目库模板） |
+| PUT | `/api/projects/:id` | `requirePlatformAdmin`；改名、启用、停用、归档、恢复 |
+| DELETE | `/api/projects/:id` | `requirePlatformAdmin`；彻底删除（需项目已停用 + 确认文本「DELETE PROJECT {code}」+ 系统至少保留一个项目） |
+| GET | `/api/projects/:id/history` | `requirePlatformAdmin`；项目变更历史 |
+| GET/POST/PUT/DELETE | `/api/projects/users`、`/api/projects/users/:id`、`/api/projects/users/:id/projects` | `requirePlatformAdmin`；平台用户管理、用户-项目分配 |
+| GET/POST/DELETE | `/api/platform-logs`、`/platform-logs/prune`、`/platform-logs` | `requirePlatformAdmin`；平台日志查询 / 按日期清理 / 清空 |
+
 ## 7. 前端模块划分与共享组件
 
 ### 7.1 加载顺序（`public/index.html`）
 
 | 文件 | 职责 |
 | --- | --- |
-| `00-icons.js` / `00-i18n.js` | SVG 图标集（`appIcon`）；中文词典与 `t()`，按需加载 `00-i18n-en.js` |
-| `01-core.js` | token/api/路由/权限判定/登录页/侧边导航/弹窗与 Toast/语言与主题切换 |
+| `00-icons.js` / `00-i18n.js` / `00-i18n-en.js` | SVG 图标集（`appIcon`）；中文词典与 `t()`；英文词典按需加载 |
+| `01-core.js` | token/api/路由/权限判定/登录页（含项目选择）/侧边导航/弹窗与 Toast/语言与主题切换 |
 | `02-ui-kit.js` | 表格、分页、批量条、列显隐、详情翻页、打印、校验、可搜索下拉、物料批量选择 |
 | `03-dashboard.js` / `04-materials.js` | 首页看板；物料档案（批量新增 / CSV 导入 / 图片） |
 | `05-inbound.js` / `06-outbound.js` | 入库单 / 出库单 |
 | `07-stock.js` | 查询中心：库存查询、单据查询、领用人查询、库存分析 |
 | `08-orders.js` | 基础资料：供应商档案、参数设置 |
-| `09-admin.js` | 用户管理与权限矩阵 |
+| `09-admin.js` | 用户管理与权限矩阵、平台管理（项目列表、平台用户、用户分配、平台日志） |
 | `10-purchase.js` | 采购管理：采购单、合同、采购明细 |
 | `11-stocktake.js` / `12-audit.js` / `13-returns.js` | 盘点、系统日志、退货与退库 |
 | `14-connection.js` | 断网横幅、会话心跳、被挤下线提示 |

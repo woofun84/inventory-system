@@ -13,7 +13,7 @@
 | 访问地址 | `https://192.168.100.10`（自签证书，浏览器需信任或手动继续） |
 | 服务器 | `woo@192.168.100.10`（Ubuntu + nginx 1.18） |
 | 代码目录 | `/home/woo/inventory-system` |
-| 数据目录 | `/home/woo/inventory-data`（`inventory.db`、上传、备份、`certs/` 证书） |
+| 数据目录 | `/home/woo/inventory-data`（`data/control.db` 中央库、`data/projects/{code}/inventory.db` 项目库、上传、备份、`certs/` 证书） |
 | 运行用户 | `woo` |
 | 服务单元 | `inventory.service`（`WorkingDirectory=/home/woo/inventory-system`，`ExecStart=/usr/bin/node server.js`，`Restart=on-failure`） |
 | 应用端口 | `127.0.0.1:4000`（仅本机监听，不对外） |
@@ -29,8 +29,8 @@
 | | 源码直出（默认） | 构建模式（当前） |
 | --- | --- | --- |
 | 判定条件 | 无 `USE_BUILD` | `USE_BUILD=1` 且 `public/dist/manifest.json` 存在 |
-| 页面引用 | `public/js/*.js`、`public/css/*.css`（69 个文件） | `dist/app.<hash>.js`、`dist/app.<hash>.css`（1+1） |
-| 首屏请求数 | 69+ | 3（app.js / app.css / vendor chart） |
+| 页面引用 | `public/js/*.js`、`public/css/*.css`（17 JS + 5 CSS） | `dist/app.<hash>.js`、`dist/app.<hash>.css`（1+1） |
+| 首屏请求数 | 22+ | 3（app.js / app.css / vendor chart） |
 | 缓存策略 | 按文件内容协商 304 | 文件名带内容哈希，可长缓存 |
 | 源码可见性 | 浏览器可直接下载明文源码 | 页面不引用源码；配合下面的封禁，路径返回 404 |
 | dist 缺失时 | — | 自动回退源码直出并打日志，不会白屏 |
