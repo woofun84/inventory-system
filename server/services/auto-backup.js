@@ -21,6 +21,7 @@ const { Worker } = require('worker_threads');
 const db = require('../db');
 const audit = require('./audit');
 const controlDb = require('../control-db');
+const images = require('./material-images');
 const { runWithProject } = require('./project-context');
 
 const { BACKUP_DIR } = require('../config');
@@ -201,15 +202,27 @@ function isDue(s, now) {
 // 打包放到 worker 线程，主线程只做文件改名/状态写入，避免大库备份时阻塞 HTTP 请求。
 // tmp 文件路径加进程 PID + 毫秒后缀，避免部署重启时旧进程 worker 与新进程 runNow 撞路径。
 // dest 由调用方传入（路由按项目上下文算出目录，定时任务走默认目录），worker 线程无项目上下文。
+//
+// worker 无项目上下文：db 代理走 AsyncLocalStorage 不跨 worker_threads 传递，
+// 不能让 worker 里调 createPackage（内部 VACUUM INTO 会抛「缺少项目上下文」）。
+// 由主线程在项目上下文里先 VACUUM INTO 导出 db 快照到 tmp 文件，再把快照路径 + 图片目录传给 worker，
+// worker 只做 ZIP 打包（纯文件 IO，不需要 db 上下文）。
 async function runNow(dest) {
   const finalDest = dest || targetFile();
   await fs.promises.mkdir(path.dirname(finalDest), { recursive: true });
   // 用 PID + 毫秒时间戳做唯一 tmp 名，防止多进程/多实例同时跑时路径冲突
   const tmp = `${finalDest}.${process.pid}.${Date.now()}.tmp`;
+  const dbSnapshot = `${finalDest}.${process.pid}.${Date.now()}.snapshot.db`;
   await fs.promises.rm(tmp, { force: true });
   try {
+    // 主线程在当前项目上下文里先导出 db 快照（VACUUM INTO 走 db 代理，有项目上下文）
+    // 同时列出图片文件（currentDir 也是项目上下文相关），把结果传给 worker
+    db.prepare('VACUUM INTO ?').run(dbSnapshot);
+    const imageFiles = images.listFiles().map(f => ({ name: f.name, abs: f.abs, size: f.size, mtime: f.mtimeMs }));
     await new Promise((resolve, reject) => {
-      const worker = new Worker(path.join(__dirname, 'backup-worker.js'), { workerData: { dest: tmp } });
+      const worker = new Worker(path.join(__dirname, 'backup-worker.js'), {
+        workerData: { dest: tmp, dbSnapshot, imageFiles },
+      });
       let settled = false;
       const done = (fn, value) => { if (!settled) { settled = true; fn(value); } };
       worker.on('message', msg => {
@@ -222,8 +235,8 @@ async function runNow(dest) {
     // worker 完成后先确认 tmp 文件存在且非空（防止偶发 ENOENT：worker 写了但主线程看不到）
     let stat;
     try { stat = await fs.promises.stat(tmp); }
-    catch (e) { throw new Error(`备份文件未生成（路径不可见）：${tmp}`); }
-    if (!stat || stat.size === 0) throw new Error(`备份文件为空：${tmp}`);
+    catch (e) { throw new Error('备份文件未生成（路径不可见）'); }
+    if (!stat || stat.size === 0) throw new Error('备份文件为空');
     await fs.promises.rename(tmp, finalDest);
     const destStat = await fs.promises.stat(finalDest);
     const at = Date.now();
@@ -231,6 +244,7 @@ async function runNow(dest) {
     return { file: path.basename(finalDest), size: destStat.size, at };
   } catch (e) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    await fs.promises.rm(dbSnapshot, { force: true }).catch(() => {});
     write({ last_error: String(e.message || e) });
     throw e;
   }

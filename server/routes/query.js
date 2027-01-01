@@ -366,13 +366,13 @@ router.get('/api/query/receivers', requirePerm('query', 'view'), (req, res) => {
       receiver: r.receiver,
       doc_count: Number(r.doc_count || 0),
       material_kinds: Number(r.material_kinds || 0),
-      // 数量/金额是微单位定点存储（qty 1e6 / amount 1e2），列表聚合直接 SUM 没走 scaled-db 代理，
-      // 这里必须手动换算回人读单位，否则前端看到的是 25000000 这种放大 100 万倍的值
-      out_qty: Math.round(Number(r.total_qty || 0) / 1e6 * 10000) / 10000,
+      // total_qty / total_amount 已被 scaled-db 按列名自动换算回人读单位（在 QTY_COLS / AMOUNT_COLS 登记表里），
+      // 直接用即可；returned_qty / net_qty 是 CTE 聚合别名不在登记表里，拿到的是微单位原始值，需手动换算
+      out_qty: r.total_qty || 0,
       returned_qty: Math.round(Math.abs(Number(r.returned_qty || 0)) / 1e6 * 10000) / 10000,
       net_qty: Math.round(Number(r.net_qty || 0) / 1e6 * 10000) / 10000,
       last_date: r.last_date || '',
-      ...(vp ? { amount: Math.round(Number(r.total_amount || 0) / 100) * 100 / 100 } : {}),
+      ...(vp ? { amount: r.total_amount || 0 } : {}),
     })),
   });
 });
