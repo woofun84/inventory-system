@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-01（第四十一轮：领用人净领用=出库-退库口径修正）
+### 2027-01-01（第四十二轮：领用人退库归属双场景互斥覆盖）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `06e5965` | 领料退库 qty 在数据库存储为负数（反向出库），列表 CTE returned_map 直接 SUM 负数，导致 net_qty = 出库 - (-退库) = 出库 + 退库（反而变大），演示领用人5显示出库109、已退25、净领用134（应为84）。修复：returned_map 用 ABS(SUM(r.qty)) 取绝对值，net_qty = 出库 - 退库 口径正确 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `5aa715a` | 演示领用人5 手算净领用 74，列表显示 84。SSH 到服务器查 demo/inventory.db 深度定位：returned_map CTE 只按「退库行 origin_line_id 关联原出库行 receiver」归集，漏算「退库单头 receiver 直接是该领用人」的场景。GIT-202611-0001-R1(-14) 通过原出库行被算进 returned，但 GIT-202612-0002(-11)、GIT-202612-0003(-10) 单头 receiver=演示领用人5 但 origin_line_id 指向的原出库行 receiver 不是该领用人，被漏掉。修复：returned_map 用 UNION ALL + NOT EXISTS 互斥覆盖场景①原出库行 receiver / 场景②退库单头 receiver。服务器实测验证：returned_qty=35, out_qty=109, net_qty=74，与手算一致 | `npm run check` 全绿；`node tools/smoke.js` 13 项全过；服务器实测 net_qty=74 与手算一致；构建模式部署，服务 active，index 200、/api/health 200 |
