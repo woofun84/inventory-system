@@ -297,15 +297,35 @@ ret_only AS (
   WHERE o.receiver IS NULL
 ),
 returned_map AS (
-  -- 复用 out_rows 的筛选结果（避免 __OUT_WHERE__ 被 replaceAll 复制两次导致参数数不匹配）
-  -- 领料退库 qty 存储为负数，这里取绝对值：returned_qty 显示正数，net_qty = 出库 - 退库
-  SELECT od.receiver AS receiver, COALESCE(ABS(SUM(r.qty)),0) AS total_qty
-  FROM outbound r
-  JOIN outbound origin ON origin.id = r.origin_line_id
-  JOIN outbound_docs od ON od.doc_no = origin.doc_no
-  JOIN out_rows oor ON oor.receiver = od.receiver
-  WHERE r.txn_type='领料退库' AND r.status='posted' AND origin.status='posted'
-  GROUP BY od.receiver
+  -- 领料退库 qty 存储为负数，取绝对值：returned_qty 显示正数，net_qty = 出库 - 退库
+  -- 领用人归属两种场景互斥覆盖（项目记忆约定）：
+  --   ① 退库行通过 origin_line_id 关联回已过账原出库行，且原出库行有 receiver -> 用原出库行 receiver
+  --   ② 否则（无原单退库 / 原出库行未过账 / 原出库行无 receiver）-> 用退库单头 receiver
+  -- 用 NOT EXISTS 保证每行只归属一次，避免 UNION ALL 重复计数
+  SELECT receiver, COALESCE(ABS(SUM(qty)),0) AS total_qty FROM (
+    -- 场景①：原出库行归属领用人
+    SELECT od.receiver AS receiver, r.qty
+    FROM outbound r
+    JOIN outbound origin ON origin.id = r.origin_line_id
+    JOIN outbound_docs od ON od.doc_no = origin.doc_no
+    WHERE r.txn_type='领料退库' AND r.status='posted' AND origin.status='posted'
+      AND TRIM(COALESCE(od.receiver,''))<>''
+    UNION ALL
+    -- 场景②：退库单头 receiver 直接归属（排除已被场景①覆盖的行）
+    SELECT rd.receiver AS receiver, r.qty
+    FROM outbound r
+    JOIN outbound_docs rd ON rd.doc_no = r.doc_no
+    WHERE r.txn_type='领料退库' AND r.status='posted' AND rd.status='posted'
+      AND TRIM(COALESCE(rd.receiver,''))<>''
+      AND NOT EXISTS (
+        SELECT 1 FROM outbound origin2
+        JOIN outbound_docs od2 ON od2.doc_no = origin2.doc_no
+        WHERE origin2.id = r.origin_line_id
+          AND origin2.status='posted'
+          AND TRIM(COALESCE(od2.receiver,''))<>''
+      )
+  )
+  GROUP BY receiver
 ),
 all_rows AS MATERIALIZED (
   SELECT * FROM out_rows
