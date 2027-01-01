@@ -419,6 +419,34 @@ router.get('/api/query/receivers/:name', requirePerm('query', 'view'), (req, res
       AND origin.doc_no IN (SELECT doc_no FROM outbound_docs WHERE txn_type='正常出库' AND receiver=? AND status='posted')
     GROUP BY origin.doc_no`).all(name).forEach(r => back.set(r.base_doc, Math.abs(Number(r.total_qty || 0))));
 
+  // 该领用人全部已过账退库绝对值（双场景互斥口径，与列表 returned_map 一致）：
+  // ① 退库行关联到已过账原出库行且原出库行有 receiver -> 用原出库行 receiver
+  // ② 否则 -> 用退库单头 receiver
+  // 用于 summary.returned_qty，避免 back Map 只按原出库行归集漏算单头归属的退库
+  const allReturnedRow = db.prepare(`SELECT COALESCE(ABS(SUM(qty)),0) AS total_qty FROM (
+    SELECT od.receiver AS receiver, r.qty
+    FROM outbound r
+    JOIN outbound origin ON origin.id = r.origin_line_id
+    JOIN outbound_docs od ON od.doc_no = origin.doc_no
+    WHERE r.txn_type='领料退库' AND r.status='posted' AND origin.status='posted'
+      AND TRIM(COALESCE(od.receiver,''))<>''
+    UNION ALL
+    SELECT rd.receiver AS receiver, r.qty
+    FROM outbound r
+    JOIN outbound_docs rd ON rd.doc_no = r.doc_no
+    WHERE r.txn_type='领料退库' AND r.status='posted' AND rd.status='posted'
+      AND TRIM(COALESCE(rd.receiver,''))<>''
+      AND NOT EXISTS (
+        SELECT 1 FROM outbound origin2
+        JOIN outbound_docs od2 ON od2.doc_no = origin2.doc_no
+        WHERE origin2.id = r.origin_line_id
+          AND origin2.status='posted'
+          AND TRIM(COALESCE(od2.receiver,''))<>''
+      )
+  )
+  WHERE receiver=?`).get(name);
+  const allReturnedQty = Math.abs(Number(allReturnedRow.total_qty || 0));
+
   // 领料退库单：两种归属口径取并集，一张单只出一行
   //  1) 单头领用人即该领用人：无原单退库必填领用人，关联原单时也继承原单领用人，
   //     这条能覆盖「无原单退库」以及「关联了原单号但明细行没挂原行」的退库单
@@ -479,11 +507,13 @@ router.get('/api/query/receivers/:name', requirePerm('query', 'view'), (req, res
     const next = {
       doc_count: s.doc_count + 1,
       qty: s.qty + d.qty,
-      returned_qty: s.returned_qty + d.returned_qty,
     };
     if (vp) next.amount = s.amount + d.amount;
     return next;
-  }, vp ? { doc_count: 0, qty: 0, amount: 0, returned_qty: 0 } : { doc_count: 0, qty: 0, returned_qty: 0 });
+  }, vp ? { doc_count: 0, qty: 0, amount: 0 } : { doc_count: 0, qty: 0 });
+  // returned_qty 用双场景互斥口径的全部退库绝对值（与列表 returned_map 一致），
+  // 不按每单 back 累加——back 只覆盖原出库行归属，会漏算单头归属的退库
+  summary.returned_qty = allReturnedQty;
   summary.net_qty = Math.round((summary.qty - summary.returned_qty) * 1000000) / 1000000;
 
   // 物料构成：按物料聚合该领用人的正常出库数量与金额（仅已过账单据，与 summary 口径一致）
