@@ -147,8 +147,8 @@ DEPLOY_PASS=密码 bash tools/deploy.sh
 
 > 只保留最近一次部署记录，新的部署直接覆盖下表内容，不再累积历史。
 
-### 2027-01-02（第四十七轮：库存调整流水 postingTime 统一 SQLite datetime('now')）
+### 2027-01-02（第四十八轮：清理过时文档与脚本，同步核心文档至多租户现状）
 
 | 提交 | 内容 | 验证 |
 | --- | --- | --- |
-| `3118d4e` | postAdjustment 的 postingTime 原本以 `saved.created_at`（stock_adjustments 表 DEFAULT datetime('now')）为主，`|| new Date().toISOString().slice(0,19).replace('T',' ')` 为兜底。该兜底是流水过账路径中唯一的 Node 侧时间源，与其他过账（postInboundDoc/postOutboundDoc 均取自 `l.created_at || doc.created_at`）口径不一致，极端情况下同一秒的流水排序可能不稳定。由于 `saved.created_at` 始终由表 DEFAULT 填充，兜底属死代码，直接移除为 `|| ''`，与入库/出库过账的回退口径对齐 | `npm run check` 全绿（语法 81/0、tokens PASS、unused PASS）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
+| `c6f6883` | 删除9份已实现的一次性计划/报告文档（多租户、用户管理、日志分离、代码审查等）+ 2个一次性脚本（migrate-to-demo-project.js、test-multitenancy.js）；同步更新 README.md 及6份核心文档（development/business/costing/security/ui/deployment）至当前代码现状，补全多租户架构、平台管理、中央库表结构、posting_time 口径等过时描述 | `npm run check` 全绿（语法 80/0、tokens PASS、unused PASS）；`node tools/smoke.js` 13 项全过；构建模式部署，服务 active，index 200、/api/health 200 |
